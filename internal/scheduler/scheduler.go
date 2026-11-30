@@ -108,6 +108,23 @@ func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) e
 	return nil
 }
 
+// ReevaluateCheck recomputes rolled-up state for a check without inserting a result.
+// Used by the offline sweeper when assignees go stale.
+func (e *Engine) ReevaluateCheck(ctx context.Context, checkID int64) error {
+	check, err := e.Store.GetCheck(ctx, checkID)
+	if err != nil {
+		return err
+	}
+	state, err := e.rollupState(ctx, check)
+	if err != nil {
+		return err
+	}
+	if state == check.State {
+		return nil
+	}
+	return e.Store.SetCheckState(ctx, check.ID, state)
+}
+
 func (e *Engine) rollupState(ctx context.Context, check *models.Check) (string, error) {
 	if check.MuteUntil != nil && check.MuteUntil.After(time.Now().UTC()) {
 		return models.StateMaintenance, nil

@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/omidfarhang/status-omid-dev/internal/agentws"
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
 	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
@@ -21,6 +22,7 @@ type Server struct {
 	Auth      *auth.Store
 	Store     *store.Store
 	Scheduler *scheduler.Engine
+	AgentHub  *agentws.Hub
 	WebFS     fs.FS // dist contents (index.html at root)
 }
 
@@ -65,6 +67,23 @@ func (s *Server) NewRouter() http.Handler {
 			r.Post("/agents/{id}/rotate-token", s.HandleRotateAgentToken)
 			r.Delete("/agents/{id}", s.HandleDeleteAgent)
 		})
+	})
+
+	// Agent control plane (Bearer token; no session cookie).
+	r.Route("/agent", func(r chi.Router) {
+		r.Group(func(r chi.Router) {
+			r.Use(s.RequireAgentAuth)
+			r.Get("/config", s.HandleAgentConfig)
+			r.Post("/results", s.HandleAgentResults)
+			r.Post("/heartbeat", s.HandleAgentHeartbeat)
+		})
+		if s.AgentHub != nil {
+			r.Get("/ws", (&agentws.Handler{
+				Hub:       s.AgentHub,
+				Store:     s.Store,
+				Scheduler: s.Scheduler,
+			}).ServeHTTP)
+		}
 	})
 
 	if s.WebFS != nil {

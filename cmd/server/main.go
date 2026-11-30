@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/omidfarhang/status-omid-dev/internal/agentws"
 	"github.com/omidfarhang/status-omid-dev/internal/api"
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
@@ -48,8 +49,10 @@ func main() {
 
 	dataStore := &store.Store{DB: sqlDB}
 	eng := &scheduler.Engine{Store: dataStore}
+	hub := agentws.New(dataStore, eng)
 	local := localagent.New(dataStore, eng)
 	go local.Start(ctx)
+	go scheduler.StartOfflineSweeper(ctx, dataStore, eng)
 
 	srv := &api.Server{
 		Cfg:       cfg,
@@ -57,6 +60,7 @@ func main() {
 		Auth:      authStore,
 		Store:     dataStore,
 		Scheduler: eng,
+		AgentHub:  hub,
 		WebFS:     webFS,
 	}
 
