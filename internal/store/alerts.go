@@ -107,13 +107,9 @@ func (s *Store) CreateAlertChannel(ctx context.Context, in CreateAlertChannelInp
 	if !json.Valid(cfg) {
 		return nil, fmt.Errorf("config must be valid json")
 	}
-	res, err := s.DB.ExecContext(ctx, `
+	id, err := s.DB.ExecInsertID(ctx, `
 		INSERT INTO alert_channels (type, name, config_json) VALUES (?, ?, ?)
 	`, typ, name, string(cfg))
-	if err != nil {
-		return nil, err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, err
 	}
@@ -259,14 +255,10 @@ func (s *Store) CreateAlertRule(ctx context.Context, in CreateAlertRuleInput) (*
 		enabled = 1
 	}
 	// Default enabled=true when creating if not explicitly false — callers set Enabled.
-	res, err := s.DB.ExecContext(ctx, `
+	id, err := s.DB.ExecInsertID(ctx, `
 		INSERT INTO alert_rules (name, triggers_json, channel_ids_json, cooldown_sec, enabled)
 		VALUES (?, ?, ?, ?, ?)
 	`, strings.TrimSpace(in.Name), tj, cj, cooldown, enabled)
-	if err != nil {
-		return nil, err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, err
 	}

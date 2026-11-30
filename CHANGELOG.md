@@ -9,12 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Optional Postgres main store via `DATABASE_URL` (`postgres://` / `postgresql://`), dual-driver migrations, and Compose `--profile postgres`
 - Repository community docs: CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, SUPPORT, LICENSE (MIT), issue/PR templates
 - Expanded root README (features, quick start, deploy, layout)
 
 ### Changed
 
 - Product docs under `docs/` (PRD, features, architecture, user stories, UI sitemap, deploy, index) describe the shipped system instead of a pre-implementation baseline
+- SQLite remains the default single-node store; agent local DB stays SQLite-only
 
 ## Earlier history
 

@@ -28,6 +28,7 @@ From the `deploy/` directory (or with `-f deploy/docker-compose.yml`):
 | Service | Role |
 |---------|------|
 | `server` | API, WebSocket `/agent/ws`, admin UI, main status page |
+| `postgres` | Optional (`--profile postgres`); shared store when `DATABASE_URL` points at it |
 
 Default: **SQLite on the `status-data` named volume**. Publish **only** the app HTTP port to the host loopback:
 
@@ -84,7 +85,26 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | `PUBLIC_URL` | `https://status.omid.dev` |
 | `COOKIE_SECURE` | `true` behind HTTPS |
 | `RETENTION_DAYS` | Raw results retention (default `30`) |
-| `DATA_DIR` / `DATABASE_URL` | Inside container: `/data` volume (SQLite only in v1) |
+| `DATA_DIR` / `DATABASE_URL` | Default SQLite at `/data/status.db`; set `postgres://…` (or `postgresql://…`) for Postgres |
+| `POSTGRES_PASSWORD` | Only when using the `postgres` Compose profile |
+
+#### Choosing SQLite vs Postgres
+
+| Use | When |
+|-----|------|
+| **SQLite (default)** | Single-node install, smallest footprint, no extra service |
+| **Postgres** | You want a networked DB now, or plan for multi-replica HA later |
+
+Postgres via Compose:
+
+```bash
+cd deploy
+# In .env: POSTGRES_PASSWORD=… and
+# DATABASE_URL=postgres://status:…@postgres:5432/status?sslmode=disable
+docker compose --profile postgres up -d
+```
+
+There is no automatic SQLite→Postgres data migration; pick the store before production data accumulates, or dump/restore yourself.
 
 Admin bootstrap happens on first visit to `/admin/setup` (no pre-seeded password in Compose).
 
@@ -181,7 +201,7 @@ Optional: build images locally with `docker build -f deploy/Dockerfile.server .`
 - TLS certificates managed inside this app’s Compose
 - Building production images on the application server
 - Bundling remote agents into the main host’s Compose file
-- Postgres as the main store (SQLite only; reserved for a later release)
+- Built-in SQLite→Postgres migration tooling
 
 ## Related docs
 

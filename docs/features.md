@@ -91,6 +91,7 @@ Rules:
 - Host nginx terminates HTTPS for `status.omid.dev` (WebSocket-capable)
 - Agents: GHCR image or binary on remote hosts with persistent local DB volume
 - Main retention prune job (`RETENTION_DAYS`); agent retention via `STATUS_RETENTION`
+- Main store: **SQLite by default**; optional **Postgres** via `DATABASE_URL` / Compose `--profile postgres`
 
 ## Later (deferred)
 
@@ -99,7 +100,6 @@ These remain intentionally out of v1:
 | Feature | Reason deferred |
 |---------|-----------------|
 | Multi-user, roles, teams, SSO | Auth/RBAC scope bloating MVP |
-| Postgres as main store | SQLite is the supported path; DSN reserved for later |
 | First-class Slack/Discord apps | Webhooks cover v1 |
 | Rich maintenance windows calendar | Simple per-check mute with end time is in MVP; full calendar UI later |
 | Scripted / multi-step HTTP chains | Complexity and runner sandboxing |

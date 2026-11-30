@@ -2,10 +2,10 @@ package auth
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 
+	"github.com/omidfarhang/status-omid-dev/internal/db"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
@@ -39,14 +39,10 @@ func (s *Store) BootstrapAdmin(ctx context.Context, username, password string) (
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx,
+	userID, err := tx.ExecInsertID(ctx,
 		`INSERT INTO users (username, password_hash, theme) VALUES (?, ?, 'system')`,
 		username, hash,
 	)
-	if err != nil {
-		return nil, err
-	}
-	userID, err := res.LastInsertId()
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +58,7 @@ func (s *Store) BootstrapAdmin(ctx context.Context, username, password string) (
 	return s.GetUserByID(ctx, userID)
 }
 
-func seedLocalAgent(ctx context.Context, tx *sql.Tx) error {
+func seedLocalAgent(ctx context.Context, tx *db.Tx) error {
 	var n int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM agents WHERE slug = 'local'`).Scan(&n); err != nil {
 		return err
@@ -78,8 +74,8 @@ func seedLocalAgent(ctx context.Context, tx *sql.Tx) error {
 }
 
 // EnsureLocalAgent seeds the built-in local agent if missing (safe to call on every start).
-func EnsureLocalAgent(ctx context.Context, db *sql.DB) error {
-	tx, err := db.BeginTx(ctx, nil)
+func EnsureLocalAgent(ctx context.Context, database *db.DB) error {
+	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

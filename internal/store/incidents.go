@@ -223,14 +223,10 @@ func (s *Store) CreateIncidentUpdate(ctx context.Context, incidentID int64, stat
 		return nil, err
 	}
 
-	res, err := s.DB.ExecContext(ctx, `
+	id, err := s.DB.ExecInsertID(ctx, `
 		INSERT INTO incident_updates (incident_id, status, message)
 		VALUES (?, ?, ?)
 	`, incidentID, status, message)
-	if err != nil {
-		return nil, err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, err
 	}

@@ -253,14 +253,10 @@ func (s *Store) OpenIncident(ctx context.Context, checkID int64, summary string,
 		return nil, err
 	}
 
-	res, err := s.DB.ExecContext(ctx, `
+	id, err := s.DB.ExecInsertID(ctx, `
 		INSERT INTO incidents (check_id, status, opened_at, summary)
 		VALUES (?, ?, ?, ?)
 	`, checkID, models.IncidentOpen, formatTime(at), summary)
-	if err != nil {
-		return nil, err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, err
 	}

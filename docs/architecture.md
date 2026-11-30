@@ -25,7 +25,7 @@ flowchart TB
     API[Control API]
     Scheduler[Scheduler / state machine]
     LocalAgent[Local checker]
-    DB[(SQLite)]
+    DB[(SQLite or Postgres)]
     MainStatus[Main status page]
     UI --> API
     API --> Scheduler
@@ -63,7 +63,7 @@ flowchart TB
 | **Scheduler / state machine** | Evaluates results, opens/closes incidents, triggers alerts, tracks agent liveness |
 | **Local checker** | Built-in agent on main; runs assigned checks without a separate process |
 | **Remote agent** | Outbound client on other hosts; executes probes; durable local DB; optional local status page |
-| **Main database** | Source of truth for config; results, incidents, alert history (SQLite) |
+| **Main database** | Source of truth for config; results, incidents, alert history (SQLite default, optional Postgres) |
 | **Agent local database** | Minimal durable store: cached assigned config, pending/sent results, local view for optional status page |
 
 ## Trust and network model
@@ -194,7 +194,7 @@ Full detail: [deploy.md](deploy.md).
 | **Agent** | Separate hosts: same GHCR `agent` image or static binary + systemd; env `STATUS_URL` + `STATUS_TOKEN`; local data dir for SQLite; optional status-page listen when enabled |
 | **CI** | GitHub Actions builds/pushes `ghcr.io/omidfarhang/status-omid-dev/server` and `.../agent`; server deploy is `git pull && docker compose pull && docker compose up -d` (no on-server `--build`) |
 
-SQLite volume for main; agent volume for the minimal local DB. Postgres is reserved for a later release (`internal/db` rejects `postgres://` today).
+Main defaults to a SQLite volume; set `DATABASE_URL=postgres://…` (optional Compose `postgres` profile) for Postgres. Agent volume remains a minimal local SQLite DB.
 
 ### ICMP note
 
@@ -216,7 +216,7 @@ HTTP, TCP, DNS, and SSL must work without this capability.
 
 ## Future architecture (out of v1)
 
-- HA / multiple main replicas with shared Postgres
+- HA / multiple main replicas on shared Postgres (store support exists; clustering / leader election not yet)
 - Viewer roles and SSO
 - First-class chat integrations beyond webhooks
 - Horizontal result storage (object store / TSDB) for very long retention

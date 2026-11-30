@@ -11,7 +11,7 @@ import (
 // Config holds process configuration loaded from the environment.
 type Config struct {
 	ListenAddr     string
-	DatabaseURL    string // sqlite path or future postgres DSN
+	DatabaseURL    string // sqlite://path or postgres:// DSN
 	DataDir        string
 	PublicURL      string
 	SessionTTL     time.Duration

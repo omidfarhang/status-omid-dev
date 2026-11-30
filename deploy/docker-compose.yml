@@ -1,5 +1,9 @@
 # Production main stack: pull pre-built images from GHCR (no --build on the VPS).
 # TLS terminates at host nginx — see docs/nginx-reverse-proxy.conf.example.
+#
+# Default store: SQLite on the status-data volume.
+# Optional Postgres: docker compose --profile postgres up -d
+#   and set DATABASE_URL=postgres://status:${POSTGRES_PASSWORD}@postgres:5432/status?sslmode=disable
 
 services:
   server:
@@ -13,10 +17,32 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-https://status.omid.dev}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      DATABASE_URL: ${DATABASE_URL:-}
     volumes:
       - status-data:/data
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+
+  postgres:
+    profiles: ["postgres"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: status
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-status}
+      POSTGRES_DB: status
+    volumes:
+      - status-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U status -d status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   status-data:
+  status-pg:

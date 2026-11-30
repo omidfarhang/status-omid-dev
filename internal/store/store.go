@@ -12,13 +12,14 @@ import (
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
+	"github.com/omidfarhang/status-omid-dev/internal/db"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/probes"
 )
 
-// Store wraps the main SQLite database.
+// Store wraps the main database (SQLite or Postgres).
 type Store struct {
-	DB *sql.DB
+	DB *db.DB
 }
 
 var (
@@ -26,6 +27,7 @@ var (
 	ErrNotAssigned = errors.New("check not assigned to agent")
 	ErrLocalAgent  = errors.New("cannot modify built-in local agent")
 )
+
 func parseTime(s string) (time.Time, error) {
 	if s == "" {
 		return time.Time{}, nil
@@ -182,14 +184,10 @@ func (s *Store) CreateAgent(ctx context.Context, in CreateAgentInput) (*models.A
 		return nil, err
 	}
 
-	res, err := s.DB.ExecContext(ctx, `
+	id, err := s.DB.ExecInsertID(ctx, `
 		INSERT INTO agents (name, labels_json, probe_address, token_hash, online)
 		VALUES (?, ?, ?, ?, 0)
 	`, name, labels, probe, hash)
-	if err != nil {
-		return nil, err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, err
 	}
@@ -494,9 +492,9 @@ func (s *Store) MarkAgentsOffline(ctx context.Context, before time.Time) ([]int6
 
 // AgentConfigSnapshot is the full config view an agent should cache.
 type AgentConfigSnapshot struct {
-	ConfigVersion int64                         `json:"config_version"`
-	Checks        []models.Check                `json:"checks"`
-	StatusPage    models.AgentStatusPageConfig  `json:"status_page"`
+	ConfigVersion int64                        `json:"config_version"`
+	Checks        []models.Check               `json:"checks"`
+	StatusPage    models.AgentStatusPageConfig `json:"status_page"`
 }
 
 // AgentConfigSnapshot returns config_version plus assigned checks for an agent.
@@ -813,14 +811,10 @@ func (s *Store) CreateCheck(ctx context.Context, in CreateCheckInput) (*models.C
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx, `
+	id, err := tx.ExecInsertID(ctx, `
 		INSERT INTO checks (name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold, state)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 	`, in.Name, in.Type, cfg, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, models.StateUnknown)
-	if err != nil {
-		return nil, err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, err
 	}
@@ -926,7 +920,7 @@ func (s *Store) DeleteCheck(ctx context.Context, id int64) error {
 	return tx.Commit()
 }
 
-func setAssignmentsTx(ctx context.Context, tx *sql.Tx, checkID int64, agentIDs []int64) error {
+func setAssignmentsTx(ctx context.Context, tx *db.Tx, checkID int64, agentIDs []int64) error {
 	for _, aid := range uniqueIDs(agentIDs) {
 		var exists int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM agents WHERE id = ?`, aid).Scan(&exists); err != nil {
@@ -942,7 +936,7 @@ func setAssignmentsTx(ctx context.Context, tx *sql.Tx, checkID int64, agentIDs [
 	return nil
 }
 
-func bumpConfigVersionsTx(ctx context.Context, tx *sql.Tx, agentIDs []int64) error {
+func bumpConfigVersionsTx(ctx context.Context, tx *db.Tx, agentIDs []int64) error {
 	for _, aid := range uniqueIDs(agentIDs) {
 		if _, err := tx.ExecContext(ctx, `UPDATE agents SET config_version = config_version + 1 WHERE id = ?`, aid); err != nil {
 			return err

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"database/sql"
 	"io/fs"
 	"log"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/agentws"
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
+	"github.com/omidfarhang/status-omid-dev/internal/db"
 	"github.com/omidfarhang/status-omid-dev/internal/logutil"
 	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
@@ -21,7 +21,7 @@ import (
 // Server holds HTTP dependencies.
 type Server struct {
 	Cfg       config.Config
-	DB        *sql.DB
+	DB        *db.DB
 	Auth      *auth.Store
 	Store     *store.Store
 	Scheduler *scheduler.Engine

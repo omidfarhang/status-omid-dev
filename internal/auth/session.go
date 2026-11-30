@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/omidfarhang/status-omid-dev/internal/db"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
@@ -20,7 +21,7 @@ var (
 
 // Store handles session and user persistence.
 type Store struct {
-	DB         *sql.DB
+	DB         *db.DB
 	SessionTTL time.Duration
 }
 
@@ -45,14 +46,10 @@ func (s *Store) CreateUser(ctx context.Context, username, passwordHash, theme st
 	if theme == "" {
 		theme = "system"
 	}
-	res, err := s.DB.ExecContext(ctx,
+	id, err := s.DB.ExecInsertID(ctx,
 		`INSERT INTO users (username, password_hash, theme) VALUES (?, ?, ?)`,
 		username, passwordHash, theme,
 	)
-	if err != nil {
-		return nil, err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, err
 	}
@@ -80,8 +77,9 @@ func (s *Store) GetUserByID(ctx context.Context, id int64) (*models.User, error)
 func (s *Store) GetUserByUsername(ctx context.Context, username string) (*models.User, error) {
 	var u models.User
 	var created string
+	// lower() works on both SQLite and Postgres (avoids COLLATE NOCASE).
 	err := s.DB.QueryRowContext(ctx,
-		`SELECT id, username, password_hash, theme, created_at FROM users WHERE username = ? COLLATE NOCASE`,
+		`SELECT id, username, password_hash, theme, created_at FROM users WHERE lower(username) = lower(?)`,
 		username,
 	).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Theme, &created)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -104,14 +102,10 @@ func (s *Store) CreateSession(ctx context.Context, userID int64) (token string, 
 	token = hex.EncodeToString(raw)
 	hash := HashToken(token)
 	expires := time.Now().UTC().Add(s.SessionTTL)
-	res, err := s.DB.ExecContext(ctx,
+	id, err := s.DB.ExecInsertID(ctx,
 		`INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (?, ?, ?)`,
 		userID, hash, expires.Format(time.RFC3339Nano),
 	)
-	if err != nil {
-		return "", nil, err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return "", nil, err
 	}

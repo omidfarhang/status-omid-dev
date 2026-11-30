@@ -1,0 +1,14 @@
+DROP TABLE IF EXISTS settings;
+DROP TABLE IF EXISTS status_page_checks;
+DROP TABLE IF EXISTS status_page;
+DROP TABLE IF EXISTS alert_events;
+DROP TABLE IF EXISTS alert_rules;
+DROP TABLE IF EXISTS alert_channels;
+DROP TABLE IF EXISTS incident_updates;
+DROP TABLE IF EXISTS incidents;
+DROP TABLE IF EXISTS results;
+DROP TABLE IF EXISTS check_assignments;
+DROP TABLE IF EXISTS checks;
+DROP TABLE IF EXISTS agents;
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS users;
