@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
@@ -113,6 +114,9 @@ func localComponentStatus(latest *Result, c models.Check) (status, state string)
 		return models.PublicUnknown, models.StateUnknown
 	}
 	if latest.OK {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(latest.Message)), "ssl_warn") {
+			return models.PublicDegraded, models.StateWarn
+		}
 		return models.PublicOperational, models.StateUp
 	}
 	return models.PublicMajorOutage, models.StateDown

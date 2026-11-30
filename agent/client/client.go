@@ -36,6 +36,8 @@ type Client struct {
 	Version string
 	Store   *store.Store
 	HTTP    *http.Client
+	// Retention controls how long acked local results are kept (default/min 24h).
+	Retention time.Duration
 
 	// OnConfig is invoked after a config snapshot is applied locally.
 	OnConfig func()
@@ -76,16 +78,27 @@ func New(baseURL, token, version string, st *store.Store) (*Client, error) {
 		version = "dev"
 	}
 	return &Client{
-		BaseURL:  base,
-		Token:    token,
-		Version:  version,
-		Store:    st,
-		HTTP:     &http.Client{Timeout: 30 * time.Second},
-		wsWake:   make(chan struct{}, 1),
-		httpWake: make(chan struct{}, 1),
-		baseURL:  base,
-		wsURL:    wsURL,
+		BaseURL:   base,
+		Token:     token,
+		Version:   version,
+		Store:     st,
+		HTTP:      &http.Client{Timeout: 30 * time.Second},
+		Retention: store.DefaultRetention,
+		wsWake:    make(chan struct{}, 1),
+		httpWake:  make(chan struct{}, 1),
+		baseURL:   base,
+		wsURL:     wsURL,
 	}, nil
+}
+
+func (c *Client) retention() time.Duration {
+	if c.Retention <= 0 {
+		return store.DefaultRetention
+	}
+	if c.Retention < store.MinRetention {
+		return store.MinRetention
+	}
+	return c.Retention
 }
 
 // NotifyPending wakes flush loops after a new local result is written.
@@ -113,13 +126,14 @@ func (c *Client) Start(ctx context.Context) {
 func (c *Client) pruneLoop(ctx context.Context) {
 	ticker := time.NewTicker(pruneInterval)
 	defer ticker.Stop()
-	_, _ = c.Store.PruneAcked(ctx, store.DefaultRetention)
+	ret := c.retention()
+	_, _ = c.Store.PruneAcked(ctx, ret)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if n, err := c.Store.PruneAcked(ctx, store.DefaultRetention); err != nil {
+			if n, err := c.Store.PruneAcked(ctx, c.retention()); err != nil {
 				log.Printf("agent: prune: %v", err)
 			} else if n > 0 {
 				log.Printf("agent: pruned %d acked results", n)

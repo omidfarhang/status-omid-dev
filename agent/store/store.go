@@ -21,7 +21,26 @@ const (
 	metaStatusPage    = "status_page"
 	// DefaultRetention is how long acked results are kept locally.
 	DefaultRetention = 24 * time.Hour
+	// MinRetention is the architecture floor (≥24h for multi-hour main outages).
+	MinRetention = 24 * time.Hour
 )
+
+// ParseRetention parses a duration string (e.g. "24h", "72h", "48h30m").
+// Empty / invalid values fall back to DefaultRetention. Values below MinRetention are raised.
+func ParseRetention(raw string) time.Duration {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return DefaultRetention
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return DefaultRetention
+	}
+	if d < MinRetention {
+		return MinRetention
+	}
+	return d
+}
 
 // Result is a locally buffered probe outcome awaiting (or already having) main ack.
 type Result struct {

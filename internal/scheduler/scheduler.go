@@ -57,10 +57,19 @@ func (e *Engine) IngestOutcome(ctx context.Context, checkID, agentID int64, ok b
 }
 
 // IngestResult persists a result (idempotent) and runs the state machine.
+// Rejects results from agents that are not assigned to the check.
 func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) error {
 	check, err := e.Store.GetCheck(ctx, in.CheckID)
 	if err != nil {
 		return err
+	}
+
+	assigned, err := e.Store.IsCheckAssignedToAgent(ctx, in.CheckID, in.AgentID)
+	if err != nil {
+		return err
+	}
+	if !assigned {
+		return store.ErrNotAssigned
 	}
 
 	inserted, err := e.Store.InsertResult(ctx, in)
@@ -108,7 +117,8 @@ func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) e
 			})
 		}
 	}
-	if state == models.StateUp && prevState == models.StateDown {
+	// Leaving DOWN for up or warn closes the incident (SSL warn is still a recovery from outage).
+	if prevState == models.StateDown && (state == models.StateUp || state == models.StateWarn) {
 		inc, err := e.Store.ResolveOpenIncident(ctx, check.ID, in.CheckedAt)
 		if err != nil {
 			return err
@@ -191,6 +201,7 @@ func (e *Engine) rollupState(ctx context.Context, check *models.Check) (string, 
 	anyOnline := false
 	anyDown := false
 	anySuccess := false
+	anyWarn := false
 
 	for _, a := range assignees {
 		if !a.Online {
@@ -202,6 +213,9 @@ func (e *Engine) rollupState(ctx context.Context, check *models.Check) (string, 
 		}
 		if a.Succ > 0 {
 			anySuccess = true
+			if isSSLWarnMessage(a.LastMessage) {
+				anyWarn = true
+			}
 		}
 	}
 
@@ -212,18 +226,26 @@ func (e *Engine) rollupState(ctx context.Context, check *models.Check) (string, 
 	if anyDown {
 		return models.StateDown, nil
 	}
+	// SSL warn (and similar): success streak with warn message → visible warn, not plain UP.
+	if anyWarn {
+		return models.StateWarn, nil
+	}
 	// Recovery / healthy: at least one online agent reported a fresh success streak.
 	if anySuccess {
 		return models.StateUp, nil
 	}
 	// Below-threshold failures: keep prior stable state so blips do not flip to unknown.
 	switch check.State {
-	case models.StateUp:
-		return models.StateUp, nil
+	case models.StateUp, models.StateWarn:
+		return check.State, nil
 	case models.StateDown:
 		// Stay down until a success clears the streak (anySuccess above).
 		return models.StateDown, nil
 	default:
 		return models.StateUnknown, nil
 	}
+}
+
+func isSSLWarnMessage(msg string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(msg)), "ssl_warn")
 }

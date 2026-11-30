@@ -33,6 +33,52 @@ func TestHTTPRunnerOK(t *testing.T) {
 	}
 }
 
+func TestHTTPRunnerJSONPath(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","items":[{"n":1}]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg, _ := json.Marshal(probes.HTTPConfig{
+		URL:          srv.URL,
+		JSONPath:     "$.status",
+		JSONExpected: "ok",
+	})
+	out := probes.Run(context.Background(), "http", string(cfg), 2000, 0)
+	if !out.OK {
+		t.Fatalf("expected ok, got %#v", out)
+	}
+
+	cfgBad, _ := json.Marshal(probes.HTTPConfig{
+		URL:          srv.URL,
+		JSONPath:     "$.items[0].n",
+		JSONExpected: "9",
+	})
+	out = probes.Run(context.Background(), "http", string(cfgBad), 2000, 0)
+	if out.OK {
+		t.Fatalf("expected json_path mismatch failure, got %#v", out)
+	}
+}
+
+func TestEvalJSONPath(t *testing.T) {
+	var doc any
+	if err := json.Unmarshal([]byte(`{"a":{"b":[10,{"c":"x"}]}}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	v, err := probes.EvalJSONPath(doc, "$.a.b[1].c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v != "x" {
+		t.Fatalf("got %#v", v)
+	}
+	_, err = probes.EvalJSONPath(doc, "missing")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+}
+
 func TestHTTPRunnerBadStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

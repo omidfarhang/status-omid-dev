@@ -22,8 +22,9 @@ type Store struct {
 }
 
 var (
-	ErrNotFound   = errors.New("not found")
-	ErrLocalAgent = errors.New("cannot modify built-in local agent")
+	ErrNotFound    = errors.New("not found")
+	ErrNotAssigned = errors.New("check not assigned to agent")
+	ErrLocalAgent  = errors.New("cannot modify built-in local agent")
 )
 func parseTime(s string) (time.Time, error) {
 	if s == "" {
@@ -607,7 +608,7 @@ func (s *Store) agentAssignedCheckIDs(ctx context.Context, agentID int64) ([]int
 
 // ListChecksFilter filters the checks list.
 type ListChecksFilter struct {
-	State   string // up | down | unknown | maintenance | empty=all
+	State   string // up | down | warn | unknown | maintenance | empty=all
 	Type    string // http | tcp | ... | empty=all
 	AgentID *int64
 }
@@ -1041,6 +1042,21 @@ func validateCheckConfig(typ string, config json.RawMessage) error {
 		}
 	}
 	return nil
+}
+
+// IsCheckAssignedToAgent reports whether the agent is assigned to the check.
+func (s *Store) IsCheckAssignedToAgent(ctx context.Context, checkID, agentID int64) (bool, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT 1 FROM check_assignments WHERE check_id = ? AND agent_id = ? LIMIT 1
+	`, checkID, agentID).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // ListAssignedChecksForAgent returns checks assigned to an agent.

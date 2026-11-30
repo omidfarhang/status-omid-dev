@@ -73,6 +73,7 @@ export type HistoryBucket = {
 export type Overview = {
   checks_up: number;
   checks_down: number;
+  checks_warn?: number;
   checks_unknown: number;
   checks_maintenance: number;
   agents_online: number;

@@ -6,6 +6,7 @@ import "time"
 const (
 	StateUp          = "up"
 	StateDown        = "down"
+	StateWarn        = "warn" // e.g. SSL expiry within warn threshold (not DOWN)
 	StateUnknown     = "unknown"
 	StateMaintenance = "maintenance"
 )
@@ -321,6 +322,7 @@ type PublicStatus struct {
 type Overview struct {
 	ChecksUp          int             `json:"checks_up"`
 	ChecksDown        int             `json:"checks_down"`
+	ChecksWarn        int             `json:"checks_warn"`
 	ChecksUnknown     int             `json:"checks_unknown"`
 	ChecksMaintenance int             `json:"checks_maintenance"`
 	AgentsOnline      int             `json:"agents_online"`

@@ -121,3 +121,44 @@ func TestIdempotentResultReplay(t *testing.T) {
 		t.Fatalf("expected 1 result after replay, got %d", len(results))
 	}
 }
+
+func TestSSLWarnBecomesWarnState(t *testing.T) {
+	st, eng, _, agentID := setup(t)
+	ctx := context.Background()
+	c, err := st.CreateCheck(ctx, store.CreateCheckInput{
+		Name:          "ssl",
+		Type:          models.CheckTypeSSL,
+		Config:        []byte(`{"host":"example.com","port":443,"warn_days":30,"crit_days":7}`),
+		IntervalSec:   60,
+		TimeoutMs:     1000,
+		FailThreshold: 1,
+		AgentIDs:      []int64{agentID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := "ssl_warn: 12 days remaining (expires 2030-01-01T00:00:00Z)"
+	if err := eng.IngestOutcome(ctx, c.ID, agentID, true, 8, msg, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetCheck(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != models.StateWarn {
+		t.Fatalf("state = %s, want warn", got.State)
+	}
+}
+
+func TestRejectUnassignedIngest(t *testing.T) {
+	st, eng, checkID, _ := setup(t)
+	ctx := context.Background()
+	other, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = eng.IngestOutcome(ctx, checkID, other.ID, true, 1, "ok", time.Now().UTC())
+	if err != store.ErrNotAssigned {
+		t.Fatalf("err = %v, want ErrNotAssigned", err)
+	}
+}

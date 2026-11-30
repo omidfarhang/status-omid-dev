@@ -121,10 +121,12 @@ docker run -d --restart unless-stopped \
   -e STATUS_URL=https://status.omid.dev \
   -e STATUS_TOKEN=... \
   -e DATA_DIR=/data \
+  -e STATUS_RETENTION=24h \
   -v status-agent-data:/data \
   --cap-add=NET_RAW \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
+
 
 If the agent status page is enabled and bound to e.g. `0.0.0.0:8090`, also publish the port:
 
@@ -142,7 +144,7 @@ sudo install -m 755 status-agent /usr/local/bin/status-agent
 sudo setcap cap_net_raw+ep /usr/local/bin/status-agent   # optional, for ICMP
 ```
 
-Environment: `STATUS_URL`, `STATUS_TOKEN`, optional `DATA_DIR` (default `./agent-data`).
+Environment: `STATUS_URL`, `STATUS_TOKEN`, optional `DATA_DIR` (default `./agent-data`), optional `STATUS_RETENTION` (Go duration for local acked results, default/min `24h`, e.g. `48h`).
 
 ### ICMP / `setcap`
 

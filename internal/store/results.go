@@ -199,17 +199,22 @@ func (s *Store) SetCheckState(ctx context.Context, checkID int64, state string) 
 	return err
 }
 
+// AssignmentAgentState is one assignee's online + streak + last message for rollup.
+type AssignmentAgentState struct {
+	AgentID     int64
+	Online      bool
+	Fail        int
+	Succ        int
+	LastMessage string
+}
+
 // AssignmentAgentStates returns online flags for assignees.
-func (s *Store) AssignmentAgentStates(ctx context.Context, checkID int64) ([]struct {
-	AgentID int64
-	Online  bool
-	Fail    int
-	Succ    int
-}, error) {
+func (s *Store) AssignmentAgentStates(ctx context.Context, checkID int64) ([]AssignmentAgentState, error) {
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT a.id, a.online,
 		       COALESCE(r.consecutive_failures, 0),
-		       COALESCE(r.consecutive_successes, 0)
+		       COALESCE(r.consecutive_successes, 0),
+		       COALESCE(r.last_message, '')
 		FROM check_assignments ca
 		INNER JOIN agents a ON a.id = ca.agent_id
 		LEFT JOIN check_runtime r ON r.check_id = ca.check_id AND r.agent_id = ca.agent_id
@@ -220,24 +225,17 @@ func (s *Store) AssignmentAgentStates(ctx context.Context, checkID int64) ([]str
 	}
 	defer rows.Close()
 
-	var out []struct {
-		AgentID int64
-		Online  bool
-		Fail    int
-		Succ    int
-	}
+	var out []AssignmentAgentState
 	for rows.Next() {
 		var id int64
 		var online, fail, succ int
-		if err := rows.Scan(&id, &online, &fail, &succ); err != nil {
+		var msg string
+		if err := rows.Scan(&id, &online, &fail, &succ, &msg); err != nil {
 			return nil, err
 		}
-		out = append(out, struct {
-			AgentID int64
-			Online  bool
-			Fail    int
-			Succ    int
-		}{AgentID: id, Online: online == 1, Fail: fail, Succ: succ})
+		out = append(out, AssignmentAgentState{
+			AgentID: id, Online: online == 1, Fail: fail, Succ: succ, LastMessage: msg,
+		})
 	}
 	return out, rows.Err()
 }
@@ -408,6 +406,7 @@ func (s *Store) Overview(ctx context.Context) (*models.Overview, error) {
 	ov := &models.Overview{}
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM checks WHERE state = ?`, models.StateUp).Scan(&ov.ChecksUp)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM checks WHERE state = ?`, models.StateDown).Scan(&ov.ChecksDown)
+	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM checks WHERE state = ?`, models.StateWarn).Scan(&ov.ChecksWarn)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM checks WHERE state = ?`, models.StateUnknown).Scan(&ov.ChecksUnknown)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM checks WHERE state = ?`, models.StateMaintenance).Scan(&ov.ChecksMaintenance)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM agents WHERE online = 1`).Scan(&ov.AgentsOnline)
@@ -417,10 +416,10 @@ func (s *Store) Overview(ctx context.Context) (*models.Overview, error) {
 		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold,
 		       mute_until, state, created_at
 		FROM checks
-		WHERE state IN (?, ?)
-		ORDER BY CASE state WHEN 'down' THEN 0 ELSE 1 END, name
+		WHERE state IN (?, ?, ?)
+		ORDER BY CASE state WHEN 'down' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, name
 		LIMIT 5
-	`, models.StateDown, models.StateUnknown)
+	`, models.StateDown, models.StateWarn, models.StateUnknown)
 	if err != nil {
 		return nil, err
 	}

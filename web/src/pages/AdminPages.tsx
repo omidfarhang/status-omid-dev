@@ -19,6 +19,7 @@ function stateColor(state: string): string {
       return "var(--ok)";
     case "down":
       return "var(--danger)";
+    case "warn":
     case "maintenance":
       return "var(--warn)";
     default:
@@ -53,6 +54,7 @@ export function OverviewPage() {
   const totalChecks =
     (data?.checks_up ?? 0) +
     (data?.checks_down ?? 0) +
+    (data?.checks_warn ?? 0) +
     (data?.checks_unknown ?? 0) +
     (data?.checks_maintenance ?? 0);
 
@@ -82,15 +84,16 @@ export function OverviewPage() {
         </div>
         {data ? (
           <p className="ml-auto text-sm" style={{ color: "var(--fg-muted)" }}>
-            {data.checks_up} up · {data.checks_down} down · {data.checks_unknown} unknown ·{" "}
-            {data.checks_maintenance} maintenance
+            {data.checks_up} up · {data.checks_down} down · {data.checks_warn ?? 0} warn ·{" "}
+            {data.checks_unknown} unknown · {data.checks_maintenance} maintenance
           </p>
         ) : null}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
         <Stat label="Checks up" value={data?.checks_up} />
         <Stat label="Checks down" value={data?.checks_down} />
+        <Stat label="Warn" value={data?.checks_warn} />
         <Stat label="Unknown" value={data?.checks_unknown} />
         <Stat label="Maintenance" value={data?.checks_maintenance} />
         <Stat label="Agents online" value={data?.agents_online} />
@@ -390,7 +393,8 @@ export function SettingsPage() {
               </div>
               <div className="mt-1 font-medium">{settings.agent_retention || "24h"}</div>
               <p className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
-                Agent-local default for acked results. Configure on each agent process; not edited from main.
+                Agent-local acked result retention via <code>STATUS_RETENTION</code> (Go duration, e.g.{" "}
+                <code>48h</code>; minimum 24h). Not edited from main.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -498,8 +502,9 @@ function overviewHealth(data: Overview | null): { label: string; color: string }
   if (!data) {
     return { label: "Loading…", color: "var(--fg-muted)" };
   }
+  const warn = data.checks_warn ?? 0;
   const total =
-    data.checks_up + data.checks_down + data.checks_unknown + data.checks_maintenance;
+    data.checks_up + data.checks_down + warn + data.checks_unknown + data.checks_maintenance;
   if (total === 0) {
     return { label: "No checks configured", color: "var(--fg-muted)" };
   }
@@ -509,7 +514,7 @@ function overviewHealth(data: Overview | null): { label: string; color: string }
   if (data.checks_down > 0) {
     return { label: "Partial outage", color: "var(--danger)" };
   }
-  if (data.checks_unknown > 0) {
+  if (warn > 0 || data.checks_unknown > 0) {
     return { label: "Degraded", color: "var(--warn)" };
   }
   if (data.checks_maintenance === total) {

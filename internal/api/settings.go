@@ -29,8 +29,8 @@ func (s *Server) HandleGetSettings(w http.ResponseWriter, r *http.Request) {
 	if _, ok := out["retention_days"]; !ok {
 		out["retention_days"] = strconv.Itoa(s.Cfg.RetentionDays)
 	}
-	// Documented agent-local default (configurable on the agent process; not editable here).
-	out["agent_retention"] = "24h"
+	// Documented agent-local default (STATUS_RETENTION on the agent; not editable here).
+	out["agent_retention"] = "24h (STATUS_RETENTION, min 24h)"
 
 	// Also include theme from current user for convenience.
 	if u, ok := UserFromContext(r.Context()); ok {

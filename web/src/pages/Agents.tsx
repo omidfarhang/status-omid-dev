@@ -126,8 +126,9 @@ function TokenReveal({
         </pre>
         <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
           Or run the agent binary with{" "}
-          <code>STATUS_URL</code>, <code>STATUS_TOKEN</code>, and optional{" "}
-          <code>DATA_DIR</code> (default <code>./agent-data</code>). ICMP checks may
+          <code>STATUS_URL</code>, <code>STATUS_TOKEN</code>, optional{" "}
+          <code>DATA_DIR</code> (default <code>./agent-data</code>), and optional{" "}
+          <code>STATUS_RETENTION</code> (default/min <code>24h</code>). ICMP checks may
           need <code>setcap cap_net_raw+ep</code> on the binary (or{" "}
           <code>--cap-add=NET_RAW</code> for Docker). See{" "}
           <code>docs/deploy.md</code> for full install notes.

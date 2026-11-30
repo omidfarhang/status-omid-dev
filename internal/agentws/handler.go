@@ -101,6 +101,14 @@ func (h *Handler) handleMessage(ctx context.Context, c *Conn, agent *models.Agen
 	case TypeResult:
 		acked, err := ingestOneResult(ctx, h.Scheduler, agent.ID, msg)
 		if err != nil {
+			// Soft-reject unassigned results: ack so the agent stops replaying, keep the socket open.
+			if errors.Is(err, store.ErrNotAssigned) {
+				log.Printf("agentws: agent %d reported unassigned check %d; dropping", agent.ID, msg.CheckID)
+				if strings.TrimSpace(msg.ID) != "" {
+					return c.write(ctx, Message{Type: TypeAck, Acked: []string{msg.ID}})
+				}
+				return nil
+			}
 			return err
 		}
 		if len(acked) > 0 {

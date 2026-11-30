@@ -25,6 +25,7 @@ function stateColor(state: string): string {
       return "var(--ok)";
     case "down":
       return "var(--danger)";
+    case "warn":
     case "maintenance":
       return "var(--warn)";
     default:
@@ -70,6 +71,7 @@ const CHECK_STATES = [
   { value: "", label: "All states" },
   { value: "up", label: "Up" },
   { value: "down", label: "Down" },
+  { value: "warn", label: "Warn" },
   { value: "unknown", label: "Unknown" },
   { value: "maintenance", label: "Maintenance" },
 ];
@@ -269,6 +271,8 @@ type FormState = {
   method: string;
   expected_status: number;
   body_contains: string;
+  json_path: string;
+  json_expected: string;
   follow_redirects: boolean;
   // tcp / icmp / ssl
   host: string;
@@ -300,6 +304,8 @@ const emptyForm = (localAgentId?: number): FormState => ({
   method: "GET",
   expected_status: 200,
   body_contains: "",
+  json_path: "",
+  json_expected: "",
   follow_redirects: true,
   host: "",
   port: 443,
@@ -323,6 +329,8 @@ function toInput(form: FormState): CheckInput {
         method: form.method,
         expected_status: form.expected_status,
         body_contains: form.body_contains || undefined,
+        json_path: form.json_path || undefined,
+        json_expected: form.json_path && form.json_expected ? form.json_expected : undefined,
         follow_redirects: form.follow_redirects,
       };
       break;
@@ -495,6 +503,27 @@ function CheckForm({
               style={fieldStyle}
               value={form.body_contains}
               onChange={(e) => setForm({ ...form, body_contains: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm">
+            JSON path (optional)
+            <input
+              className={field}
+              style={fieldStyle}
+              placeholder='$.status or data.ok'
+              value={form.json_path}
+              onChange={(e) => setForm({ ...form, json_path: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm">
+            JSON expected (optional)
+            <input
+              className={field}
+              style={fieldStyle}
+              placeholder="value at path"
+              value={form.json_expected}
+              onChange={(e) => setForm({ ...form, json_expected: e.target.value })}
+              disabled={!form.json_path}
             />
           </label>
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
@@ -899,6 +928,8 @@ export function CheckEditPage() {
           method: String(cfg.method ?? "GET"),
           expected_status: Number(cfg.expected_status ?? 200),
           body_contains: String(cfg.body_contains ?? ""),
+          json_path: String(cfg.json_path ?? ""),
+          json_expected: String(cfg.json_expected ?? ""),
           follow_redirects: cfg.follow_redirects !== false,
           host: String(cfg.host ?? ""),
           port: Number(cfg.port ?? 443),

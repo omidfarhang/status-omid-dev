@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
-
 )
 
 func bootstrapAdmin(t *testing.T, h http.Handler) string {
@@ -51,7 +51,7 @@ func TestChangePasswordAndSettings(t *testing.T) {
 	if settings["theme"] != "dark" {
 		t.Fatalf("theme = %q", settings["theme"])
 	}
-	if settings["agent_retention"] != "24h" {
+	if !strings.Contains(settings["agent_retention"], "24h") {
 		t.Fatalf("agent_retention = %q", settings["agent_retention"])
 	}
 

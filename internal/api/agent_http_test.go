@@ -207,6 +207,50 @@ func TestAgentHTTPConfigHeartbeatResults(t *testing.T) {
 	}
 }
 
+func TestAgentHTTPRejectsUnassignedResult(t *testing.T) {
+	h, st, _ := newAgentProtocolServer(t)
+	ctx := context.Background()
+
+	agent, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "edge-unassigned"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	localID, err := st.LocalAgentID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check, err := st.CreateCheck(ctx, store.CreateCheckInput{
+		Name:          "local-only",
+		Type:          models.CheckTypeHTTP,
+		Config:        []byte(`{"url":"http://127.0.0.1:9"}`),
+		IntervalSec:   60,
+		TimeoutMs:     1000,
+		FailThreshold: 1,
+		AgentIDs:      []int64{localID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	payload, _ := json.Marshal(map[string]any{
+		"results": []map[string]any{{
+			"id":         uuid.NewString(),
+			"check_id":   check.ID,
+			"ok":         true,
+			"latency_ms": 1,
+			"message":    "ok",
+			"checked_at": time.Now().UTC(),
+		}},
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/agent/results", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer "+agent.Token)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestAgentWSHelloSnapshot(t *testing.T) {
 	h, st, _ := newAgentProtocolServer(t)
 	ctx := context.Background()

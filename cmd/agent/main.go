@@ -26,6 +26,7 @@ func main() {
 	if dataDir == "" {
 		dataDir = "./agent-data"
 	}
+	retention := store.ParseRetention(os.Getenv("STATUS_RETENTION"))
 
 	if baseURL == "" || token == "" {
 		log.Fatal("STATUS_URL and STATUS_TOKEN are required")
@@ -41,6 +42,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("agent client: %v", err)
 	}
+	cl.Retention = retention
 
 	sp := statuspage.New(st)
 	defer sp.Stop()
@@ -67,7 +69,7 @@ func main() {
 	go rn.Start(ctx)
 	go cl.Start(ctx)
 
-	log.Printf("status-agent %s starting (url=%s data=%s)", Version, baseURL, dataDir)
+	log.Printf("status-agent %s starting (url=%s data=%s retention=%s)", Version, baseURL, dataDir, retention)
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)

@@ -93,3 +93,18 @@ func TestOpenCreatesDir(t *testing.T) {
 	}
 	_ = st.Close()
 }
+
+func TestParseRetention(t *testing.T) {
+	if d := store.ParseRetention(""); d != store.DefaultRetention {
+		t.Fatalf("empty = %s", d)
+	}
+	if d := store.ParseRetention("12h"); d != store.MinRetention {
+		t.Fatalf("below min = %s", d)
+	}
+	if d := store.ParseRetention("48h"); d != 48*time.Hour {
+		t.Fatalf("48h = %s", d)
+	}
+	if d := store.ParseRetention("nope"); d != store.DefaultRetention {
+		t.Fatalf("invalid = %s", d)
+	}
+}

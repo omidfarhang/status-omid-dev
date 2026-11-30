@@ -208,6 +208,8 @@ func mapCheckStateToPublic(state string) string {
 	switch state {
 	case models.StateUp:
 		return models.PublicOperational
+	case models.StateWarn:
+		return models.PublicDegraded
 	case models.StateDown:
 		return models.PublicMajorOutage
 	case models.StateMaintenance:
@@ -223,13 +225,15 @@ func rollupOverall(components []models.PublicComponent) (overall, label, message
 	if len(components) == 0 {
 		return models.PublicUnknown, "No components configured", "Select checks on the admin status page to show them here."
 	}
-	var down, up, unknown, maint int
+	var down, warn, unknown, maint int
 	for _, c := range components {
 		switch c.State {
 		case models.StateDown:
 			down++
+		case models.StateWarn:
+			warn++
 		case models.StateUp:
-			up++
+			// healthy
 		case models.StateMaintenance:
 			maint++
 		default:
@@ -242,6 +246,8 @@ func rollupOverall(components []models.PublicComponent) (overall, label, message
 		return models.PublicMajorOutage, "Major outage", "All monitored components are currently down."
 	case down > 0:
 		return models.PublicPartialOutage, "Partial outage", "Some components are experiencing issues."
+	case warn > 0:
+		return models.PublicDegraded, "Degraded", "Some components are in a warning state."
 	case unknown > 0:
 		return models.PublicDegraded, "Degraded", "Some components have unknown status."
 	case maint == n:

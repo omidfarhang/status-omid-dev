@@ -15,6 +15,8 @@ type HTTPConfig struct {
 	Method          string `json:"method"`
 	ExpectedStatus  int    `json:"expected_status"`
 	BodyContains    string `json:"body_contains"`
+	JSONPath        string `json:"json_path"`
+	JSONExpected    string `json:"json_expected"`
 	FollowRedirects *bool  `json:"follow_redirects"`
 }
 
@@ -77,6 +79,16 @@ func (HTTPRunner) Run(ctx context.Context, configJSON string, timeout time.Durat
 			OK:        false,
 			LatencyMs: latency,
 			Message:   fmt.Sprintf("response body missing %q", cfg.BodyContains),
+		}
+	}
+	jsonPath := strings.TrimSpace(cfg.JSONPath)
+	if jsonPath != "" {
+		if err := MatchJSONPath(body, jsonPath, cfg.JSONExpected); err != nil {
+			return Outcome{
+				OK:        false,
+				LatencyMs: latency,
+				Message:   err.Error(),
+			}
 		}
 	}
 	return Outcome{

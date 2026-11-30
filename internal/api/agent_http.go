@@ -180,6 +180,10 @@ func (s *Server) HandleAgentResults(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "unknown check_id")
 				return
 			}
+			if errors.Is(err, store.ErrNotAssigned) {
+				writeError(w, http.StatusForbidden, "check not assigned to this agent")
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "failed to ingest result")
 			return
 		}
