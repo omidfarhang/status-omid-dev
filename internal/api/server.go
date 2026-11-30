@@ -13,6 +13,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
 	"github.com/omidfarhang/status-omid-dev/internal/db"
+	"github.com/omidfarhang/status-omid-dev/internal/ha"
 	"github.com/omidfarhang/status-omid-dev/internal/logutil"
 	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
@@ -26,6 +27,7 @@ type Server struct {
 	Store     *store.Store
 	Scheduler *scheduler.Engine
 	AgentHub  *agentws.Hub
+	HA        *ha.Tracker
 	OIDC      *auth.OIDCManager
 	SAML      *auth.SAMLManager
 	WebFS     fs.FS // dist contents (index.html at root)
@@ -51,9 +53,12 @@ func (s *Server) NewRouter() http.Handler {
 		s.SAML = auth.NewSAMLManager()
 	}
 
+	r.Get("/healthz", s.HandleHealthz)
+
 	r.Route("/api", func(r chi.Router) {
 		// Auth bootstrap/login share one per-IP limiter (architecture security requirement).
 		authLimit := RateLimit(20, time.Minute)
+		r.Get("/health", s.HandleHealthz)
 		r.With(authLimit).Get("/setup", s.HandleSetupStatus)
 		r.With(authLimit).Post("/setup", s.HandleSetup)
 		r.With(authLimit).Post("/login", s.HandleLogin)

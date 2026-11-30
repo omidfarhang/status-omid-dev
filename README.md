@@ -13,6 +13,7 @@ Production instance: [https://status.omid.dev](https://status.omid.dev)
 - **Alerts** — SMTP email and generic webhooks (Slack/Discord-compatible)
 - **Status pages** — public page at `/` on main; optional per-agent local status page (off by default)
 - **Single binary deploy** — Go server with embedded React SPA; agents via GHCR image or static binary
+- **Optional HA** — multiple main replicas on shared Postgres (`HA_ENABLED`); see [`docs/deploy.md`](docs/deploy.md)
 
 ## Quick start (local)
 

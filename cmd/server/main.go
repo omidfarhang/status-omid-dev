@@ -15,6 +15,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
 	"github.com/omidfarhang/status-omid-dev/internal/db"
+	"github.com/omidfarhang/status-omid-dev/internal/ha"
 	"github.com/omidfarhang/status-omid-dev/internal/localagent"
 	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
@@ -32,6 +33,13 @@ func main() {
 		log.Fatalf("database: %v", err)
 	}
 	defer sqlDB.Close()
+
+	haOpts := ha.Options{Enabled: cfg.HAEnabled, InstanceID: cfg.InstanceID}
+	if err := ha.ValidateForDB(haOpts, sqlDB.Dialect); err != nil {
+		log.Fatalf("ha: %v", err)
+	}
+	tracker := ha.NewTracker(haOpts, sqlDB.Dialect)
+	log.Printf("status instance=%s ha=%v dialect=%s", tracker.InstanceID(), cfg.HAEnabled, sqlDB.Dialect)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -51,11 +59,25 @@ func main() {
 	dispatcher := &alerts.Dispatcher{Store: dataStore}
 	eng := &scheduler.Engine{Store: dataStore, Alerts: dispatcher}
 	hub := agentws.New(dataStore, eng)
+
+	bus := ha.NewConfigBus(sqlDB, cfg.DatabaseURL, tracker.InstanceID(), cfg.HAEnabled)
+	eng.Broadcaster = bus
+	// Peer NOTIFY → local hub push + leader local-agent wake (no re-broadcast).
+	bus.OnConfigChange(eng.NotifyChangeFromPeer)
+	go bus.Listen(ctx)
+
+	// Construct once so OnChange is registered a single time; Start only while leading.
 	local := localagent.New(dataStore, eng)
-	go local.Start(ctx)
-	go scheduler.StartOfflineSweeper(ctx, dataStore, eng)
-	go scheduler.StartRetentionPruner(ctx, dataStore, cfg.RetentionDays)
-	go auth.StartSessionCleanup(ctx, authStore)
+
+	// Singleton workers (local checker, sweepers) run only on the leader.
+	// All replicas serve HTTP + agent WebSocket/HTTP.
+	go ha.RunLeader(ctx, sqlDB, haOpts, tracker, func(leadCtx context.Context) {
+		go local.Start(leadCtx)
+		go scheduler.StartOfflineSweeper(leadCtx, dataStore, eng)
+		go scheduler.StartRetentionPruner(leadCtx, dataStore, cfg.RetentionDays)
+		go auth.StartSessionCleanup(leadCtx, authStore)
+		<-leadCtx.Done()
+	})
 
 	srv := &api.Server{
 		Cfg:       cfg,
@@ -64,6 +86,7 @@ func main() {
 		Store:     dataStore,
 		Scheduler: eng,
 		AgentHub:  hub,
+		HA:        tracker,
 		WebFS:     webFS,
 	}
 

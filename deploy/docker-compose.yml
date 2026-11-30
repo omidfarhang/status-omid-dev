@@ -4,6 +4,7 @@
 # Default store: SQLite on the status-data volume.
 # Optional Postgres: docker compose --profile postgres up -d
 #   and set DATABASE_URL=postgres://status:${POSTGRES_PASSWORD}@postgres:5432/status?sslmode=disable
+# Multi-replica HA: use docker-compose.ha.yml (Postgres + HA_ENABLED; SQLite unsupported).
 
 services:
   server:

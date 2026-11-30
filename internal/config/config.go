@@ -19,6 +19,10 @@ type Config struct {
 	CookieName     string
 	RetentionDays  int
 	DevCORSOrigins []string
+
+	// HAEnabled runs leader election + config fan-out (Postgres only).
+	HAEnabled  bool
+	InstanceID string
 }
 
 // Load reads configuration from environment variables with sensible defaults.
@@ -30,6 +34,7 @@ func Load() (Config, error) {
 		CookieName:    envOr("SESSION_COOKIE", "status_session"),
 		RetentionDays: envInt("RETENTION_DAYS", 30),
 		SessionTTL:    time.Duration(envInt("SESSION_TTL_HOURS", 24*7)) * time.Hour,
+		InstanceID:    strings.TrimSpace(os.Getenv("INSTANCE_ID")),
 	}
 
 	cfg.DatabaseURL = envOr("DATABASE_URL", "")
@@ -39,6 +44,9 @@ func Load() (Config, error) {
 
 	secure := strings.ToLower(envOr("COOKIE_SECURE", "false"))
 	cfg.CookieSecure = secure == "1" || secure == "true" || secure == "yes"
+
+	ha := strings.ToLower(envOr("HA_ENABLED", "false"))
+	cfg.HAEnabled = ha == "1" || ha == "true" || ha == "yes"
 
 	if origins := strings.TrimSpace(os.Getenv("DEV_CORS_ORIGINS")); origins != "" {
 		for _, o := range strings.Split(origins, ",") {
@@ -51,6 +59,12 @@ func Load() (Config, error) {
 
 	if cfg.ListenAddr == "" {
 		return Config{}, fmt.Errorf("LISTEN_ADDR must not be empty")
+	}
+	if cfg.HAEnabled {
+		lower := strings.ToLower(cfg.DatabaseURL)
+		if !strings.HasPrefix(lower, "postgres://") && !strings.HasPrefix(lower, "postgresql://") {
+			return Config{}, fmt.Errorf("HA_ENABLED requires Postgres DATABASE_URL (SQLite is unsupported in HA mode)")
+		}
 	}
 	return cfg, nil
 }

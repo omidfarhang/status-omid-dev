@@ -13,10 +13,17 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
+// ConfigBroadcaster publishes config-change signals to other main replicas (HA).
+type ConfigBroadcaster interface {
+	PublishConfigChange(ctx context.Context)
+}
+
 // Engine ingests results and updates check/incident state.
 type Engine struct {
 	Store  *store.Store
 	Alerts *alerts.Dispatcher
+	// Broadcaster is optional; when set, NotifyChange also fans out to other replicas.
+	Broadcaster ConfigBroadcaster
 
 	mu        sync.Mutex
 	listeners []func()
@@ -29,8 +36,24 @@ func (e *Engine) OnChange(fn func()) {
 	e.listeners = append(e.listeners, fn)
 }
 
-// NotifyChange wakes local agent / future WS publishers.
+// NotifyChange wakes local agent / WS hubs and optionally other HA replicas.
 func (e *Engine) NotifyChange() {
+	e.notifyLocal()
+	e.mu.Lock()
+	bus := e.Broadcaster
+	e.mu.Unlock()
+	if bus != nil {
+		bus.PublishConfigChange(context.Background())
+	}
+}
+
+// NotifyChangeFromPeer wakes local listeners after another replica published a
+// config change. Does not re-broadcast (avoids NOTIFY loops).
+func (e *Engine) NotifyChangeFromPeer() {
+	e.notifyLocal()
+}
+
+func (e *Engine) notifyLocal() {
 	e.mu.Lock()
 	fns := append([]func(){}, e.listeners...)
 	e.mu.Unlock()

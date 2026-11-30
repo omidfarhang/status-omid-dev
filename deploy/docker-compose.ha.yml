@@ -1,0 +1,70 @@
+# High-availability main stack: 2+ server replicas on shared Postgres.
+# SQLite is unsupported — DATABASE_URL must be postgres://…
+#
+# Usage (from deploy/):
+#   cp .env.example .env   # set POSTGRES_PASSWORD, DATABASE_URL, HA_ENABLED=true
+#   docker compose -f docker-compose.ha.yml up -d
+#
+# Host nginx should load-balance to the published ports (or a single LB port).
+# See docs/deploy.md (HA section) and docs/nginx-ha.conf.example.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: status
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-status}
+      POSTGRES_DB: status
+    volumes:
+      - status-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U status -d status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server1:
+    image: ghcr.io/omidfarhang/status-omid-dev/server:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      LISTEN_ADDR: ":8080"
+      DATA_DIR: /data
+      PUBLIC_URL: ${PUBLIC_URL:-https://status.omid.dev}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      HA_ENABLED: "true"
+      INSTANCE_ID: server1
+      # Set DATABASE_URL in .env to the Compose postgres service, e.g.
+      # postgres://status:change-me@postgres:5432/status?sslmode=disable
+      DATABASE_URL: ${DATABASE_URL}
+    ports:
+      - "127.0.0.1:${APP_PORT_1:-8081}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  server2:
+    image: ghcr.io/omidfarhang/status-omid-dev/server:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      LISTEN_ADDR: ":8080"
+      DATA_DIR: /data
+      PUBLIC_URL: ${PUBLIC_URL:-https://status.omid.dev}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      HA_ENABLED: "true"
+      INSTANCE_ID: server2
+      DATABASE_URL: ${DATABASE_URL}
+    ports:
+      - "127.0.0.1:${APP_PORT_2:-8082}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  status-pg:

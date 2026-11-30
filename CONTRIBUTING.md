@@ -54,7 +54,7 @@ Security issues: do **not** open a public issue — see [SECURITY.md](SECURITY.m
 
 ## Scope notes
 
-v1 is intentionally single-admin and SQLite-first. Multi-user RBAC, HA, and synthetic browser journeys are deferred (see [`docs/features.md`](docs/features.md)). Propose large scope expansions as an issue first.
+The product is self-hosted and SQLite-first for single-node installs; Postgres + `HA_ENABLED` cover multi-replica main. Large new surfaces (native chat apps, scripted multi-step checks, multi-tenant billing) stay deferred — see [`docs/features.md`](docs/features.md). Propose large scope expansions as an issue first.
 
 ## License
 

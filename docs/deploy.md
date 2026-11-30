@@ -87,13 +87,15 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | `RETENTION_DAYS` | Raw results retention (default `30`) |
 | `DATA_DIR` / `DATABASE_URL` | Default SQLite at `/data/status.db`; set `postgres://…` (or `postgresql://…`) for Postgres |
 | `POSTGRES_PASSWORD` | Only when using the `postgres` Compose profile |
+| `HA_ENABLED` | `true` for multi-replica main (Postgres required) |
+| `INSTANCE_ID` | Optional replica identity (default: hostname) |
 
 #### Choosing SQLite vs Postgres
 
 | Use | When |
 |-----|------|
 | **SQLite (default)** | Single-node install, smallest footprint, no extra service |
-| **Postgres** | You want a networked DB now, or plan for multi-replica HA later |
+| **Postgres** | Networked DB, or **required** for multi-replica HA (`HA_ENABLED`) |
 
 Postgres via Compose:
 
@@ -108,11 +110,43 @@ There is no automatic SQLite→Postgres data migration; pick the store before pr
 
 Admin bootstrap happens on first visit to `/admin/setup` (no pre-seeded password in Compose).
 
+### High availability (multiple main replicas)
+
+Requires **Postgres**. SQLite is rejected when `HA_ENABLED=true`.
+
+| Concern | Behavior |
+|---------|----------|
+| Store | Shared Postgres (`DATABASE_URL`) |
+| Singleton workers | Postgres advisory-lock leader election; only the leader runs local checker, offline sweeper, retention prune, session cleanup |
+| Sessions | Already in the DB — any replica can authenticate the same cookie (sticky sessions optional) |
+| Agent WebSocket | Each replica has its own hub; config mutations `NOTIFY` peers so every hub can push snapshots |
+| Health | `GET /healthz` (or `/api/health`) returns `instance_id`, `leader`, `ha_enabled` |
+
+Compose example with two replicas:
+
+```bash
+cd deploy
+# .env must set POSTGRES_PASSWORD, DATABASE_URL=postgres://status:…@postgres:5432/status?sslmode=disable
+# HA_ENABLED is forced true in docker-compose.ha.yml
+docker compose -f docker-compose.ha.yml up -d
+```
+
+Replicas publish `127.0.0.1:8081` and `:8082` by default (`APP_PORT_1` / `APP_PORT_2`). Point host nginx at both — see [`docs/nginx-ha.conf.example`](nginx-ha.conf.example) (`ip_hash` keeps long-lived `/agent/ws` on one backend).
+
+Env extras: `HA_ENABLED`, optional `INSTANCE_ID` (defaults to hostname).
+
+**Do not** enable HA with SQLite or run two processes against the same SQLite file.
+
+Leader election needs a **session-stable** Postgres connection (direct or session pooling). Transaction-mode PgBouncer can silently break advisory locks — use a direct DSN for HA replicas.
+
 ### Nginx
 
-Ship example: [`docs/nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example)
+Ship examples:
 
-- `upstream` → `127.0.0.1:8080` (or `APP_PORT`)
+- Single node: [`docs/nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example)
+- HA: [`docs/nginx-ha.conf.example`](nginx-ha.conf.example)
+
+- `upstream` → `127.0.0.1:8080` (or `APP_PORT`); HA uses multiple loopback ports
 - `server_name status.omid.dev`
 - Let’s Encrypt paths (commented placeholders)
 - `proxy_http_version 1.1` + `Upgrade` / `Connection` for `/agent/ws`

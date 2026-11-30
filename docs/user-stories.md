@@ -265,6 +265,19 @@ Acceptance criteria use Given / When / Then. Stories describe **shipped v1** beh
 - **Then** a session is created and I land in `/admin`  
 - **And** when local login is disabled, password login is rejected
 
+### US-18 — Multi-replica main (HA)
+
+**As** an operator, **I want** to run more than one main replica on shared Postgres **so that** the control plane stays available if one process dies.
+
+**Acceptance**
+
+- **Given** `HA_ENABLED=true` and a Postgres `DATABASE_URL`  
+- **When** two server processes start  
+- **Then** exactly one reports `leader: true` on `/healthz` and runs the local checker / sweepers  
+- **And** admin sessions work on either replica  
+- **And** config changes reach agents connected to either replica (WS push via fan-out or HTTP poll)  
+- **And** `HA_ENABLED` with SQLite fails at startup
+
 ## Later (not v1 acceptance)
 
 | ID | Story | Notes |

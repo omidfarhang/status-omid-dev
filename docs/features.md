@@ -96,6 +96,7 @@ Rules:
 - Agents: GHCR image or binary on remote hosts with persistent local DB volume
 - Main retention prune job (`RETENTION_DAYS`); agent retention via `STATUS_RETENTION`
 - Main store: **SQLite by default**; optional **Postgres** via `DATABASE_URL` / Compose `--profile postgres`
+- **HA / clustering** — multiple main replicas on shared Postgres (`HA_ENABLED`); leader election for local checker + sweepers; sessions in DB; agent WS config fan-out via `NOTIFY` (`deploy/docker-compose.ha.yml`)
 
 ## Later (deferred)
 
@@ -105,7 +106,6 @@ These remain intentionally out of v1:
 |---------|-----------------|
 | First-class Slack/Discord apps | Webhooks cover v1 |
 | Scripted / multi-step HTTP chains | Complexity and runner sandboxing |
-| Distributed main HA / clustering | Single-node main is enough for v1 |
 | Mobile push notifications | Extra mobile/infra surface |
 | Billing / multi-tenant | Product is self-hosted single deployment |
 
@@ -113,6 +113,7 @@ These remain intentionally out of v1:
 
 - **ICMP privileges:** Often needs `CAP_NET_RAW` or root. Install docs cover `setcap` / Docker `--cap-add=NET_RAW`. HTTP, TCP, DNS, and SSL remain usable without elevated privileges.
 - **WebSocket proxies:** Reverse proxies need explicit WS support for `/agent/ws`; HTTP fallback keeps agents functional when WS is unavailable.
+- **HA + connection poolers:** Leader election uses session-scoped Postgres advisory locks. Point `DATABASE_URL` at Postgres directly (or session pooling). Transaction-mode PgBouncer is unsafe for `HA_ENABLED`.
 
 ## Related docs
 

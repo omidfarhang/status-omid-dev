@@ -14,6 +14,7 @@ Code map:
 | Scheduler / incidents / offline / retention | `internal/scheduler` |
 | Alerts | `internal/alerts` |
 | Agent WS hub + local checker | `internal/agentws`, `internal/localagent` |
+| HA leader election + config bus | `internal/ha` |
 | Remote agent | `agent/client`, `agent/runner`, `agent/store`, `agent/statuspage` |
 
 ## System overview
@@ -198,6 +199,20 @@ Full detail: [deploy.md](deploy.md).
 
 Main defaults to a SQLite volume; set `DATABASE_URL=postgres://…` (optional Compose `postgres` profile) for Postgres. Agent volume remains a minimal local SQLite DB.
 
+### High availability
+
+Multiple main replicas share **Postgres** (`HA_ENABLED=true`). SQLite is single-node only.
+
+| Piece | Behavior |
+|-------|----------|
+| HTTP / agent API / WS | Every replica serves traffic behind a load balancer |
+| Leader election | Session-scoped Postgres advisory lock (`internal/ha`); only the leader runs local checker, offline sweeper, retention, session cleanup |
+| Sessions | Stored in Postgres — shared across replicas without sticky cookies (sticky still helps long-lived `/agent/ws`) |
+| Config fan-out | Mutating replica `NOTIFY`s peers; each hub pushes snapshots to agents connected to that replica |
+| Health | `GET /healthz` reports `instance_id` and whether this process is leader |
+
+See [deploy.md](deploy.md) and `deploy/docker-compose.ha.yml`.
+
 ### ICMP note
 
 Remote (and local) ICMP checks may require:
@@ -218,7 +233,6 @@ HTTP, TCP, DNS, and SSL must work without this capability.
 
 ## Future architecture (out of v1)
 
-- HA / multiple main replicas on shared Postgres (store support exists; clustering / leader election not yet)
 - First-class chat integrations beyond webhooks
 - Horizontal result storage (object store / TSDB) for very long retention
 

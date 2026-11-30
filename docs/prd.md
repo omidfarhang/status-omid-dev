@@ -53,7 +53,7 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 | Main server | Go (`cmd/server`, `internal/`) | Single binary; SPA embedded from `web/` |
 | Agent | Go (`cmd/agent`, `agent/`) | Same probe library; ICMP via capabilities |
 | UI | Vite + React SPA | Served by Go under `/` and `/admin` |
-| Database | SQLite (default) or Postgres | `DATABASE_URL`; SQLite for single-node; Postgres optional (HA-ready later) |
+| Database | SQLite (default) or Postgres | `DATABASE_URL`; SQLite for single-node; Postgres required for `HA_ENABLED` multi-replica main |
 | Auth | Multi-user (admin/viewer), optional teams, OIDC/SAML SSO + session cookies; agents use enrollment tokens | |
 
 Comparable products for framing: Uptime Kuma (single-node UX), Prometheus blackbox + Alertmanager (ops-heavy), HetrixTools (agent model).
