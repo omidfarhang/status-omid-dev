@@ -72,6 +72,22 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 		t.Fatalf("token resolved to %d, want %d", a.ID, agentID)
 	}
 
+	// Enrolled token works for agent heartbeat → online + version.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/agent/heartbeat", bytes.NewBufferString(`{"version":"agent-0.3.0"}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("agent heartbeat: %d %s", rec.Code, rec.Body.String())
+	}
+	online, err := st.GetAgent(ctx, agentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !online.Online || online.Version == nil || *online.Version != "agent-0.3.0" {
+		t.Fatalf("after enroll heartbeat: %#v", online)
+	}
+
 	// Patch metadata.
 	patch, _ := json.Marshal(map[string]any{
 		"name":          "edge-1b",

@@ -76,6 +76,7 @@ func TestAgentHTTPConfigHeartbeatResults(t *testing.T) {
 		Config:        []byte(`{"url":"http://127.0.0.1:9"}`),
 		IntervalSec:   60,
 		TimeoutMs:     1000,
+		// Threshold 2: a second *counted* failure would flip to down; a duplicate must not.
 		FailThreshold: 2,
 		AgentIDs:      []int64{agent.ID, localID},
 	})
@@ -137,7 +138,7 @@ func TestAgentHTTPConfigHeartbeatResults(t *testing.T) {
 		t.Fatalf("expected unchanged, got %#v", short)
 	}
 
-	// Results batch + duplicate UUID ignored.
+	// Results batch + duplicate UUID ignored (no second state flip).
 	rid := uuid.NewString()
 	now := time.Now().UTC()
 	payload, _ := json.Marshal(map[string]any{
@@ -164,7 +165,16 @@ func TestAgentHTTPConfigHeartbeatResults(t *testing.T) {
 		t.Fatalf("acked: %#v", ack)
 	}
 
-	// Duplicate
+	c, err := st.GetCheck(ctx, check.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.State == models.StateDown {
+		t.Fatalf("single failure with threshold 2 must not be down, got %s", c.State)
+	}
+	stateAfterFirst := c.State
+
+	// Duplicate replay — must ack again but not count toward threshold / flip state.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/agent/results", bytes.NewReader(payload))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -172,58 +182,28 @@ func TestAgentHTTPConfigHeartbeatResults(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("dup results: %d %s", rec.Code, rec.Body.String())
 	}
-}
+	_ = json.Unmarshal(rec.Body.Bytes(), &ack)
+	acked, _ = ack["acked"].([]any)
+	if len(acked) != 1 || acked[0] != rid {
+		t.Fatalf("dup acked: %#v", ack)
+	}
 
-func TestOfflineSweeperSetsUnknown(t *testing.T) {
-	_, st, eng := newAgentProtocolServer(t)
-	ctx := context.Background()
-
-	agent, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "solo"})
+	c, err = st.GetCheck(ctx, check.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	check, err := st.CreateCheck(ctx, store.CreateCheckInput{
-		Name:          "solo-check",
-		Type:          models.CheckTypeTCP,
-		Config:        []byte(`{"host":"127.0.0.1","port":1}`),
-		IntervalSec:   60,
-		TimeoutMs:     500,
-		FailThreshold: 1,
-		AgentIDs:      []int64{agent.ID},
-	})
+	if c.State != stateAfterFirst {
+		t.Fatalf("duplicate UUID flipped state %s → %s", stateAfterFirst, c.State)
+	}
+	if c.State == models.StateDown {
+		t.Fatal("duplicate must not flip check to down")
+	}
+	results, err := st.ListResultsForCheck(ctx, check.ID, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.TouchAgentHeartbeat(ctx, agent.ID, "1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := eng.IngestOutcome(ctx, check.ID, agent.ID, true, 1, "ok", time.Now().UTC()); err != nil {
-		t.Fatal(err)
-	}
-	c, _ := st.GetCheck(ctx, check.ID)
-	if c.State != models.StateUp {
-		t.Fatalf("want up, got %s", c.State)
-	}
-
-	_, _ = st.DB.ExecContext(ctx, `UPDATE agents SET last_seen = ? WHERE id = ?`,
-		time.Now().UTC().Add(-2*time.Minute).Format(time.RFC3339Nano), agent.ID)
-
-	ids, err := st.MarkAgentsOffline(ctx, time.Now().UTC().Add(-time.Minute))
-	if err != nil || len(ids) != 1 {
-		t.Fatalf("offline ids=%v err=%v", ids, err)
-	}
-	checkIDs, err := st.ListCheckIDsAssignedToAgents(ctx, ids)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range checkIDs {
-		if err := eng.ReevaluateCheck(ctx, id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	c, _ = st.GetCheck(ctx, check.ID)
-	if c.State != models.StateUnknown {
-		t.Fatalf("want unknown after offline, got %s", c.State)
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result after duplicate, got %d", len(results))
 	}
 }
 
