@@ -1,0 +1,112 @@
+import { useCallback, useEffect, useState } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { AdminShell } from "@/components/AdminShell";
+import { api, type MeResponse, type User } from "@/lib/api";
+import { applyTheme, loadStoredTheme } from "@/lib/theme";
+import {
+  OverviewPage,
+  PlaceholderPage,
+  SettingsPage,
+} from "@/pages/AdminPages";
+import { PublicStatusPage } from "@/pages/PublicStatus";
+import { LoginPage, SetupPage } from "@/pages/Setup";
+
+export default function App() {
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const location = useLocation();
+
+  const refresh = useCallback(async () => {
+    const data = await api.me();
+    setMe(data);
+    const theme = (data.user?.theme as "light" | "dark" | "system" | undefined) ?? loadStoredTheme();
+    applyTheme(theme);
+    return data;
+  }, []);
+
+  useEffect(() => {
+    applyTheme(loadStoredTheme());
+    refresh()
+      .catch(() => setMe({ needs_setup: false, authenticated: false }))
+      .finally(() => setLoading(false));
+  }, [refresh]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center" style={{ color: "var(--fg-muted)" }}>
+        Loading…
+      </div>
+    );
+  }
+
+  const needsSetup = me?.needs_setup ?? false;
+  const user: User | undefined = me?.user;
+  const authed = Boolean(me?.authenticated && user);
+
+  return (
+    <Routes>
+      <Route path="/" element={<PublicStatusPage />} />
+
+      <Route
+        path="/admin/setup"
+        element={
+          needsSetup ? (
+            <SetupPage onAuthed={() => void refresh()} />
+          ) : (
+            <Navigate to="/admin/login" replace />
+          )
+        }
+      />
+      <Route
+        path="/admin/login"
+        element={
+          needsSetup ? (
+            <Navigate to="/admin/setup" replace />
+          ) : authed ? (
+            <Navigate to="/admin" replace />
+          ) : (
+            <LoginPage onAuthed={() => void refresh()} />
+          )
+        }
+      />
+
+      <Route
+        path="/admin"
+        element={
+          needsSetup ? (
+            <Navigate to="/admin/setup" replace state={{ from: location }} />
+          ) : !authed || !user ? (
+            <Navigate to="/admin/login" replace state={{ from: location }} />
+          ) : (
+            <AdminShell user={user} onLogout={() => setMe({ needs_setup: false, authenticated: false })} />
+          )
+        }
+      >
+        <Route index element={<OverviewPage />} />
+        <Route
+          path="checks"
+          element={<PlaceholderPage title="Checks" subtitle="Define monitors and assign agents." />}
+        />
+        <Route
+          path="agents"
+          element={<PlaceholderPage title="Agents" subtitle="Local and remote agent inventory." />}
+        />
+        <Route
+          path="incidents"
+          element={<PlaceholderPage title="Incidents" subtitle="Open and historical outages." />}
+        />
+        <Route
+          path="alerts"
+          element={<PlaceholderPage title="Alerts" subtitle="Channels and notification rules." />}
+        />
+        <Route
+          path="status-page"
+          element={<PlaceholderPage title="Status page" subtitle="Configure the public page at /." />}
+        />
+        <Route path="settings" element={<SettingsPage />} />
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}

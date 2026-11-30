@@ -14,7 +14,15 @@ Requirements and design live under [`docs/`](docs/):
 - [UI sitemap](docs/ui-sitemap.md)
 - [Build and deploy](docs/deploy.md) — GHCR + Compose + host nginx
 
-Application code is not started yet. Implement against an agreed implementation plan after the docs above.
+## Development (phase 1+)
+
+```bash
+make build          # builds SPA into internal/ui/dist, then server + agent
+DATA_DIR=./data ./bin/status-server
+# open http://localhost:8080/ and http://localhost:8080/admin/setup
+```
+
+Or `cd web && npm run dev` for Vite with `/api` proxied to `:8080`.
 
 ## Deploy (planned)
 

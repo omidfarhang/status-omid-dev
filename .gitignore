@@ -1,0 +1,21 @@
+# Binaries / build
+/bin/
+/dist/
+*.exe
+*.test
+/data/
+
+# Go
+/vendor/
+
+# Node / Vite (embed target is internal/ui/dist — built into the server binary)
+web/node_modules/
+web/dist/
+
+# Env / IDE
+.env
+.env.local
+.idea/
+.vscode/
+*.swp
+.DS_Store
