@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once tagged releases are cut.
+
+## [Unreleased]
+
+### Added
+
+- Repository community docs: CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, SUPPORT, LICENSE (MIT), issue/PR templates
+- Expanded root README (features, quick start, deploy, layout)
+
+### Changed
+
+- Docs index (`docs/README.md`) reflects implemented codebase rather than pre-implementation baseline
+
+## Earlier history
+
+Prior work landed on `master` before this changelog was introduced, including (non-exhaustive):
+
+- Control plane with SQLite, admin auth bootstrap, embedded React SPA
+- HTTP/TCP/ICMP/DNS/SSL probes, local agent, remote agents (WS + HTTP replay)
+- Agent-to-agent reachability, JSON path HTTP checks, SSL warn as degraded
+- Incidents, SMTP/webhook alerts, mute, overview charts, public status page
+- Agent-local status page, Docker/Compose, GHCR CI, nginx example
+- Password change, settings, retention prune, rate limits, install docs
+
+See `git log` for the full commit history.

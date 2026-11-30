@@ -1,37 +1,95 @@
 # Status
 
-Self-hosted uptime and network status monitoring. Run a **main** control plane on one server and **agents** on others; configure checks from main, and have agents ping, curl, and report back.
+Self-hosted uptime and network monitoring. Run a **main** control plane on one host and lightweight **agents** on others; define checks on main, assign them to agents, and get live status, history, incidents, and alerts.
 
-## Documentation
+Production instance: [https://status.omid.dev](https://status.omid.dev)
 
-Requirements and design live under [`docs/`](docs/):
+## Features
 
-- [Docs index](docs/README.md)
-- [Product requirements (PRD)](docs/prd.md)
-- [Feature list](docs/features.md)
-- [Architecture](docs/architecture.md)
-- [User stories](docs/user-stories.md)
-- [UI sitemap](docs/ui-sitemap.md)
-- [Build and deploy](docs/deploy.md) — GHCR + Compose + host nginx
+- **Checks from multiple vantage points** — HTTP(S) (status, keyword, JSON path), TCP, ICMP, DNS, SSL expiry, and agent-to-agent reachability
+- **Central config** — create and assign monitors on main; agents pull work over WebSocket (HTTP fallback)
+- **Offline durability** — agents keep a local SQLite store and replay results after reconnect (≥ 24h retention by default)
+- **Dashboard** — overview charts, uptime %, incidents, per-check mute, light/dark theme
+- **Alerts** — SMTP email and generic webhooks (Slack/Discord-compatible)
+- **Status pages** — public page at `/` on main; optional per-agent local status page (off by default)
+- **Single binary deploy** — Go server with embedded React SPA; agents via GHCR image or static binary
 
-## Development (phase 2+)
+## Quick start (local)
+
+Requirements: Go (see `go.mod`), Node.js 22+, Make.
 
 ```bash
-make build          # builds SPA into internal/ui/dist, then server + agent
-DATA_DIR=./data ./bin/status-server
-# open http://localhost:8080/admin/setup — then create HTTP/TCP checks assigned to Local
+make build
+make run
+# open http://localhost:8080/admin/setup
 ```
 
-The built-in local agent runs assigned checks inside the server process. Or `cd web && npm run dev` for Vite with `/api` proxied to `:8080`.
+Create HTTP/TCP (and other) checks and assign them to the built-in **Local** agent. For UI hot reload:
 
-## Deploy
+```bash
+cd web && npm install && npm run dev   # Vite proxies /api to :8080
+```
 
-Production main under **https://status.omid.dev**:
+```bash
+make test
+```
+
+## Deploy (production)
+
+CI builds and pushes images to GHCR on `master` / `v*` tags. On the server:
 
 ```bash
 cd deploy
-cp .env.example .env   # set PUBLIC_URL / APP_PORT as needed
+cp .env.example .env   # PUBLIC_URL, APP_PORT, COOKIE_SECURE, …
 docker compose pull && docker compose up -d
 ```
 
-CI (`.github/workflows/ci.yml`) publishes `server` and `agent` images to GHCR on `master`. Host nginx terminates TLS to `127.0.0.1:${APP_PORT:-8080}` — see [`docs/nginx-reverse-proxy.conf.example`](docs/nginx-reverse-proxy.conf.example). Agents install separately on other hosts. Full notes (ICMP `setcap`, agent status page): [docs/deploy.md](docs/deploy.md).
+Point host nginx (TLS) at `127.0.0.1:${APP_PORT:-8080}` — see [`docs/nginx-reverse-proxy.conf.example`](docs/nginx-reverse-proxy.conf.example). Full notes (ICMP `setcap`, agent install, retention): [`docs/deploy.md`](docs/deploy.md).
+
+### Remote agent
+
+Create an agent under **Admin → Agents**, copy the install token, then:
+
+```bash
+docker run -d --restart unless-stopped \
+  --name status-agent \
+  -e STATUS_URL=https://status.omid.dev \
+  -e STATUS_TOKEN=... \
+  -e DATA_DIR=/data \
+  -v status-agent-data:/data \
+  --cap-add=NET_RAW \
+  ghcr.io/omidfarhang/status-omid-dev/agent:latest
+```
+
+Images: `ghcr.io/omidfarhang/status-omid-dev/{server,agent}`.
+
+## Project layout
+
+| Path | Role |
+|------|------|
+| `cmd/server`, `cmd/agent` | Entrypoints |
+| `internal/` | API, auth, store, probes, scheduler, alerts, local agent |
+| `agent/` | Remote agent client, runner, local store, optional status page |
+| `web/` | Vite + React SPA (embedded into the server binary) |
+| `deploy/` | Dockerfiles, Compose, `.env.example` |
+| `docs/` | PRD, architecture, features, deploy guide |
+
+## Documentation
+
+| Doc | Contents |
+|-----|----------|
+| [docs/README.md](docs/README.md) | Docs index and locked product decisions |
+| [docs/prd.md](docs/prd.md) | Product requirements |
+| [docs/features.md](docs/features.md) | MVP vs later features |
+| [docs/architecture.md](docs/architecture.md) | Components and agent protocol |
+| [docs/deploy.md](docs/deploy.md) | GHCR, Compose, nginx, agents |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
+| [SECURITY.md](SECURITY.md) | Vulnerability reporting |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards |
+| [SUPPORT.md](SUPPORT.md) | Where to ask for help |
+| [CHANGELOG.md](CHANGELOG.md) | Notable changes |
+| [LICENSE](LICENSE) | MIT License |
+
+## License
+
+[MIT](LICENSE) © Omid Farhang

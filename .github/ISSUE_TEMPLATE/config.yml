@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/omidfarhang/status-omid-dev/blob/master/SECURITY.md
+    about: Do not file public issues for security problems — follow SECURITY.md
+  - name: Deploy & operations docs
+    url: https://github.com/omidfarhang/status-omid-dev/blob/master/docs/deploy.md
+    about: Install, Compose, nginx, and agent setup

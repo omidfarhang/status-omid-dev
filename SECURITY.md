@@ -1,0 +1,41 @@
+# Security Policy
+
+## Supported versions
+
+Security fixes are applied to the latest code on `master` and to the most recent tagged release when practical. Older tags and unmaintained forks are not supported.
+
+## Reporting a vulnerability
+
+Please **do not** open a public GitHub issue for security problems.
+
+Report privately by emailing **omidfarhang1989@gmail.com** with:
+
+- A short description of the issue and its impact
+- Steps to reproduce or a proof of concept (if available)
+- Affected component (main server, agent, UI, deploy) and version / commit / image tag
+
+You should receive an acknowledgment within a few days. Please give a reasonable window for a fix before any public disclosure.
+
+## Scope (examples)
+
+In scope:
+
+- Authentication / session handling on the admin UI
+- Agent enrollment tokens and result ingestion authentication
+- Privilege issues that expose other tenants’ data (when multi-tenant features exist) or bypass admin auth
+- Remote code execution, SSRF via check configuration that escapes intended probe behavior, or path traversal against the control plane
+- Secrets leakage in logs, install snippets, or public status pages
+
+Out of scope (unless there is a clear product bug):
+
+- Denial of service by flooding probes or agent connections from an authorized agent
+- Issues that require physical access or already-compromised admin credentials
+- Vulnerabilities only in third-party dependencies with no demonstrated impact on Status (prefer reporting upstream; we will upgrade when notified)
+
+## Hardening tips for operators
+
+- Terminate TLS at the reverse proxy; set `COOKIE_SECURE=true` behind HTTPS
+- Keep the Compose publish bind on loopback (`127.0.0.1`) and do not expose the app port publicly without TLS
+- Treat agent enrollment tokens as secrets; rotate compromised agents under Admin → Agents
+- Prefer binding any agent-local status page to loopback unless you intentionally expose it
+- Restrict who can create checks that hit internal network targets (admin-only in v1)
