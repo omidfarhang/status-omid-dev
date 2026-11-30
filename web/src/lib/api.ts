@@ -54,6 +54,14 @@ export type StatusPageConfig = {
   check_ids: number[];
 };
 
+export type AgentStatusPageConfig = {
+  enabled: boolean;
+  listen_addr: string;
+  title: string;
+  blurb: string;
+  check_ids: number[];
+};
+
 export type HistoryBucket = {
   bucket: string;
   uptime_pct: number;
@@ -277,6 +285,13 @@ export const api = {
     request<Agent>(`/api/agents/${id}/rotate-token`, { method: "POST" }),
   deleteAgent: (id: number) =>
     request<{ status: string }>(`/api/agents/${id}`, { method: "DELETE" }),
+  getAgentStatusPage: (id: number) =>
+    request<AgentStatusPageConfig>(`/api/agents/${id}/status-page`),
+  putAgentStatusPage: (id: number, body: AgentStatusPageConfig) =>
+    request<AgentStatusPageConfig>(`/api/agents/${id}/status-page`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
   listIncidents: (params?: { status?: string; check_id?: number }) => {
     const q = new URLSearchParams();
     if (params?.status) q.set("status", params.status);

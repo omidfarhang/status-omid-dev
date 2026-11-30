@@ -119,10 +119,12 @@ func (c *Conn) sendSnapshot(ctx context.Context, force bool) error {
 	if err := c.writeLocked(ctx, Message{Type: TypeConfigUpdated, ConfigVersion: snap.ConfigVersion}); err != nil {
 		return err
 	}
+	sp := snap.StatusPage
 	msg := Message{
 		Type:          TypeConfigSnapshot,
 		ConfigVersion: snap.ConfigVersion,
 		Checks:        snap.Checks,
+		StatusPage:    &sp,
 	}
 	if err := c.writeLocked(ctx, msg); err != nil {
 		return err

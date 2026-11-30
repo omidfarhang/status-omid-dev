@@ -24,6 +24,14 @@ DATA_DIR=./data ./bin/status-server
 
 The built-in local agent runs assigned checks inside the server process. Or `cd web && npm run dev` for Vite with `/api` proxied to `:8080`.
 
-## Deploy (planned)
+## Deploy
 
-Production main under **https://status.omid.dev**: CI publishes images to GHCR; the server runs `docker compose pull && docker compose up -d`; host nginx terminates TLS to `127.0.0.1:${APP_PORT:-8080}`. Agents install separately on other hosts. Details: [docs/deploy.md](docs/deploy.md).
+Production main under **https://status.omid.dev**:
+
+```bash
+cd deploy
+cp .env.example .env   # set PUBLIC_URL / APP_PORT as needed
+docker compose pull && docker compose up -d
+```
+
+CI (`.github/workflows/ci.yml`) publishes `server` and `agent` images to GHCR on `master`. Host nginx terminates TLS to `127.0.0.1:${APP_PORT:-8080}` — see [`docs/nginx-reverse-proxy.conf.example`](docs/nginx-reverse-proxy.conf.example). Agents install separately on other hosts. Full notes (ICMP `setcap`, agent status page): [docs/deploy.md](docs/deploy.md).

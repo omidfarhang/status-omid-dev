@@ -1,6 +1,12 @@
-import { FormEvent, useEffect, useState, type ReactNode } from "react";
+import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, type Agent, type AgentInput, type Check } from "@/lib/api";
+import {
+  api,
+  type Agent,
+  type AgentInput,
+  type AgentStatusPageConfig,
+  type Check,
+} from "@/lib/api";
 
 function PageHeader({
   title,
@@ -480,6 +486,13 @@ export function AgentDetailPage() {
         }
         action={
           <div className="flex flex-wrap gap-2">
+            <Link
+              to={`/admin/agents/${agent.id}/status-page`}
+              className="rounded-md border px-3 py-2 text-sm"
+              style={{ borderColor: "var(--border)" }}
+            >
+              Status page
+            </Link>
             {!isLocal ? (
               <>
                 <Link
@@ -584,6 +597,233 @@ export function AgentDetailPage() {
       <Link to="/admin/agents" className="text-sm hover:underline" style={{ color: "var(--fg-muted)" }}>
         ← Back to agents
       </Link>
+    </div>
+  );
+}
+
+export function AgentStatusPageSettings() {
+  const { id: idParam } = useParams();
+  const id = Number(idParam);
+  const [agent, setAgent] = useState<Agent | null>(null);
+  const [checks, setChecks] = useState<Check[] | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [listenAddr, setListenAddr] = useState("127.0.0.1:8090");
+  const [title, setTitle] = useState("Status");
+  const [blurb, setBlurb] = useState("");
+  const [selected, setSelected] = useState<number[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    Promise.all([api.getAgent(id), api.getAgentStatusPage(id), api.listChecks()])
+      .then(([a, cfg, list]) => {
+        if (cancelled) return;
+        setAgent(a);
+        setChecks(list);
+        setEnabled(cfg.enabled);
+        setListenAddr(cfg.listen_addr || "127.0.0.1:8090");
+        setTitle(cfg.title || "Status");
+        setBlurb(cfg.blurb || "");
+        setSelected(cfg.check_ids ?? []);
+        setLoaded(true);
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  const assigned = useMemo(() => {
+    const ids = new Set(agent?.assigned_check_ids ?? []);
+    return (checks ?? []).filter((c) => ids.has(c.id));
+  }, [agent, checks]);
+
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+
+  function toggle(checkId: number) {
+    setSaved(false);
+    setSelected((prev) =>
+      prev.includes(checkId) ? prev.filter((x) => x !== checkId) : [...prev, checkId],
+    );
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+    try {
+      const body: AgentStatusPageConfig = {
+        enabled,
+        listen_addr: listenAddr.trim(),
+        title: title.trim() || "Status",
+        blurb: blurb.trim(),
+        check_ids: selected,
+      };
+      const next = await api.putAgentStatusPage(id, body);
+      setEnabled(next.enabled);
+      setListenAddr(next.listen_addr);
+      setTitle(next.title);
+      setBlurb(next.blurb);
+      setSelected(next.check_ids ?? []);
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (error && !loaded) return <p style={{ color: "var(--danger)" }}>{error}</p>;
+  if (!loaded || !agent) return <p style={{ color: "var(--fg-muted)" }}>Loading…</p>;
+
+  const isLocal = agent.slug === "local";
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={`${agent.name} · status page`}
+        subtitle="Optional read-only page served by this agent from its local database. Off by default."
+      />
+
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+
+      {isLocal ? (
+        <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
+          The built-in local agent does not run a separate process. These settings are stored and
+          included in config snapshots, but only remote agent binaries start a status-page listener.
+        </p>
+      ) : null}
+
+      <form onSubmit={(e) => void onSubmit(e)} className="space-y-6 max-w-2xl">
+        <div
+          className="space-y-4 rounded-2xl border p-6"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(e) => {
+                setSaved(false);
+                setEnabled(e.target.checked);
+              }}
+            />
+            Enable agent-local status page
+          </label>
+
+          <label className="block text-sm">
+            Listen address
+            <input
+              className={field}
+              style={fieldStyle}
+              value={listenAddr}
+              onChange={(e) => {
+                setSaved(false);
+                setListenAddr(e.target.value);
+              }}
+              placeholder="127.0.0.1:8090"
+              disabled={!enabled}
+            />
+            <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+              Prefer loopback unless you intentionally expose this port. Publish it in Docker only
+              when enabled (e.g. <code>-p 8090:8090</code>).
+            </span>
+          </label>
+
+          <label className="block text-sm">
+            Title
+            <input
+              className={field}
+              style={fieldStyle}
+              value={title}
+              onChange={(e) => {
+                setSaved(false);
+                setTitle(e.target.value);
+              }}
+              disabled={!enabled}
+            />
+          </label>
+
+          <label className="block text-sm">
+            Blurb (optional)
+            <textarea
+              className={field}
+              style={fieldStyle}
+              rows={2}
+              value={blurb}
+              onChange={(e) => {
+                setSaved(false);
+                setBlurb(e.target.value);
+              }}
+              disabled={!enabled}
+            />
+          </label>
+        </div>
+
+        <div
+          className="rounded-2xl border p-6"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            Visible checks
+          </h2>
+          <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+            Only checks assigned to this agent can appear. Leave empty to show all assigned checks.
+          </p>
+          {assigned.length === 0 ? (
+            <p className="mt-4 text-sm" style={{ color: "var(--fg-muted)" }}>
+              No checks assigned yet.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-2">
+              {assigned.map((c) => (
+                <li key={c.id}>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={selectedSet.has(c.id)}
+                      onChange={() => toggle(c.id)}
+                      disabled={!enabled}
+                    />
+                    <span className="font-medium">{c.name}</span>
+                    <span style={{ color: "var(--fg-muted)" }}>{c.type}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+          {saved ? (
+            <span className="text-sm" style={{ color: "var(--ok)" }}>
+              Saved. Remote agents pick this up on the next config push.
+            </span>
+          ) : null}
+          <Link
+            to={`/admin/agents/${id}`}
+            className="text-sm hover:underline"
+            style={{ color: "var(--fg-muted)" }}
+          >
+            ← Back to agent
+          </Link>
+        </div>
+      </form>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
@@ -17,6 +18,7 @@ import (
 
 const (
 	metaConfigVersion = "config_version"
+	metaStatusPage    = "status_page"
 	// DefaultRetention is how long acked results are kept locally.
 	DefaultRetention = 24 * time.Hour
 )
@@ -112,8 +114,8 @@ func (s *Store) ConfigVersion(ctx context.Context) (int64, error) {
 	return n, nil
 }
 
-// ApplySnapshot replaces assigned checks and stores config_version.
-func (s *Store) ApplySnapshot(ctx context.Context, version int64, checks []models.Check) error {
+// ApplySnapshot replaces assigned checks, stores config_version, and caches status page settings.
+func (s *Store) ApplySnapshot(ctx context.Context, version int64, checks []models.Check, statusPage models.AgentStatusPageConfig) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -140,7 +142,43 @@ func (s *Store) ApplySnapshot(ctx context.Context, version int64, checks []model
 	`, metaConfigVersion, strconv.FormatInt(version, 10)); err != nil {
 		return err
 	}
+	spPayload, err := json.Marshal(statusPage)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO config_meta (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value
+	`, metaStatusPage, string(spPayload)); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// StatusPageConfig returns the cached agent-local status page settings (disabled default).
+func (s *Store) StatusPageConfig(ctx context.Context) (models.AgentStatusPageConfig, error) {
+	cfg := models.DefaultAgentStatusPageConfig()
+	var raw string
+	err := s.DB.QueryRowContext(ctx, `SELECT value FROM config_meta WHERE key = ?`, metaStatusPage).Scan(&raw)
+	if err == sql.ErrNoRows {
+		return cfg, nil
+	}
+	if err != nil {
+		return cfg, err
+	}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		return models.DefaultAgentStatusPageConfig(), nil
+	}
+	if cfg.CheckIDs == nil {
+		cfg.CheckIDs = []int64{}
+	}
+	if strings.TrimSpace(cfg.ListenAddr) == "" {
+		cfg.ListenAddr = "127.0.0.1:8090"
+	}
+	if strings.TrimSpace(cfg.Title) == "" {
+		cfg.Title = "Status"
+	}
+	return cfg, nil
 }
 
 // ListChecks returns the cached assigned check list.

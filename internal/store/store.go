@@ -442,8 +442,9 @@ func (s *Store) MarkAgentsOffline(ctx context.Context, before time.Time) ([]int6
 
 // AgentConfigSnapshot is the full config view an agent should cache.
 type AgentConfigSnapshot struct {
-	ConfigVersion int64          `json:"config_version"`
-	Checks        []models.Check `json:"checks"`
+	ConfigVersion int64                         `json:"config_version"`
+	Checks        []models.Check                `json:"checks"`
+	StatusPage    models.AgentStatusPageConfig  `json:"status_page"`
 }
 
 // AgentConfigSnapshot returns config_version plus assigned checks for an agent.
@@ -468,9 +469,14 @@ func (s *Store) AgentConfigSnapshot(ctx context.Context, agentID int64) (*AgentC
 		}
 		checks[i] = enriched
 	}
+	sp, err := s.GetAgentStatusPageConfig(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
 	return &AgentConfigSnapshot{
 		ConfigVersion: a.ConfigVersion,
 		Checks:        checks,
+		StatusPage:    *sp,
 	}, nil
 }
 

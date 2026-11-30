@@ -77,8 +77,31 @@ type Agent struct {
 	ConfigVersion    int64      `json:"config_version"`
 	CreatedAt        time.Time  `json:"created_at"`
 	AssignedCheckIDs []int64    `json:"assigned_check_ids,omitempty"`
+	// StatusPage is the optional agent-local public status page config (pushed in snapshots).
+	StatusPage *AgentStatusPageConfig `json:"status_page,omitempty"`
 	// Token is the plaintext enrollment token; set only on create/rotate responses, never persisted.
 	Token string `json:"token,omitempty"`
+}
+
+// AgentStatusPageConfig controls the optional read-only status page served by a remote agent.
+// Disabled by default; when enabled the agent listens on ListenAddr and exposes only status.
+type AgentStatusPageConfig struct {
+	Enabled    bool    `json:"enabled"`
+	ListenAddr string  `json:"listen_addr"`
+	Title      string  `json:"title"`
+	Blurb      string  `json:"blurb"`
+	CheckIDs   []int64 `json:"check_ids"`
+}
+
+// DefaultAgentStatusPageConfig returns disabled settings with a sensible bind address.
+func DefaultAgentStatusPageConfig() AgentStatusPageConfig {
+	return AgentStatusPageConfig{
+		Enabled:    false,
+		ListenAddr: "127.0.0.1:8090",
+		Title:      "Status",
+		Blurb:      "",
+		CheckIDs:   []int64{},
+	}
 }
 
 // Check is a monitor definition.

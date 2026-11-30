@@ -11,7 +11,9 @@ import (
 
 	"github.com/omidfarhang/status-omid-dev/agent/client"
 	"github.com/omidfarhang/status-omid-dev/agent/runner"
+	"github.com/omidfarhang/status-omid-dev/agent/statuspage"
 	"github.com/omidfarhang/status-omid-dev/agent/store"
+	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
 // Version is reported on hello/heartbeat (override via -ldflags).
@@ -40,9 +42,24 @@ func main() {
 		log.Fatalf("agent client: %v", err)
 	}
 
+	sp := statuspage.New(st)
+	defer sp.Stop()
+
+	// Apply cached status page settings before connecting (offline-friendly).
+	if cfg, err := st.StatusPageConfig(context.Background()); err == nil {
+		if err := sp.Apply(cfg); err != nil {
+			log.Printf("agent status page: %v", err)
+		}
+	}
+
 	rn := runner.New(st)
 	rn.AfterResult = cl.NotifyPending
 	cl.OnConfig = rn.Wake
+	cl.OnStatusPage = func(cfg models.AgentStatusPageConfig) {
+		if err := sp.Apply(cfg); err != nil {
+			log.Printf("agent status page: %v", err)
+		}
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -58,6 +75,7 @@ func main() {
 
 	log.Printf("status-agent shutting down")
 	cancel()
+	sp.Stop()
 	// Brief grace for in-flight HTTP/WS writes.
 	time.Sleep(200 * time.Millisecond)
 }

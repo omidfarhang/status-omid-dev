@@ -2,88 +2,99 @@
 
 **GitHub Actions builds images → GHCR → server `docker compose pull && up -d` → host nginx terminates TLS.**
 
-This document is the requirements baseline. Exact Dockerfiles, workflow YAML, and nginx snippets land at implementation time.
-
 ## Goals
 
 | Goal | Approach |
 |------|----------|
 | No compile-on-server for production | Pull pre-built images |
-| One Compose file for the main stack | Yes |
+| One Compose file for the main stack | [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) |
 | Publish HTTP only on localhost | `127.0.0.1:${APP_PORT:-8080}` |
-| TLS at host nginx | Not inside Compose |
-| Images on GHCR | `ghcr.io/omidfarhang/status-omid-dev/...` |
+| TLS at host nginx | [`docs/nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example) |
+| Images on GHCR | `ghcr.io/omidfarhang/status-omid-dev/{server,agent}` |
 | Deploy command | `git pull && docker compose pull && docker compose up -d` |
 
 ## Public hostname
 
-Intended production origin: **`https://status.omid.dev`**. Override via env if needed.
+Intended production origin: **`https://status.omid.dev`**. Override via `PUBLIC_URL` in `.env`.
 
 ## Main server (control plane)
 
-### Compose shape (conceptual)
+### Compose
+
+From the `deploy/` directory (or with `-f deploy/docker-compose.yml`):
 
 | Service | Role |
 |---------|------|
-| `server` (or `api`+embedded UI) | Status main: API, WebSocket `/agent/ws`, admin UI, main status page |
-| `postgres` (optional) | Only if not using default SQLite; localhost-only publish + named volume |
+| `server` | API, WebSocket `/agent/ws`, admin UI, main status page |
 
-Default MVP path: **SQLite on a named volume or bind mount**. Optional Postgres service when scaling.
-
-Publish **only** the app HTTP port to the host loopback:
+Default: **SQLite on the `status-data` named volume**. Publish **only** the app HTTP port to the host loopback:
 
 ```text
-127.0.0.1:${APP_PORT:-8080} → container :8080 (or app listen port)
+127.0.0.1:${APP_PORT:-8080} → container :8080
 ```
 
-Do **not** put Caddy/Traefik TLS inside this app’s Compose. Host nginx terminates HTTPS for `status.omid.dev` and proxies to `APP_PORT`, including **WebSocket** upgrade headers for `/agent/ws` (and any UI live endpoints).
+Do **not** put Caddy/Traefik TLS inside this app’s Compose. Host nginx terminates HTTPS for `status.omid.dev` and proxies to `APP_PORT`, including **WebSocket** upgrade headers for `/agent/ws`.
 
 ### CI → GHCR
 
-- Workflow on push to `master` (and optionally tags `v*`).
-- Build and push e.g.:
-  - `ghcr.io/omidfarhang/status-omid-dev/server:${IMAGE_TAG:-latest}`
-  - `ghcr.io/omidfarhang/status-omid-dev/agent:${IMAGE_TAG:-latest}`
-- Prefer **public** GHCR packages so the server can pull without a registry token. If private, document `docker login ghcr.io`.
+Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+
+- On push to `master` and tags `v*`: build/push
+  - `ghcr.io/omidfarhang/status-omid-dev/server:${IMAGE_TAG:-latest}` (+ short SHA tag)
+  - `ghcr.io/omidfarhang/status-omid-dev/agent:${IMAGE_TAG:-latest}` (+ short SHA tag)
+- Pull requests run tests only (no push).
+- Prefer **public** GHCR packages so the server can pull without a registry token. If private: `echo $TOKEN | docker login ghcr.io -u USER --password-stdin`.
 - Production Compose references those image names; **no `--build` on the server**.
+
+Dockerfiles:
+
+- [`deploy/Dockerfile.server`](../deploy/Dockerfile.server) — Node builds SPA → Go embeds `internal/ui/dist` → `status-server`
+- [`deploy/Dockerfile.agent`](../deploy/Dockerfile.agent) — Go `status-agent` (optional status-page port 8090)
 
 ### Server deploy steps
 
 **First time**
 
 ```bash
+cd deploy
 cp .env.example .env
-# Set secrets, APP_PORT if 8080 is taken, public URL
+# Set PUBLIC_URL, APP_PORT if 8080 is taken
 docker compose pull
 docker compose up -d
-# Point host nginx at 127.0.0.1:$APP_PORT — see nginx example (to be added at impl time)
+# Point host nginx at 127.0.0.1:$APP_PORT — see nginx-reverse-proxy.conf.example
 ```
 
 **After each merge to `master`** (wait for Actions to finish)
 
 ```bash
+cd deploy
 git pull && docker compose pull && docker compose up -d
 ```
 
-### Env (illustrative)
+### Env
+
+See [`deploy/.env.example`](../deploy/.env.example):
 
 | Variable | Purpose |
 |----------|---------|
 | `APP_PORT` | Host port published to loopback (default `8080`) |
 | `IMAGE_TAG` | GHCR tag (default `latest`) |
-| `STATUS_PUBLIC_URL` / CORS origin | `https://status.omid.dev` |
-| Session / admin bootstrap secrets | Required for first-run admin and cookie sessions |
-| Data path / `DATABASE_URL` | SQLite file on volume, or Postgres DSN |
+| `PUBLIC_URL` | `https://status.omid.dev` |
+| `COOKIE_SECURE` | `true` behind HTTPS |
+| `RETENTION_DAYS` | Raw results retention (default `30`) |
+| `DATA_DIR` / `DATABASE_URL` | Inside container: `/data` volume (SQLite) |
+
+Admin bootstrap happens on first visit to `/admin/setup` (no pre-seeded password in Compose).
 
 ### Nginx
 
-Ship `docs/nginx-reverse-proxy.conf.example` at implementation time:
+Ship example: [`docs/nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example)
 
 - `upstream` → `127.0.0.1:8080` (or `APP_PORT`)
 - `server_name status.omid.dev`
-- Let’s Encrypt paths
-- `proxy_http_version 1.1` + `Upgrade` / `Connection` for WebSocket
-- Reasonable timeouts for long-lived agent sockets
+- Let’s Encrypt paths (commented placeholders)
+- `proxy_http_version 1.1` + `Upgrade` / `Connection` for `/agent/ws`
+- Long `proxy_read_timeout` for agent sockets
 
 ## Agents (remote hosts)
 
@@ -91,31 +102,75 @@ Agents are **not** part of the main Compose stack on `status.omid.dev`. They run
 
 | Method | When |
 |--------|------|
-| **Docker image from GHCR** | Preferred when the host already runs Docker; same CI-built `.../agent` image |
-| **Static binary + systemd** | Lightweight hosts; download release or copy binary; `STATUS_URL` + `STATUS_TOKEN` + data dir |
+| **Docker image from GHCR** | Preferred when the host already runs Docker |
+| **Static binary + systemd** | Lightweight hosts; `STATUS_URL` + `STATUS_TOKEN` + data dir |
 
-Agent container/binary requirements:
+Agent requirements:
 
-- Persistent volume/dir for the **minimal local DB** (multi-hour replay)
+- Persistent volume/dir for the **minimal local DB** (`DATA_DIR`, multi-hour replay)
 - Outbound HTTPS/WSS to `https://status.omid.dev` (or configured URL)
-- Optional published port **only if** the agent-local status page is enabled (off by default)
-- ICMP may need `CAP_NET_RAW` / `setcap` (document in agent install notes)
+- Optional published port **only if** the agent-local status page is enabled (off by default; configure under `/admin/agents/:id/status-page`)
+- ICMP may need `CAP_NET_RAW` / `setcap` (see below)
 
-Example agent run (conceptual):
+### Docker agent
 
 ```bash
 docker pull ghcr.io/omidfarhang/status-omid-dev/agent:latest
 docker run -d --restart unless-stopped \
+  --name status-agent \
   -e STATUS_URL=https://status.omid.dev \
   -e STATUS_TOKEN=... \
+  -e DATA_DIR=/data \
   -v status-agent-data:/data \
+  --cap-add=NET_RAW \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
 
+If the agent status page is enabled and bound to e.g. `0.0.0.0:8090`, also publish the port:
+
+```bash
+  -p 8090:8090 \
+```
+
+Prefer binding the status page to loopback (`127.0.0.1:8090`) unless you intentionally expose it.
+
+### Binary + systemd
+
+```bash
+# After placing the binary:
+sudo install -m 755 status-agent /usr/local/bin/status-agent
+sudo setcap cap_net_raw+ep /usr/local/bin/status-agent   # optional, for ICMP
+```
+
+Environment: `STATUS_URL`, `STATUS_TOKEN`, optional `DATA_DIR` (default `./agent-data`).
+
+### ICMP / `setcap`
+
+ICMP checks often need raw sockets. Without capability, the probe returns a clear error in the result message; **HTTP, TCP, DNS, and SSL checks keep working**.
+
+| Install | How |
+|---------|-----|
+| Binary on Linux | `sudo setcap cap_net_raw+ep /usr/local/bin/status-agent` |
+| Docker | `--cap-add=NET_RAW` (the agent image also attempts `setcap` at build time) |
+
+Re-run `setcap` after replacing the binary.
+
+## Agent-local status page
+
+- Disabled by default; enable under **Admin → Agents → (agent) → Status page**.
+- Config (listen address, title, visible checks) is pushed in the agent config snapshot.
+- When enabled, the agent serves a **read-only** HTML page at `/` and JSON at `/api/status` from its local DB only — no enrollment tokens or control APIs.
+- Not a substitute for the main public page at `/` on the control plane.
+
 ## Local development (not production deploy)
 
-- Build server/agent locally (Go toolchain) or optional Compose override with `--build` for iterating images.
-- Production path remains **pull from GHCR**, never “build on the VPS” as the default.
+```bash
+make build          # SPA + server + agent
+make run            # DATA_DIR=./data ./bin/status-server
+make test
+```
+
+Optional: build images locally with `docker build -f deploy/Dockerfile.server .` for iteration. Production path remains **pull from GHCR**.
 
 ## Explicit non-goals for deploy (v1)
 
@@ -128,3 +183,4 @@ docker run -d --restart unless-stopped \
 
 - [Architecture](architecture.md) — runtime components and agent protocol
 - [PRD](prd.md) — self-hosted constraints
+- [Features](features.md) — US-14a agent status page

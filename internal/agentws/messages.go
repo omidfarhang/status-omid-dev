@@ -25,8 +25,9 @@ type Message struct {
 	Version string `json:"version,omitempty"`
 
 	// config_snapshot
-	ConfigVersion int64          `json:"config_version,omitempty"`
-	Checks        []models.Check `json:"checks,omitempty"`
+	ConfigVersion int64                         `json:"config_version,omitempty"`
+	Checks        []models.Check                `json:"checks,omitempty"`
+	StatusPage    *models.AgentStatusPageConfig `json:"status_page,omitempty"`
 
 	// single result (agent → main)
 	ID        string     `json:"id,omitempty"`

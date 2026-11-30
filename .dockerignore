@@ -1,0 +1,12 @@
+.git
+.github
+bin
+data
+agent-data
+web/node_modules
+.cursor
+.claude
+.env
+.env.*
+*.md
+!docs/nginx-reverse-proxy.conf.example

@@ -1,0 +1,244 @@
+package statuspage
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/omidfarhang/status-omid-dev/agent/store"
+	"github.com/omidfarhang/status-omid-dev/internal/models"
+)
+
+// Server serves an optional read-only agent-local status page.
+// It never exposes enrollment tokens or admin/control endpoints.
+type Server struct {
+	Store *store.Store
+
+	mu       sync.Mutex
+	cfg      models.AgentStatusPageConfig
+	httpSrv  *http.Server
+	listener net.Listener
+	cancel   context.CancelFunc
+}
+
+// New creates a status-page controller (listener off until Apply enables it).
+func New(st *store.Store) *Server {
+	return &Server{Store: st}
+}
+
+// Apply starts, restarts, or stops the listener based on config.
+func (s *Server) Apply(cfg models.AgentStatusPageConfig) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	prev := s.cfg
+	s.cfg = cfg
+
+	if !cfg.Enabled {
+		s.stopLocked()
+		return nil
+	}
+	addr := cfg.ListenAddr
+	if addr == "" {
+		addr = "127.0.0.1:8090"
+	}
+	// Same bind already running — keep listener.
+	if s.httpSrv != nil && prev.Enabled && prev.ListenAddr == addr {
+		return nil
+	}
+	s.stopLocked()
+	return s.startLocked(addr)
+}
+
+// Stop shuts down the listener if running.
+func (s *Server) Stop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopLocked()
+}
+
+// Listening reports whether a status page listener is active.
+func (s *Server) Listening() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.listener != nil
+}
+
+// Addr returns the bound address when listening.
+func (s *Server) Addr() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.listener == nil {
+		return ""
+	}
+	return s.listener.Addr().String()
+}
+
+func (s *Server) startLocked(addr string) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("status page listen %s: %w", addr, err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", s.handleIndex)
+	mux.HandleFunc("/api/status", s.handleAPI)
+	mux.HandleFunc("/api/public/status", s.handleAPI)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	srv := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+	s.listener = ln
+	s.httpSrv = srv
+	s.cancel = cancel
+
+	go func() {
+		log.Printf("agent status page listening on %s", ln.Addr().String())
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			log.Printf("agent status page: %v", err)
+		}
+	}()
+	return nil
+}
+
+func (s *Server) stopLocked() {
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel = nil
+	}
+	if s.httpSrv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_ = s.httpSrv.Shutdown(ctx)
+		cancel()
+		s.httpSrv = nil
+	}
+	s.listener = nil
+}
+
+func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	payload, err := s.Store.PublicStatus(r.Context(), time.Now().UTC())
+	if err != nil {
+		http.Error(w, "failed to load status", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(indexHTML))
+}
+
+const indexHTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Status</title>
+<style>
+:root {
+  --bg: #f6f4ef; --fg: #1c1917; --muted: #78716c; --ok: #15803d;
+  --warn: #b45309; --danger: #b91c1c; --border: #d6d3d1; --card: #fffef9;
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1917; --fg: #fafaf9; --muted: #a8a29e; --ok: #4ade80;
+    --warn: #fbbf24; --danger: #f87171; --border: #44403c; --card: #292524;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+main { max-width: 720px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+h1 { font-size: 1.75rem; margin: 0 0 .35rem; letter-spacing: -0.02em; }
+.blurb, .meta { color: var(--muted); margin: 0 0 1.5rem; }
+.banner {
+  border: 1px solid var(--border); background: var(--card);
+  border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1.5rem;
+}
+.banner strong { display: block; font-size: 1.1rem; }
+.row {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  border-bottom: 1px solid var(--border); padding: .85rem 0;
+}
+.row:last-child { border-bottom: 0; }
+.badge { font-size: .8rem; font-weight: 600; }
+.strip { display: flex; gap: 1px; margin-top: .45rem; overflow-x: auto; }
+.strip span { width: 4px; height: 22px; border-radius: 1px; flex-shrink: 0; background: color-mix(in oklab, var(--muted) 35%, transparent); }
+.strip span.ok { background: var(--ok); }
+.strip span.bad { background: var(--danger); }
+.err { color: var(--danger); }
+</style>
+</head>
+<body>
+<main>
+  <p class="meta">Agent-local status (read-only)</p>
+  <div id="root"><p class="meta">Loading…</p></div>
+</main>
+<script>
+const color = (s) => ({
+  operational: "var(--ok)", degraded: "var(--warn)", maintenance: "var(--warn)",
+  partial_outage: "var(--danger)", major_outage: "var(--danger)"
+}[s] || "var(--muted)");
+const label = (s) => ({
+  operational: "Operational", degraded: "Degraded", maintenance: "Maintenance",
+  partial_outage: "Partial outage", major_outage: "Major outage", unknown: "Unknown"
+}[s] || s);
+async function load() {
+  const root = document.getElementById("root");
+  try {
+    const res = await fetch("/api/status", { cache: "no-store" });
+    if (!res.ok) throw new Error("status " + res.status);
+    const data = await res.json();
+    document.title = data.title || "Status";
+    const comps = (data.components || []).map(c => {
+      const cells = (c.day_strip || []).map(d => {
+        const cls = d.status === "operational" ? "ok" : d.status === "incident" ? "bad" : "";
+        return '<span class="' + cls + '" title="' + d.date + '"></span>';
+      }).join("");
+      return '<div class="row"><div><div>' + escapeHtml(c.name) +
+        '</div><div class="strip">' + cells + '</div></div>' +
+        '<span class="badge" style="color:' + color(c.status) + '">' + label(c.status) + '</span></div>';
+    }).join("") || '<p class="meta">No components configured.</p>';
+    root.innerHTML =
+      '<h1>' + escapeHtml(data.title || "Status") + '</h1>' +
+      (data.blurb ? '<p class="blurb">' + escapeHtml(data.blurb) + '</p>' : '') +
+      '<div class="banner" style="border-color:' + color(data.overall) + '"><strong style="color:' +
+      color(data.overall) + '">' + escapeHtml(data.overall_label || label(data.overall)) +
+      '</strong>' + (data.message ? '<p class="meta" style="margin:.4rem 0 0">' + escapeHtml(data.message) + '</p>' : '') +
+      '</div><section>' + comps + '</section>';
+  } catch (e) {
+    root.innerHTML = '<p class="err">Failed to load status.</p>';
+  }
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+load();
+setInterval(load, 30000);
+</script>
+</body>
+</html>
+`

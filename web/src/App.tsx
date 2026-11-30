@@ -9,6 +9,7 @@ import {
   AgentCreatePage,
   AgentDetailPage,
   AgentEditPage,
+  AgentStatusPageSettings,
   AgentsListPage,
 } from "@/pages/Agents";
 import { AlertsRoutes } from "@/pages/Alerts";
@@ -102,6 +103,7 @@ export default function App() {
         <Route path="agents/new" element={<AgentCreatePage />} />
         <Route path="agents/:id" element={<AgentDetailPage />} />
         <Route path="agents/:id/edit" element={<AgentEditPage />} />
+        <Route path="agents/:id/status-page" element={<AgentStatusPageSettings />} />
         <Route path="incidents" element={<IncidentsListPage />} />
         <Route path="incidents/:id" element={<IncidentDetailPage />} />
         <Route path="alerts/*" element={<AlertsRoutes />} />

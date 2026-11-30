@@ -39,6 +39,8 @@ type Client struct {
 
 	// OnConfig is invoked after a config snapshot is applied locally.
 	OnConfig func()
+	// OnStatusPage is invoked after status page settings are applied from a snapshot.
+	OnStatusPage func(models.AgentStatusPageConfig)
 
 	mu       sync.Mutex
 	ws       *websocket.Conn
@@ -312,8 +314,15 @@ func (c *Client) handleWSMessage(ctx context.Context, data []byte) error {
 		if checks == nil {
 			checks = []models.Check{}
 		}
-		if err := c.Store.ApplySnapshot(ctx, msg.ConfigVersion, checks); err != nil {
+		sp := models.DefaultAgentStatusPageConfig()
+		if msg.StatusPage != nil {
+			sp = *msg.StatusPage
+		}
+		if err := c.Store.ApplySnapshot(ctx, msg.ConfigVersion, checks, sp); err != nil {
 			return err
+		}
+		if c.OnStatusPage != nil {
+			c.OnStatusPage(sp)
 		}
 		if c.OnConfig != nil {
 			c.OnConfig()
@@ -407,9 +416,10 @@ func (c *Client) isWSLive() bool {
 }
 
 type configResponse struct {
-	Unchanged     bool           `json:"unchanged"`
-	ConfigVersion int64          `json:"config_version"`
-	Checks        []models.Check `json:"checks"`
+	Unchanged     bool                         `json:"unchanged"`
+	ConfigVersion int64                        `json:"config_version"`
+	Checks        []models.Check               `json:"checks"`
+	StatusPage    models.AgentStatusPageConfig `json:"status_page"`
 }
 
 func (c *Client) httpPollConfig(ctx context.Context) error {
@@ -449,8 +459,15 @@ func (c *Client) httpPollConfig(ctx context.Context) error {
 	if checks == nil {
 		checks = []models.Check{}
 	}
-	if err := c.Store.ApplySnapshot(ctx, snap.ConfigVersion, checks); err != nil {
+	sp := snap.StatusPage
+	if sp.CheckIDs == nil {
+		sp.CheckIDs = []int64{}
+	}
+	if err := c.Store.ApplySnapshot(ctx, snap.ConfigVersion, checks, sp); err != nil {
 		return err
+	}
+	if c.OnStatusPage != nil {
+		c.OnStatusPage(sp)
 	}
 	if c.OnConfig != nil {
 		c.OnConfig()

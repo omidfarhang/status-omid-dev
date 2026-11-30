@@ -1,0 +1,22 @@
+# Production main stack: pull pre-built images from GHCR (no --build on the VPS).
+# TLS terminates at host nginx — see docs/nginx-reverse-proxy.conf.example.
+
+services:
+  server:
+    image: ghcr.io/omidfarhang/status-omid-dev/server:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      LISTEN_ADDR: ":8080"
+      DATA_DIR: /data
+      PUBLIC_URL: ${PUBLIC_URL:-https://status.omid.dev}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+    volumes:
+      - status-data:/data
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+
+volumes:
+  status-data:

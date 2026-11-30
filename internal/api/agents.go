@@ -139,6 +139,69 @@ func (s *Server) HandleRotateAgentToken(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, a)
 }
 
+// HandleGetAgentStatusPage returns optional agent-local status page settings.
+func (s *Server) HandleGetAgentStatusPage(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	cfg, err := s.Store.GetAgentStatusPageConfig(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "agent not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load status page config")
+		return
+	}
+	writeJSON(w, http.StatusOK, cfg)
+}
+
+type agentStatusPageRequest struct {
+	Enabled    bool    `json:"enabled"`
+	ListenAddr string  `json:"listen_addr"`
+	Title      string  `json:"title"`
+	Blurb      string  `json:"blurb"`
+	CheckIDs   []int64 `json:"check_ids"`
+}
+
+// HandlePutAgentStatusPage updates agent-local status page settings and bumps config_version.
+func (s *Server) HandlePutAgentStatusPage(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	var req agentStatusPageRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	if req.CheckIDs == nil {
+		req.CheckIDs = []int64{}
+	}
+	cfg, err := s.Store.UpdateAgentStatusPageConfig(r.Context(), id, models.AgentStatusPageConfig{
+		Enabled:    req.Enabled,
+		ListenAddr: req.ListenAddr,
+		Title:      req.Title,
+		Blurb:      req.Blurb,
+		CheckIDs:   req.CheckIDs,
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "agent not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if s.Scheduler != nil {
+		s.Scheduler.NotifyChange()
+	}
+	writeJSON(w, http.StatusOK, cfg)
+}
+
 // HandleDeleteAgent removes a remote agent (local agent is protected).
 func (s *Server) HandleDeleteAgent(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDParam(r)
