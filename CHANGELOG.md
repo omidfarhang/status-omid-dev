@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `http_chain` check type: ordered multi-step HTTP requests with assert + extract (`{{vars}}`), shared sandboxed runner on main local checker and agents, chain editor and per-step results in admin UI
 - Optional Postgres main store via `DATABASE_URL` (`postgres://` / `postgresql://`), dual-driver migrations, and Compose `--profile postgres`
 - Distributed main HA: `HA_ENABLED` + Postgres advisory-lock leader election, config `NOTIFY` fan-out, `/healthz`, `deploy/docker-compose.ha.yml`, nginx HA example
 - Repository community docs: CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, SUPPORT, LICENSE (MIT), issue/PR templates

@@ -1033,9 +1033,10 @@ func validateCheckInput(name, typ string, config json.RawMessage, interval, time
 	}
 	switch typ {
 	case models.CheckTypeHTTP, models.CheckTypeTCP, models.CheckTypeICMP,
-		models.CheckTypeDNS, models.CheckTypeSSL, models.CheckTypeAgentReachability:
+		models.CheckTypeDNS, models.CheckTypeSSL, models.CheckTypeAgentReachability,
+		models.CheckTypeHTTPChain:
 	default:
-		return fmt.Errorf("type must be http, tcp, icmp, dns, ssl, or agent_reachability")
+		return fmt.Errorf("type must be http, tcp, icmp, dns, ssl, agent_reachability, or http_chain")
 	}
 	if len(config) > 0 && !json.Valid(config) {
 		return fmt.Errorf("config_json must be valid json")
@@ -1125,6 +1126,14 @@ func validateCheckConfig(typ string, config json.RawMessage) error {
 		case "icmp", "tcp", "http", "https":
 		default:
 			return fmt.Errorf("method must be icmp, tcp, or http")
+		}
+	case models.CheckTypeHTTPChain:
+		var cfg probes.ChainConfig
+		if err := json.Unmarshal(config, &cfg); err != nil {
+			return fmt.Errorf("invalid http_chain config: %w", err)
+		}
+		if err := probes.ValidateChainConfig(&cfg); err != nil {
+			return err
 		}
 	}
 	return nil

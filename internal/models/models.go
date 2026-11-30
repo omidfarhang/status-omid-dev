@@ -19,6 +19,7 @@ const (
 	CheckTypeDNS               = "dns"
 	CheckTypeSSL               = "ssl"
 	CheckTypeAgentReachability = "agent_reachability"
+	CheckTypeHTTPChain         = "http_chain"
 )
 
 // Incident statuses.

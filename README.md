@@ -6,7 +6,7 @@ Production instance: [https://status.omid.dev](https://status.omid.dev)
 
 ## Features
 
-- **Checks from multiple vantage points** — HTTP(S) (status, keyword, JSON path), TCP, ICMP, DNS, SSL expiry, and agent-to-agent reachability
+- **Checks from multiple vantage points** — HTTP(S) (status, keyword, JSON path), HTTP chains (multi-step with extract/vars), TCP, ICMP, DNS, SSL expiry, and agent-to-agent reachability
 - **Central config** — create and assign monitors on main; agents pull work over WebSocket (HTTP fallback)
 - **Offline durability** — agents keep a local SQLite store and replay results after reconnect (≥ 24h retention by default)
 - **Dashboard** — overview charts, uptime %, incidents, per-check mute, light/dark theme

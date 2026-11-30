@@ -31,7 +31,7 @@ const (
 
 // DefaultCapabilities lists probe types this agent binary can run.
 var DefaultCapabilities = []string{
-	"http", "tcp", "icmp", "dns", "ssl", "agent_reachability",
+	"http", "tcp", "icmp", "dns", "ssl", "agent_reachability", "http_chain",
 }
 
 // Client talks to main over WebSocket (preferred) with HTTP poll/push fallback.

@@ -44,6 +44,8 @@ func Run(ctx context.Context, checkType, configJSON string, timeoutMs, retries i
 		runner = SSLRunner{}
 	case "agent_reachability":
 		runner = AgentReachabilityRunner{}
+	case "http_chain":
+		runner = ChainRunner{}
 	default:
 		return Outcome{OK: false, Message: fmt.Sprintf("unsupported check type %q", checkType)}
 	}

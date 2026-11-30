@@ -278,12 +278,23 @@ Acceptance criteria use Given / When / Then. Stories describe **shipped v1** beh
 - **And** config changes reach agents connected to either replica (WS push via fan-out or HTTP poll)  
 - **And** `HA_ENABLED` with SQLite fails at startup
 
-## Later (not v1 acceptance)
+### US-19 — Multi-step HTTP chain
+
+**As** an admin, **I want** ordered HTTP steps with extract-and-reuse **so that** I can monitor login → authenticated API flows without writing arbitrary code.
+
+**Acceptance**
+
+- **Given** I create an `http_chain` check with two or more steps  
+- **When** step 1 extracts a token (JSON path or response header) and step 2 uses `{{token}}` in a header or URL  
+- **Then** the local checker or assigned agent runs the full chain and reports overall success only if every step passes  
+- **And** the check detail shows per-step outcomes (name, status, latency, message)  
+- **And** chains are sandboxed (step count, response size, http/https only; no script execution)
+
+## Later (deferred)
 
 | ID | Story | Notes |
 |----|--------|--------|
-| US-L2 | Native Slack app | Webhooks suffice for v1 |
-| US-L4 | Multi-step scripted checks | Out of v1 scope |
+| US-L2 | Native Slack app | Webhooks suffice for now |
 
 ## Related docs
 

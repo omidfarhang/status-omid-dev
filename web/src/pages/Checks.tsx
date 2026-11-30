@@ -60,12 +60,99 @@ function PageHeader({
 const CHECK_TYPES = [
   { value: "", label: "All types" },
   { value: "http", label: "HTTP" },
+  { value: "http_chain", label: "HTTP chain" },
   { value: "tcp", label: "TCP" },
   { value: "icmp", label: "ICMP" },
   { value: "dns", label: "DNS" },
   { value: "ssl", label: "SSL" },
   { value: "agent_reachability", label: "Reachability" },
 ];
+
+type ChainExtractForm = {
+  name: string;
+  from: "json_path" | "header";
+  path: string;
+};
+
+type ChainStepForm = {
+  name: string;
+  method: string;
+  url: string;
+  headers_json: string;
+  body: string;
+  expected_status: number;
+  body_contains: string;
+  json_path: string;
+  json_expected: string;
+  extract: ChainExtractForm[];
+  timeout_ms: number;
+};
+
+type ChainResultMessage = {
+  summary?: string;
+  steps?: Array<{
+    name: string;
+    ok: boolean;
+    latency_ms?: number;
+    status?: number;
+    message?: string;
+  }>;
+};
+
+function emptyChainStep(): ChainStepForm {
+  return {
+    name: "",
+    method: "GET",
+    url: "https://",
+    headers_json: "",
+    body: "",
+    expected_status: 200,
+    body_contains: "",
+    json_path: "",
+    json_expected: "",
+    extract: [],
+    timeout_ms: 0,
+  };
+}
+
+function parseChainMessage(raw?: string | null): ChainResultMessage | null {
+  if (!raw || !raw.trim().startsWith("{")) return null;
+  try {
+    const parsed = JSON.parse(raw) as ChainResultMessage;
+    if (!Array.isArray(parsed.steps)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function formatResultMessage(raw?: string | null): string {
+  const chain = parseChainMessage(raw);
+  if (chain?.summary) return chain.summary;
+  return raw || "—";
+}
+
+function ChainStepsBreakdown({ message }: { message?: string | null }) {
+  const chain = parseChainMessage(message);
+  if (!chain?.steps?.length) return null;
+  return (
+    <div className="mt-2 space-y-1 text-xs" style={{ color: "var(--fg-muted)" }}>
+      {chain.steps.map((s, i) => (
+        <div key={`${s.name}-${i}`} className="flex flex-wrap gap-x-3 gap-y-0.5">
+          <span style={{ color: s.ok ? "var(--ok)" : "var(--danger)" }}>
+            {s.ok ? "ok" : "fail"}
+          </span>
+          <span className="font-medium" style={{ color: "var(--fg)" }}>
+            {s.name || `step_${i + 1}`}
+          </span>
+          {s.status != null ? <span>HTTP {s.status}</span> : null}
+          {s.latency_ms != null ? <span>{s.latency_ms} ms</span> : null}
+          {s.message ? <span className="truncate max-w-sm">{s.message}</span> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const CHECK_STATES = [
   { value: "", label: "All states" },
@@ -259,7 +346,14 @@ export function ChecksListPage() {
   );
 }
 
-type CheckType = "http" | "tcp" | "icmp" | "dns" | "ssl" | "agent_reachability";
+type CheckType =
+  | "http"
+  | "http_chain"
+  | "tcp"
+  | "icmp"
+  | "dns"
+  | "ssl"
+  | "agent_reachability";
 
 type FormState = {
   name: string;
@@ -277,6 +371,8 @@ type FormState = {
   json_path: string;
   json_expected: string;
   follow_redirects: boolean;
+  // http_chain
+  chain_steps: ChainStepForm[];
   // tcp / icmp / ssl
   host: string;
   port: number;
@@ -310,6 +406,7 @@ const emptyForm = (localAgentId?: number): FormState => ({
   json_path: "",
   json_expected: "",
   follow_redirects: true,
+  chain_steps: [emptyChainStep()],
   host: "",
   port: 443,
   count: 3,
@@ -323,6 +420,83 @@ const emptyForm = (localAgentId?: number): FormState => ({
   http_path: "/",
 });
 
+function parseHeadersJSON(raw: string): Record<string, string> | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const parsed = JSON.parse(trimmed) as unknown;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("headers must be a JSON object of string values");
+  }
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof v !== "string") {
+      throw new Error(`header ${k} must be a string`);
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
+function chainStepsToConfig(steps: ChainStepForm[]): Record<string, unknown>[] {
+  return steps.map((s) => {
+    const headers = parseHeadersJSON(s.headers_json);
+    const extract = s.extract
+      .filter((e) => e.name.trim() && e.path.trim())
+      .map((e) => ({
+        name: e.name.trim(),
+        from: e.from,
+        path: e.path.trim(),
+      }));
+    return {
+      name: s.name.trim() || undefined,
+      method: s.method || "GET",
+      url: s.url,
+      headers,
+      body: s.body || undefined,
+      expected_status: s.expected_status || 200,
+      body_contains: s.body_contains || undefined,
+      json_path: s.json_path || undefined,
+      json_expected: s.json_path && s.json_expected ? s.json_expected : undefined,
+      extract: extract.length ? extract : undefined,
+      timeout_ms: s.timeout_ms > 0 ? s.timeout_ms : undefined,
+    };
+  });
+}
+
+function parseChainStepsFromConfig(cfg: Record<string, unknown>): ChainStepForm[] {
+  const raw = cfg.steps;
+  if (!Array.isArray(raw) || raw.length === 0) return [emptyChainStep()];
+  return raw.map((item) => {
+    const s = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    const extractRaw = Array.isArray(s.extract) ? s.extract : [];
+    const headers =
+      s.headers && typeof s.headers === "object" && !Array.isArray(s.headers)
+        ? JSON.stringify(s.headers, null, 2)
+        : "";
+    return {
+      name: String(s.name ?? ""),
+      method: String(s.method ?? "GET"),
+      url: String(s.url ?? "https://"),
+      headers_json: headers,
+      body: String(s.body ?? ""),
+      expected_status: Number(s.expected_status ?? 200),
+      body_contains: String(s.body_contains ?? ""),
+      json_path: String(s.json_path ?? ""),
+      json_expected: String(s.json_expected ?? ""),
+      extract: extractRaw.map((ex) => {
+        const e = (ex && typeof ex === "object" ? ex : {}) as Record<string, unknown>;
+        const from = String(e.from ?? "json_path");
+        return {
+          name: String(e.name ?? ""),
+          from: from === "header" ? "header" : "json_path",
+          path: String(e.path ?? ""),
+        };
+      }),
+      timeout_ms: Number(s.timeout_ms ?? 0),
+    };
+  });
+}
+
 function toInput(form: FormState): CheckInput {
   let config: Record<string, unknown>;
   switch (form.type) {
@@ -334,6 +508,12 @@ function toInput(form: FormState): CheckInput {
         body_contains: form.body_contains || undefined,
         json_path: form.json_path || undefined,
         json_expected: form.json_path && form.json_expected ? form.json_expected : undefined,
+        follow_redirects: form.follow_redirects,
+      };
+      break;
+    case "http_chain":
+      config = {
+        steps: chainStepsToConfig(form.chain_steps),
         follow_redirects: form.follow_redirects,
       };
       break;
@@ -384,6 +564,7 @@ function toInput(form: FormState): CheckInput {
 
 function parseCheckType(raw: string): CheckType {
   switch (raw) {
+    case "http_chain":
     case "tcp":
     case "icmp":
     case "dns":
@@ -437,7 +618,10 @@ function CheckForm({
   const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6 max-w-2xl">
+    <form
+      onSubmit={(e) => void handleSubmit(e)}
+      className={`space-y-6 ${form.type === "http_chain" ? "max-w-3xl" : "max-w-2xl"}`}
+    >
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
       <label className="block text-sm">
@@ -460,6 +644,7 @@ function CheckForm({
           onChange={(e) => setForm({ ...form, type: e.target.value as CheckType })}
         >
           <option value="http">HTTP / HTTPS</option>
+          <option value="http_chain">HTTP chain (multi-step)</option>
           <option value="tcp">TCP</option>
           <option value="icmp">ICMP ping</option>
           <option value="dns">DNS</option>
@@ -537,6 +722,363 @@ function CheckForm({
             />
             Follow redirects
           </label>
+        </div>
+      ) : null}
+
+      {form.type === "http_chain" ? (
+        <div className="space-y-4">
+          <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
+            Ordered HTTP steps with assertions. Extract values via JSON path or response headers, then
+            reuse them as {"{{name}}"} in later URLs, headers, or bodies. Max 10 steps; no arbitrary
+            code. Overall timeout applies to the whole chain.
+          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.follow_redirects}
+              onChange={(e) => setForm({ ...form, follow_redirects: e.target.checked })}
+            />
+            Follow redirects
+          </label>
+          {form.chain_steps.map((step, idx) => (
+            <div
+              key={idx}
+              className="space-y-3 rounded-xl border p-4"
+              style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-medium">Step {idx + 1}</h3>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="text-xs underline-offset-2 hover:underline disabled:opacity-40"
+                    style={{ color: "var(--fg-muted)" }}
+                    disabled={idx === 0}
+                    onClick={() =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        [steps[idx - 1], steps[idx]] = [steps[idx], steps[idx - 1]];
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                  >
+                    Up
+                  </button>
+                  <button
+                    type="button"
+                    className="text-xs underline-offset-2 hover:underline disabled:opacity-40"
+                    style={{ color: "var(--fg-muted)" }}
+                    disabled={idx >= form.chain_steps.length - 1}
+                    onClick={() =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        [steps[idx], steps[idx + 1]] = [steps[idx + 1], steps[idx]];
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                  >
+                    Down
+                  </button>
+                  <button
+                    type="button"
+                    className="text-xs underline-offset-2 hover:underline disabled:opacity-40"
+                    style={{ color: "var(--danger)" }}
+                    disabled={form.chain_steps.length <= 1}
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        chain_steps: f.chain_steps.filter((_, i) => i !== idx),
+                      }))
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-sm">
+                  Name (optional)
+                  <input
+                    className={field}
+                    style={fieldStyle}
+                    value={step.name}
+                    onChange={(e) =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = { ...steps[idx], name: e.target.value };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                    placeholder={`step_${idx + 1}`}
+                  />
+                </label>
+                <label className="block text-sm">
+                  Method
+                  <select
+                    className={field}
+                    style={fieldStyle}
+                    value={step.method}
+                    onChange={(e) =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = { ...steps[idx], method: e.target.value };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                  >
+                    {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-sm sm:col-span-2">
+                  URL
+                  <input
+                    className={field}
+                    style={fieldStyle}
+                    value={step.url}
+                    onChange={(e) =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = { ...steps[idx], url: e.target.value };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                    required
+                  />
+                </label>
+                <label className="block text-sm">
+                  Expected status
+                  <input
+                    type="number"
+                    className={field}
+                    style={fieldStyle}
+                    value={step.expected_status}
+                    onChange={(e) =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = { ...steps[idx], expected_status: Number(e.target.value) };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                  />
+                </label>
+                <label className="block text-sm">
+                  Step timeout ms (optional)
+                  <input
+                    type="number"
+                    className={field}
+                    style={fieldStyle}
+                    min={0}
+                    value={step.timeout_ms || ""}
+                    onChange={(e) =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = {
+                          ...steps[idx],
+                          timeout_ms: e.target.value === "" ? 0 : Number(e.target.value),
+                        };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                    placeholder="inherit"
+                  />
+                </label>
+                <label className="block text-sm sm:col-span-2">
+                  Headers JSON (optional)
+                  <textarea
+                    className={field}
+                    style={{ ...fieldStyle, fontFamily: "var(--font-mono, ui-monospace, monospace)" }}
+                    rows={2}
+                    value={step.headers_json}
+                    onChange={(e) =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = { ...steps[idx], headers_json: e.target.value };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                    placeholder='{"Authorization":"Bearer {{token}}"}'
+                  />
+                </label>
+                <label className="block text-sm sm:col-span-2">
+                  Body (optional)
+                  <textarea
+                    className={field}
+                    style={{ ...fieldStyle, fontFamily: "var(--font-mono, ui-monospace, monospace)" }}
+                    rows={2}
+                    value={step.body}
+                    onChange={(e) =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = { ...steps[idx], body: e.target.value };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                  />
+                </label>
+                <label className="block text-sm sm:col-span-2">
+                  Body contains (optional)
+                  <input
+                    className={field}
+                    style={fieldStyle}
+                    value={step.body_contains}
+                    onChange={(e) =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = { ...steps[idx], body_contains: e.target.value };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                  />
+                </label>
+                <label className="block text-sm">
+                  JSON path assert (optional)
+                  <input
+                    className={field}
+                    style={fieldStyle}
+                    value={step.json_path}
+                    onChange={(e) =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = { ...steps[idx], json_path: e.target.value };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                    placeholder="$.status"
+                  />
+                </label>
+                <label className="block text-sm">
+                  JSON expected (optional)
+                  <input
+                    className={field}
+                    style={fieldStyle}
+                    value={step.json_expected}
+                    onChange={(e) =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = { ...steps[idx], json_expected: e.target.value };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                    disabled={!step.json_path}
+                  />
+                </label>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Extract variables</span>
+                  <button
+                    type="button"
+                    className="text-xs underline-offset-2 hover:underline"
+                    style={{ color: "var(--fg-muted)" }}
+                    onClick={() =>
+                      setForm((f) => {
+                        const steps = [...f.chain_steps];
+                        steps[idx] = {
+                          ...steps[idx],
+                          extract: [
+                            ...steps[idx].extract,
+                            { name: "", from: "json_path", path: "" },
+                          ],
+                        };
+                        return { ...f, chain_steps: steps };
+                      })
+                    }
+                  >
+                    Add extract
+                  </button>
+                </div>
+                {step.extract.map((ex, exIdx) => (
+                  <div key={exIdx} className="grid gap-2 sm:grid-cols-4">
+                    <input
+                      className={field}
+                      style={fieldStyle}
+                      placeholder="name"
+                      value={ex.name}
+                      onChange={(e) =>
+                        setForm((f) => {
+                          const steps = [...f.chain_steps];
+                          const extract = [...steps[idx].extract];
+                          extract[exIdx] = { ...extract[exIdx], name: e.target.value };
+                          steps[idx] = { ...steps[idx], extract };
+                          return { ...f, chain_steps: steps };
+                        })
+                      }
+                    />
+                    <select
+                      className={field}
+                      style={fieldStyle}
+                      value={ex.from}
+                      onChange={(e) =>
+                        setForm((f) => {
+                          const steps = [...f.chain_steps];
+                          const extract = [...steps[idx].extract];
+                          extract[exIdx] = {
+                            ...extract[exIdx],
+                            from: e.target.value as "json_path" | "header",
+                          };
+                          steps[idx] = { ...steps[idx], extract };
+                          return { ...f, chain_steps: steps };
+                        })
+                      }
+                    >
+                      <option value="json_path">JSON path</option>
+                      <option value="header">Header</option>
+                    </select>
+                    <input
+                      className={field}
+                      style={fieldStyle}
+                      placeholder={ex.from === "header" ? "Header-Name" : "$.token"}
+                      value={ex.path}
+                      onChange={(e) =>
+                        setForm((f) => {
+                          const steps = [...f.chain_steps];
+                          const extract = [...steps[idx].extract];
+                          extract[exIdx] = { ...extract[exIdx], path: e.target.value };
+                          steps[idx] = { ...steps[idx], extract };
+                          return { ...f, chain_steps: steps };
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="text-xs underline-offset-2 hover:underline"
+                      style={{ color: "var(--danger)" }}
+                      onClick={() =>
+                        setForm((f) => {
+                          const steps = [...f.chain_steps];
+                          steps[idx] = {
+                            ...steps[idx],
+                            extract: steps[idx].extract.filter((_, i) => i !== exIdx),
+                          };
+                          return { ...f, chain_steps: steps };
+                        })
+                      }
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-40"
+            style={{ borderColor: "var(--border)" }}
+            disabled={form.chain_steps.length >= 10}
+            onClick={() =>
+              setForm((f) => ({
+                ...f,
+                chain_steps: [...f.chain_steps, emptyChainStep()],
+              }))
+            }
+          >
+            Add step
+          </button>
         </div>
       ) : null}
 
@@ -877,7 +1419,7 @@ export function CheckCreatePage() {
     <div className="space-y-6">
       <PageHeader
         title="New check"
-        subtitle="HTTP, TCP, ICMP, DNS, SSL, or agent-reachability — assigned to one or more agents."
+        subtitle="HTTP, HTTP chain, TCP, ICMP, DNS, SSL, or agent-reachability — assigned to one or more agents."
       />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       {!agents ? (
@@ -934,6 +1476,7 @@ export function CheckEditPage() {
           json_path: String(cfg.json_path ?? ""),
           json_expected: String(cfg.json_expected ?? ""),
           follow_redirects: cfg.follow_redirects !== false,
+          chain_steps: parseChainStepsFromConfig(cfg),
           host: String(cfg.host ?? ""),
           port: Number(cfg.port ?? 443),
           count: Number(cfg.count ?? 3),
@@ -1362,7 +1905,12 @@ export function CheckDetailPage() {
                       {rt.last_latency_ms != null ? `${rt.last_latency_ms} ms` : "—"}
                     </td>
                     <td className="px-4 py-2">{rt.consecutive_failures}</td>
-                    <td className="px-4 py-2 max-w-md truncate">{rt.last_message ?? "—"}</td>
+                    <td className="px-4 py-2 max-w-lg">
+                      <div className="truncate">{formatResultMessage(rt.last_message)}</div>
+                      {check.type === "http_chain" ? (
+                        <ChainStepsBreakdown message={rt.last_message} />
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1394,15 +1942,25 @@ export function CheckDetailPage() {
               <tbody>
                 {results.slice(0, 30).map((r) => (
                   <tr key={r.id} className="border-t" style={{ borderColor: "var(--border)" }}>
-                    <td className="px-4 py-2 whitespace-nowrap">
+                    <td className="px-4 py-2 whitespace-nowrap align-top">
                       {new Date(r.checked_at).toLocaleString()}
                     </td>
-                    <td className="px-4 py-2">{r.agent_name ?? r.agent_id}</td>
-                    <td className="px-4 py-2" style={{ color: r.ok ? "var(--ok)" : "var(--danger)" }}>
+                    <td className="px-4 py-2 align-top">{r.agent_name ?? r.agent_id}</td>
+                    <td
+                      className="px-4 py-2 align-top"
+                      style={{ color: r.ok ? "var(--ok)" : "var(--danger)" }}
+                    >
                       {r.ok ? "yes" : "no"}
                     </td>
-                    <td className="px-4 py-2">{r.latency_ms != null ? `${r.latency_ms} ms` : "—"}</td>
-                    <td className="px-4 py-2 max-w-md truncate">{r.message || "—"}</td>
+                    <td className="px-4 py-2 align-top">
+                      {r.latency_ms != null ? `${r.latency_ms} ms` : "—"}
+                    </td>
+                    <td className="px-4 py-2 max-w-lg align-top">
+                      <div className="truncate">{formatResultMessage(r.message)}</div>
+                      {check.type === "http_chain" ? (
+                        <ChainStepsBreakdown message={r.message} />
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>

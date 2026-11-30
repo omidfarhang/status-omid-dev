@@ -32,7 +32,7 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 ## Non-goals (v1)
 
 - Full APM, application metrics, or log aggregation (not a Datadog replacement)
-- Synthetic browser scripts or multi-step user journeys
+- Synthetic browser scripts / full user-journey automation (HTTP request chains are supported; browser automation is not)
 - Multi-tenant SaaS or billing
 - Native mobile apps
 - Auto-remediation (restarting services, failover orchestration)

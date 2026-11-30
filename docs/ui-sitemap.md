@@ -52,8 +52,8 @@ Calm summary home (not an ops-dense wall):
 | Route | Purpose |
 |-------|---------|
 | `/admin/checks` | List all monitors; filters by state/type/agent; empty CTA “Create check” |
-| `/admin/checks/new` | Create check: type, config, interval/thresholds, **multi-select agent assignment on the same form**; agent-to-agent is a check type here (not its own nav item) |
-| `/admin/checks/:id` | Detail: rolled-up state, **per-agent results** when multi-assigned, latency/uptime history charts, incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
+| `/admin/checks/new` | Create check: type, config, interval/thresholds, **multi-select agent assignment on the same form**; agent-to-agent and **HTTP chain** (ordered steps + extracts) are check types here (not their own nav items) |
+| `/admin/checks/:id` | Detail: rolled-up state, **per-agent results** when multi-assigned (HTTP chain shows per-step outcomes), latency/uptime history charts, incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
 | `/admin/checks/:id/edit` | Edit config and assignments |
 
 **Mute:** on check detail, set a mute with an end time; muted checks do not page alerts and can show a maintenance-style state until the mute ends or is cleared.

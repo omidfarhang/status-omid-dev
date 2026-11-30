@@ -141,6 +141,11 @@ func TestCreateICMPDNSSSLChecks(t *testing.T) {
 			Name: "ssl", Type: models.CheckTypeSSL, Config: []byte(`{"host":"example.com","port":443,"warn_days":30,"crit_days":7}`),
 			IntervalSec: 60, TimeoutMs: 1000, FailThreshold: 2, AgentIDs: []int64{localID},
 		},
+		{
+			Name: "chain", Type: models.CheckTypeHTTPChain,
+			Config: []byte(`{"steps":[{"name":"root","url":"https://example.com/","expected_status":200}]}`),
+			IntervalSec: 60, TimeoutMs: 5000, FailThreshold: 2, AgentIDs: []int64{localID},
+		},
 	}
 	for _, in := range cases {
 		c, err := st.CreateCheck(ctx, in)

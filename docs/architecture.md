@@ -10,7 +10,7 @@ Code map:
 | Agent entry | `cmd/agent` |
 | HTTP API, auth, UI routes | `internal/api`, `internal/auth`, `internal/ui` |
 | Store + migrations | `internal/store`, `internal/db/migrations` |
-| Probes | `internal/probes` |
+| Probes (incl. HTTP chain) | `internal/probes` |
 | Scheduler / incidents / offline / retention | `internal/scheduler` |
 | Alerts | `internal/alerts` |
 | Agent WS hub + local checker | `internal/agentws`, `internal/localagent` |

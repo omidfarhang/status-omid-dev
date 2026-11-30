@@ -22,6 +22,7 @@ Features are split into **Shipped (v1)** and **Later**. The shipped set is imple
 | Type | Capabilities |
 |------|----------------|
 | **HTTP/HTTPS** | Method, URL, expected status code, timeout, optional body keyword or JSON path, follow-redirects toggle |
+| **HTTP chain** | Ordered multi-step HTTP requests (assert status/body/JSON path; extract JSON path or header into `{{vars}}` for later steps); shared runner on local checker and agents; sandboxed (max 10 steps, body size caps, http(s) only, no arbitrary code) |
 | **ICMP ping** | Host, packet count, timeout (may need `setcap` / `CAP_NET_RAW` on Linux) |
 | **TCP** | Host:port connect success/failure and latency |
 | **DNS** | Resolve name; optional expected record value |
@@ -100,12 +101,11 @@ Rules:
 
 ## Later (deferred)
 
-These remain intentionally out of v1:
+These remain intentionally out of scope for now:
 
 | Feature | Reason deferred |
 |---------|-----------------|
-| First-class Slack/Discord apps | Webhooks cover v1 |
-| Scripted / multi-step HTTP chains | Complexity and runner sandboxing |
+| First-class Slack/Discord apps | Webhooks cover current needs |
 | Mobile push notifications | Extra mobile/infra surface |
 | Billing / multi-tenant | Product is self-hosted single deployment |
 
