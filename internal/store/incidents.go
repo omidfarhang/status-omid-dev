@@ -1,0 +1,189 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/omidfarhang/status-omid-dev/internal/models"
+)
+
+// ListIncidentsFilter filters the global incident list.
+type ListIncidentsFilter struct {
+	CheckID *int64
+	Status  string // open | resolved | empty=all
+	Limit   int
+	Offset  int
+}
+
+// ListIncidents returns incidents matching the filter, newest first.
+func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]models.Incident, error) {
+	if f.Limit <= 0 {
+		f.Limit = 50
+	}
+	if f.Offset < 0 {
+		f.Offset = 0
+	}
+
+	q := `
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary
+		FROM incidents i
+		LEFT JOIN checks c ON c.id = i.check_id
+		WHERE 1=1
+	`
+	args := []any{}
+	if f.CheckID != nil {
+		q += ` AND i.check_id = ?`
+		args = append(args, *f.CheckID)
+	}
+	if f.Status != "" {
+		q += ` AND i.status = ?`
+		args = append(args, f.Status)
+	}
+	q += ` ORDER BY i.opened_at DESC LIMIT ? OFFSET ?`
+	args = append(args, f.Limit, f.Offset)
+
+	rows, err := s.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	incs, err := scanIncidents(rows)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	for i := range incs {
+		enrichIncident(&incs[i], now)
+		agents, err := s.confirmingAgents(ctx, incs[i])
+		if err != nil {
+			return nil, err
+		}
+		incs[i].ConfirmingAgents = agents
+	}
+	return incs, nil
+}
+
+// GetIncidentDetail returns an incident with updates and confirming agents.
+func (s *Store) GetIncidentDetail(ctx context.Context, id int64) (*models.IncidentDetail, error) {
+	inc, err := s.GetIncident(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	enrichIncident(inc, time.Now().UTC())
+	agents, err := s.confirmingAgents(ctx, *inc)
+	if err != nil {
+		return nil, err
+	}
+	inc.ConfirmingAgents = agents
+
+	updates, err := s.ListIncidentUpdates(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if updates == nil {
+		updates = []models.IncidentUpdate{}
+	}
+	return &models.IncidentDetail{Incident: *inc, Updates: updates}, nil
+}
+
+// ListIncidentUpdates returns timeline rows for an incident.
+func (s *Store) ListIncidentUpdates(ctx context.Context, incidentID int64) ([]models.IncidentUpdate, error) {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT id, incident_id, status, message, created_at
+		FROM incident_updates
+		WHERE incident_id = ?
+		ORDER BY created_at ASC, id ASC
+	`, incidentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []models.IncidentUpdate
+	for rows.Next() {
+		var u models.IncidentUpdate
+		var msg sql.NullString
+		var created string
+		if err := rows.Scan(&u.ID, &u.IncidentID, &u.Status, &msg, &created); err != nil {
+			return nil, err
+		}
+		if msg.Valid {
+			u.Message = msg.String
+		}
+		t, err := parseTime(created)
+		if err != nil {
+			return nil, err
+		}
+		u.CreatedAt = t
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+func enrichIncident(inc *models.Incident, now time.Time) {
+	end := now
+	if inc.ResolvedAt != nil {
+		end = *inc.ResolvedAt
+	}
+	if !inc.OpenedAt.IsZero() {
+		inc.DurationSec = int64(end.Sub(inc.OpenedAt).Seconds())
+		if inc.DurationSec < 0 {
+			inc.DurationSec = 0
+		}
+	}
+}
+
+func (s *Store) confirmingAgents(ctx context.Context, inc models.Incident) ([]string, error) {
+	end := time.Now().UTC()
+	if inc.ResolvedAt != nil {
+		end = *inc.ResolvedAt
+	}
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT DISTINCT a.name
+		FROM results r
+		INNER JOIN agents a ON a.id = r.agent_id
+		WHERE r.check_id = ?
+		  AND r.ok = 0
+		  AND r.checked_at >= ?
+		  AND r.checked_at <= ?
+		ORDER BY a.name
+	`, inc.CheckID, formatTime(inc.OpenedAt), formatTime(end))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	if names == nil {
+		names = []string{}
+	}
+	return names, rows.Err()
+}
+
+// EnrichIncidents fills duration (and optionally confirming agents) for a slice.
+func EnrichIncidents(incs []models.Incident, now time.Time) {
+	for i := range incs {
+		enrichIncident(&incs[i], now)
+	}
+}
+
+// GetOpenIncidentID returns the open incident id for a check, or 0.
+func (s *Store) GetOpenIncidentID(ctx context.Context, checkID int64) (int64, error) {
+	var id int64
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT id FROM incidents WHERE check_id = ? AND status = ? LIMIT 1
+	`, checkID, models.IncidentOpen).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}

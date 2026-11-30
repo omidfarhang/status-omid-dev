@@ -1,0 +1,64 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/store"
+)
+
+// HandleListIncidents returns the global incident timeline.
+func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
+	f := store.ListIncidentsFilter{Limit: 50}
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			f.Limit = n
+		}
+	}
+	if v := r.URL.Query().Get("offset"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			f.Offset = n
+		}
+	}
+	if v := r.URL.Query().Get("status"); v != "" {
+		f.Status = v
+	}
+	if v := r.URL.Query().Get("check_id"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid check_id")
+			return
+		}
+		f.CheckID = &id
+	}
+	list, err := s.Store.ListIncidents(r.Context(), f)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list incidents")
+		return
+	}
+	if list == nil {
+		list = []models.Incident{}
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+// HandleGetIncident returns incident detail with timeline.
+func (s *Server) HandleGetIncident(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	detail, err := s.Store.GetIncidentDetail(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "incident not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load incident")
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}

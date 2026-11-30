@@ -26,6 +26,20 @@ const (
 	IncidentResolved = "resolved"
 )
 
+// Alert channel types.
+const (
+	AlertChannelSMTP    = "smtp"
+	AlertChannelWebhook = "webhook"
+)
+
+// Alert rule triggers.
+const (
+	TriggerDown      = "down"
+	TriggerRecovery  = "recovery"
+	TriggerSSLWarn   = "ssl_warn"
+	TriggerSSLCrit   = "ssl_crit"
+)
+
 // User is an admin account.
 type User struct {
 	ID           int64     `json:"id"`
@@ -119,6 +133,80 @@ type Incident struct {
 	OpenedAt   time.Time  `json:"opened_at"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
 	Summary    string     `json:"summary,omitempty"`
+	// DurationSec is resolved_at-opened_at, or now-opened_at when still open.
+	DurationSec int64 `json:"duration_sec,omitempty"`
+	// ConfirmingAgents are agents that reported failures during the incident window.
+	ConfirmingAgents []string `json:"confirming_agents,omitempty"`
+}
+
+// IncidentUpdate is a timeline row on an incident.
+type IncidentUpdate struct {
+	ID         int64     `json:"id"`
+	IncidentID int64     `json:"incident_id"`
+	Status     string    `json:"status"`
+	Message    string    `json:"message,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// IncidentDetail is an incident with timeline updates.
+type IncidentDetail struct {
+	Incident
+	Updates []IncidentUpdate `json:"updates"`
+}
+
+// AlertChannel is an SMTP or webhook notification target.
+type AlertChannel struct {
+	ID         int64     `json:"id"`
+	Type       string    `json:"type"`
+	Name       string    `json:"name"`
+	ConfigJSON string    `json:"config_json"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// AlertRule maps triggers to channels with a cooldown.
+type AlertRule struct {
+	ID             int64     `json:"id"`
+	Name           string    `json:"name"`
+	Triggers       []string  `json:"triggers"`
+	ChannelIDs     []int64   `json:"channel_ids"`
+	TriggersJSON   string    `json:"-"`
+	ChannelIDsJSON string    `json:"-"`
+	CooldownSec    int       `json:"cooldown_sec"`
+	Enabled        bool      `json:"enabled"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+// AlertEvent is an audit/dedupe row for a sent or skipped notification.
+type AlertEvent struct {
+	ID        int64     `json:"id"`
+	DedupeKey string    `json:"dedupe_key"`
+	RuleID    *int64    `json:"rule_id,omitempty"`
+	ChannelID *int64    `json:"channel_id,omitempty"`
+	Status    string    `json:"status"`
+	Detail    string    `json:"detail,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// UptimeWindow is success rate over a time window.
+type UptimeWindow struct {
+	Window    string  `json:"window"`
+	UptimePct float64 `json:"uptime_pct"`
+	Total     int     `json:"total"`
+	OK        int     `json:"ok"`
+}
+
+// LatencyPoint is one sample for latency charts.
+type LatencyPoint struct {
+	CheckedAt time.Time `json:"checked_at"`
+	LatencyMs int       `json:"latency_ms"`
+	OK        bool      `json:"ok"`
+	AgentID   int64     `json:"agent_id,omitempty"`
+}
+
+// CheckStats is uptime + latency history for check detail.
+type CheckStats struct {
+	Uptime  []UptimeWindow `json:"uptime"`
+	Latency []LatencyPoint `json:"latency"`
 }
 
 // CheckDetail is check + per-agent runtime + recent results/incidents.
@@ -127,6 +215,16 @@ type CheckDetail struct {
 	Runtimes  []CheckRuntime `json:"runtimes"`
 	Results   []Result       `json:"results"`
 	Incidents []Incident     `json:"incidents"`
+	Stats     *CheckStats    `json:"stats,omitempty"`
+}
+
+// HistoryBucket is one day (or hour) of overview history.
+type HistoryBucket struct {
+	Bucket         string  `json:"bucket"`
+	UptimePct      float64 `json:"uptime_pct"`
+	ResultTotal    int     `json:"result_total"`
+	ResultOK       int     `json:"result_ok"`
+	IncidentsOpened int    `json:"incidents_opened"`
 }
 
 // PublicStatus is a stub payload for the public status page API.
@@ -140,12 +238,14 @@ type PublicStatus struct {
 
 // Overview is the admin overview payload.
 type Overview struct {
-	ChecksUp        int        `json:"checks_up"`
-	ChecksDown      int        `json:"checks_down"`
-	ChecksUnknown   int        `json:"checks_unknown"`
-	ChecksMaintenance int      `json:"checks_maintenance"`
-	AgentsOnline    int        `json:"agents_online"`
-	AgentsOffline   int        `json:"agents_offline"`
-	TopProblems     []Check    `json:"top_problems"`
-	RecentIncidents []Incident `json:"recent_incidents"`
+	ChecksUp          int             `json:"checks_up"`
+	ChecksDown        int             `json:"checks_down"`
+	ChecksUnknown     int             `json:"checks_unknown"`
+	ChecksMaintenance int             `json:"checks_maintenance"`
+	AgentsOnline      int             `json:"agents_online"`
+	AgentsOffline     int             `json:"agents_offline"`
+	TopProblems       []Check         `json:"top_problems"`
+	RecentIncidents   []Incident      `json:"recent_incidents"`
+	History           []HistoryBucket `json:"history,omitempty"`
+	HistoryWindow     string          `json:"history_window,omitempty"`
 }

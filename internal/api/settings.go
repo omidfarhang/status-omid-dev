@@ -138,13 +138,17 @@ func (s *Server) HandlePublicStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, payload)
 }
 
-// HandleOverview returns dashboard counts and recent problems (auth required).
+// HandleOverview returns dashboard counts, recent problems, and history charts (auth required).
 func (s *Server) HandleOverview(w http.ResponseWriter, r *http.Request) {
 	if s.Store == nil {
 		writeError(w, http.StatusInternalServerError, "store not configured")
 		return
 	}
-	ov, err := s.Store.Overview(r.Context())
+	window := r.URL.Query().Get("window")
+	if window == "" {
+		window = "7d"
+	}
+	ov, err := s.Store.OverviewWithHistory(r.Context(), window)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load overview")
 		return

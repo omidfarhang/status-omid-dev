@@ -3,19 +3,22 @@ package scheduler
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/omidfarhang/status-omid-dev/internal/alerts"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
 // Engine ingests results and updates check/incident state.
 type Engine struct {
-	Store *store.Store
+	Store  *store.Store
+	Alerts *alerts.Dispatcher
 
-	mu       sync.Mutex
+	mu        sync.Mutex
 	listeners []func()
 }
 
@@ -68,7 +71,7 @@ func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) e
 		return nil // duplicate replay
 	}
 
-	failures, successes, err := e.Store.UpsertRuntime(
+	_, _, err = e.Store.UpsertRuntime(
 		ctx, in.CheckID, in.AgentID, in.OK, in.LatencyMs, in.Message, in.CheckedAt, check.FailThreshold,
 	)
 	if err != nil {
@@ -83,33 +86,80 @@ func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) e
 		return err
 	}
 
-	// Incidents: open when this agent crossed fail threshold into DOWN rollup;
-	// resolve when rollup recovers to UP.
 	prevState := check.State
+	var openedIncidentID int64
 	if state == models.StateDown && prevState != models.StateDown {
 		summary := in.Message
 		if summary == "" {
 			summary = fmt.Sprintf("Check %q is down", check.Name)
 		}
-		if _, err := e.Store.OpenIncident(ctx, check.ID, summary, in.CheckedAt); err != nil {
+		inc, err := e.Store.OpenIncident(ctx, check.ID, summary, in.CheckedAt)
+		if err != nil {
 			return err
+		}
+		if inc != nil {
+			openedIncidentID = inc.ID
+			e.fireAlert(ctx, alerts.Event{
+				Trigger:    models.TriggerDown,
+				Check:      *check,
+				IncidentID: inc.ID,
+				Summary:    summary,
+				Message:    in.Message,
+			})
 		}
 	}
 	if state == models.StateUp && prevState == models.StateDown {
-		if _, err := e.Store.ResolveOpenIncident(ctx, check.ID, in.CheckedAt); err != nil {
+		inc, err := e.Store.ResolveOpenIncident(ctx, check.ID, in.CheckedAt)
+		if err != nil {
 			return err
+		}
+		incidentID := int64(0)
+		if inc != nil {
+			incidentID = inc.ID
+		}
+		e.fireAlert(ctx, alerts.Event{
+			Trigger:    models.TriggerRecovery,
+			Check:      *check,
+			IncidentID: incidentID,
+			Summary:    fmt.Sprintf("Check %q recovered", check.Name),
+			Message:    in.Message,
+		})
+	}
+	_ = openedIncidentID
+
+	// SSL warn/crit alerts based on result message prefix (warn stays OK=true).
+	if check.Type == models.CheckTypeSSL {
+		msg := strings.ToLower(in.Message)
+		switch {
+		case strings.HasPrefix(msg, "ssl_crit"):
+			e.fireAlert(ctx, alerts.Event{
+				Trigger: models.TriggerSSLCrit,
+				Check:   *check,
+				Summary: in.Message,
+				Message: in.Message,
+			})
+		case strings.HasPrefix(msg, "ssl_warn"):
+			e.fireAlert(ctx, alerts.Event{
+				Trigger: models.TriggerSSLWarn,
+				Check:   *check,
+				Summary: in.Message,
+				Message: in.Message,
+			})
 		}
 	}
 
-	// Also open if we just hit threshold while already somehow down-ish without incident
-	// (e.g. first failure path when prev was unknown).
-	_ = failures
-	_ = successes
 	return nil
 }
 
+func (e *Engine) fireAlert(ctx context.Context, ev alerts.Event) {
+	if e.Alerts == nil {
+		return
+	}
+	e.Alerts.Notify(ctx, ev)
+}
+
 // ReevaluateCheck recomputes rolled-up state for a check without inserting a result.
-// Used by the offline sweeper when assignees go stale.
+// Used by the offline sweeper when assignees go stale or mute expires.
 func (e *Engine) ReevaluateCheck(ctx context.Context, checkID int64) error {
 	check, err := e.Store.GetCheck(ctx, checkID)
 	if err != nil {

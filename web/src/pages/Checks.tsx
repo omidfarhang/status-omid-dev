@@ -1,5 +1,14 @@
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import {
   api,
   type Agent,
@@ -808,12 +817,25 @@ export function CheckEditPage() {
   );
 }
 
+function formatDuration(sec?: number): string {
+  if (sec == null || sec < 0) return "—";
+  if (sec < 60) return `${sec}s`;
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s`;
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return `${h}h ${m}m`;
+}
+
 export function CheckDetailPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const highlightIncident = Number(searchParams.get("incident") || 0) || null;
   const navigate = useNavigate();
   const checkId = Number(id);
   const [detail, setDetail] = useState<CheckDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [muteHours, setMuteHours] = useState(2);
+  const [muteBusy, setMuteBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -827,10 +849,10 @@ export function CheckDetailPage() {
           if (!cancelled) setError(e.message);
         });
     void load();
-    const t = window.setInterval(() => void load(), 5000);
+    const t = globalThis.setInterval(() => void load(), 5000);
     return () => {
       cancelled = true;
-      window.clearInterval(t);
+      globalThis.clearInterval(t);
     };
   }, [checkId]);
 
@@ -840,6 +862,31 @@ export function CheckDetailPage() {
     navigate("/admin/checks");
   }
 
+  async function onMute() {
+    setMuteBusy(true);
+    try {
+      const until = new Date(Date.now() + muteHours * 3600 * 1000).toISOString();
+      const d = await api.muteCheck(checkId, until);
+      setDetail(d);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "mute failed");
+    } finally {
+      setMuteBusy(false);
+    }
+  }
+
+  async function onUnmute() {
+    setMuteBusy(true);
+    try {
+      const d = await api.unmuteCheck(checkId);
+      setDetail(d);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "unmute failed");
+    } finally {
+      setMuteBusy(false);
+    }
+  }
+
   if (error) {
     return <p style={{ color: "var(--danger)" }}>{error}</p>;
   }
@@ -847,13 +894,22 @@ export function CheckDetailPage() {
     return <p style={{ color: "var(--fg-muted)" }}>Loading…</p>;
   }
 
-  const { check, runtimes, results, incidents } = detail;
+  const { check, runtimes, results, incidents, stats } = detail;
   let cfgPreview = check.config_json;
   try {
     cfgPreview = JSON.stringify(JSON.parse(check.config_json), null, 2);
   } catch {
     /* keep raw */
   }
+
+  const latencyData = (stats?.latency ?? []).map((p) => ({
+    t: new Date(p.checked_at).toLocaleTimeString(),
+    ms: p.latency_ms,
+    ok: p.ok,
+  }));
+
+  const muted =
+    check.mute_until != null && new Date(check.mute_until).getTime() > Date.now();
 
   return (
     <div className="space-y-8">
@@ -902,7 +958,99 @@ export function CheckDetailPage() {
           </div>
           <div className="mt-1 text-2xl font-semibold">{check.fail_threshold}</div>
         </div>
+        {(stats?.uptime ?? []).map((u) => (
+          <div
+            key={u.window}
+            className="rounded-2xl border px-4 py-3"
+            style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+          >
+            <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+              Uptime {u.window}
+            </div>
+            <div className="mt-1 text-2xl font-semibold">
+              {u.total === 0 ? "—" : `${u.uptime_pct.toFixed(1)}%`}
+            </div>
+          </div>
+        ))}
       </div>
+
+      <section
+        className="rounded-2xl border p-4"
+        style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+      >
+        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          Mute / maintenance
+        </h2>
+        <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+          Suppresses alerts while muted and shows a maintenance state.
+        </p>
+        {muted ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            <span>
+              Muted until {new Date(check.mute_until!).toLocaleString()}
+            </span>
+            <button
+              type="button"
+              disabled={muteBusy}
+              className="rounded-md border px-3 py-1.5"
+              style={{ borderColor: "var(--border)" }}
+              onClick={() => void onUnmute()}
+            >
+              Clear mute
+            </button>
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-wrap items-end gap-3 text-sm">
+            <label>
+              Hours
+              <input
+                type="number"
+                min={1}
+                max={168}
+                className="mt-1 block w-24 rounded-md border px-2 py-1.5"
+                style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+                value={muteHours}
+                onChange={(e) => setMuteHours(Number(e.target.value))}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={muteBusy}
+              className="rounded-md px-3 py-1.5 font-medium"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+              onClick={() => void onMute()}
+            >
+              Mute
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          Latency
+        </h2>
+        <div
+          className="mt-3 h-48 rounded-2xl border p-3"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          {latencyData.length === 0 ? (
+            <p className="flex h-full items-center justify-center text-sm" style={{ color: "var(--fg-muted)" }}>
+              No latency samples yet.
+            </p>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={latencyData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <XAxis dataKey="t" hide />
+                <YAxis tick={{ fontSize: 11 }} stroke="var(--fg-muted)" unit="ms" width={48} />
+                <Tooltip />
+                <Line type="monotone" dataKey="ms" name="Latency" stroke="var(--accent)" dot={false} strokeWidth={2} />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </section>
 
       <section>
         <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
@@ -994,22 +1142,33 @@ export function CheckDetailPage() {
           </p>
         ) : (
           <ul className="mt-3 space-y-2">
-            {incidents.map((inc) => (
-              <li
-                key={inc.id}
-                className="rounded-xl border px-4 py-3 text-sm"
-                style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-              >
-                <div className="font-medium">
-                  #{inc.id} · {inc.status}
-                </div>
-                <div style={{ color: "var(--fg-muted)" }}>
-                  Opened {new Date(inc.opened_at).toLocaleString()}
-                  {inc.resolved_at ? ` · Resolved ${new Date(inc.resolved_at).toLocaleString()}` : ""}
-                </div>
-                {inc.summary ? <div className="mt-1">{inc.summary}</div> : null}
-              </li>
-            ))}
+            {incidents.map((inc) => {
+              const highlighted = highlightIncident === inc.id;
+              return (
+                <li
+                  key={inc.id}
+                  className="rounded-xl border px-4 py-3 text-sm"
+                  style={{
+                    borderColor: highlighted ? "var(--accent)" : "var(--border)",
+                    background: "var(--bg-elevated)",
+                    boxShadow: highlighted ? "0 0 0 1px var(--accent)" : undefined,
+                  }}
+                >
+                  <div className="font-medium">
+                    <Link to={`/admin/incidents/${inc.id}`} className="hover:underline">
+                      #{inc.id}
+                    </Link>{" "}
+                    · {inc.status}
+                    {inc.duration_sec != null ? ` · ${formatDuration(inc.duration_sec)}` : ""}
+                  </div>
+                  <div style={{ color: "var(--fg-muted)" }}>
+                    Opened {new Date(inc.opened_at).toLocaleString()}
+                    {inc.resolved_at ? ` · Resolved ${new Date(inc.resolved_at).toLocaleString()}` : ""}
+                  </div>
+                  {inc.summary ? <div className="mt-1">{inc.summary}</div> : null}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

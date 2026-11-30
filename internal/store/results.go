@@ -443,6 +443,7 @@ func (s *Store) Overview(ctx context.Context) (*models.Overview, error) {
 	if incs == nil {
 		incs = []models.Incident{}
 	}
+	EnrichIncidents(incs, time.Now().UTC())
 	ov.RecentIncidents = incs
 	return ov, nil
 }
@@ -474,10 +475,15 @@ func (s *Store) GetCheckDetail(ctx context.Context, id int64) (*models.CheckDeta
 	if incs == nil {
 		incs = []models.Incident{}
 	}
-	return &models.CheckDetail{
+	EnrichIncidents(incs, time.Now().UTC())
+	detail := &models.CheckDetail{
 		Check:     *c,
 		Runtimes:  runtimes,
 		Results:   results,
 		Incidents: incs,
-	}, nil
+	}
+	if err := s.attachCheckStats(ctx, detail); err != nil {
+		return nil, err
+	}
+	return detail, nil
 }

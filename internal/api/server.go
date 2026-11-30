@@ -59,6 +59,8 @@ func (s *Server) NewRouter() http.Handler {
 			r.Put("/checks/{id}", s.HandleUpdateCheck)
 			r.Delete("/checks/{id}", s.HandleDeleteCheck)
 			r.Get("/checks/{id}/results", s.HandleListCheckResults)
+			r.Post("/checks/{id}/mute", s.HandleMuteCheck)
+			r.Delete("/checks/{id}/mute", s.HandleUnmuteCheck)
 
 			r.Get("/agents", s.HandleListAgents)
 			r.Post("/agents", s.HandleCreateAgent)
@@ -66,6 +68,21 @@ func (s *Server) NewRouter() http.Handler {
 			r.Patch("/agents/{id}", s.HandleUpdateAgent)
 			r.Post("/agents/{id}/rotate-token", s.HandleRotateAgentToken)
 			r.Delete("/agents/{id}", s.HandleDeleteAgent)
+
+			r.Get("/incidents", s.HandleListIncidents)
+			r.Get("/incidents/{id}", s.HandleGetIncident)
+
+			r.Get("/alerts/channels", s.HandleListAlertChannels)
+			r.Post("/alerts/channels", s.HandleCreateAlertChannel)
+			r.Get("/alerts/channels/{id}", s.HandleGetAlertChannel)
+			r.Put("/alerts/channels/{id}", s.HandleUpdateAlertChannel)
+			r.Delete("/alerts/channels/{id}", s.HandleDeleteAlertChannel)
+
+			r.Get("/alerts/rules", s.HandleListAlertRules)
+			r.Post("/alerts/rules", s.HandleCreateAlertRule)
+			r.Get("/alerts/rules/{id}", s.HandleGetAlertRule)
+			r.Put("/alerts/rules/{id}", s.HandleUpdateAlertRule)
+			r.Delete("/alerts/rules/{id}", s.HandleDeleteAlertRule)
 		})
 	})
 

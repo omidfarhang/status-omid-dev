@@ -1,5 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { api, type Overview } from "@/lib/api";
 
 function stateColor(state: string): string {
@@ -16,6 +26,7 @@ function stateColor(state: string): string {
 }
 
 export function OverviewPage() {
+  const [histWindow, setHistWindow] = useState("7d");
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,7 +34,7 @@ export function OverviewPage() {
     let cancelled = false;
     const load = () =>
       api
-        .overview()
+        .overview(histWindow)
         .then((d) => {
           if (!cancelled) setData(d);
         })
@@ -31,12 +42,12 @@ export function OverviewPage() {
           if (!cancelled) setError(e.message);
         });
     void load();
-    const t = window.setInterval(() => void load(), 10000);
+    const t = globalThis.setInterval(() => void load(), 10000);
     return () => {
       cancelled = true;
-      window.clearInterval(t);
+      globalThis.clearInterval(t);
     };
-  }, []);
+  }, [histWindow]);
 
   const totalChecks =
     (data?.checks_up ?? 0) +
@@ -64,6 +75,79 @@ export function OverviewPage() {
           assigned to the local agent to start monitoring.
         </EmptyHint>
       ) : null}
+
+      <section>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            History
+          </h2>
+          <div className="flex gap-2">
+            {["24h", "7d", "30d"].map((w) => (
+              <button
+                key={w}
+                type="button"
+                className="rounded-md border px-2.5 py-1 text-xs"
+                style={{
+                  borderColor: "var(--border)",
+                  background: histWindow === w ? "var(--accent)" : "var(--bg-elevated)",
+                  color: histWindow === w ? "var(--accent-fg)" : "inherit",
+                }}
+                onClick={() => setHistWindow(w)}
+              >
+                {w}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div
+          className="mt-3 h-64 rounded-2xl border p-3"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          {(data?.history?.length ?? 0) === 0 ? (
+            <p className="flex h-full items-center justify-center text-sm" style={{ color: "var(--fg-muted)" }}>
+              No history yet.
+            </p>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={data?.history ?? []}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
+                <YAxis
+                  yAxisId="left"
+                  domain={[0, 100]}
+                  tick={{ fontSize: 11 }}
+                  stroke="var(--fg-muted)"
+                  unit="%"
+                />
+                <YAxis
+                  yAxisId="right"
+                  orientation="right"
+                  allowDecimals={false}
+                  tick={{ fontSize: 11 }}
+                  stroke="var(--fg-muted)"
+                />
+                <Tooltip />
+                <Line
+                  yAxisId="left"
+                  type="monotone"
+                  dataKey="uptime_pct"
+                  name="Uptime %"
+                  stroke="var(--ok)"
+                  strokeWidth={2}
+                  dot={false}
+                />
+                <Bar
+                  yAxisId="right"
+                  dataKey="incidents_opened"
+                  name="Incidents"
+                  fill="var(--danger)"
+                  opacity={0.55}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </section>
 
       {data && (data.top_problems?.length ?? 0) > 0 ? (
         <section>
@@ -99,7 +183,7 @@ export function OverviewPage() {
                 className="rounded-xl border px-4 py-3 text-sm"
                 style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
               >
-                <Link to={`/admin/checks/${inc.check_id}`} className="font-medium hover:underline">
+                <Link to={`/admin/incidents/${inc.id}`} className="font-medium hover:underline">
                   {inc.check_name || `Check #${inc.check_id}`}
                 </Link>
                 <span className="mx-2" style={{ color: "var(--fg-muted)" }}>

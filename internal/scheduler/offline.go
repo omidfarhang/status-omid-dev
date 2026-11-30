@@ -32,7 +32,21 @@ func StartOfflineSweeper(ctx context.Context, st *store.Store, eng *Engine) {
 }
 
 func sweepOffline(ctx context.Context, st *store.Store, eng *Engine) {
-	before := time.Now().UTC().Add(-OfflineGrace)
+	now := time.Now().UTC()
+	before := now.Add(-OfflineGrace)
+
+	// Expire mutes and re-roll up those checks so they leave maintenance.
+	mutedIDs, err := st.ClearExpiredMutes(ctx, now)
+	if err != nil {
+		log.Printf("offline sweeper: clear expired mutes: %v", err)
+	} else {
+		for _, checkID := range mutedIDs {
+			if err := eng.ReevaluateCheck(ctx, checkID); err != nil {
+				log.Printf("offline sweeper: reevaluate muted check %d: %v", checkID, err)
+			}
+		}
+	}
+
 	ids, err := st.MarkAgentsOffline(ctx, before)
 	if err != nil {
 		log.Printf("offline sweeper: mark offline: %v", err)

@@ -14,12 +14,14 @@ import {
   AgentEditPage,
   AgentsListPage,
 } from "@/pages/Agents";
+import { AlertsRoutes } from "@/pages/Alerts";
 import {
   CheckCreatePage,
   CheckDetailPage,
   CheckEditPage,
   ChecksListPage,
 } from "@/pages/Checks";
+import { IncidentDetailPage, IncidentsListPage } from "@/pages/Incidents";
 import { PublicStatusPage } from "@/pages/PublicStatus";
 import { LoginPage, SetupPage } from "@/pages/Setup";
 
@@ -103,14 +105,9 @@ export default function App() {
         <Route path="agents/new" element={<AgentCreatePage />} />
         <Route path="agents/:id" element={<AgentDetailPage />} />
         <Route path="agents/:id/edit" element={<AgentEditPage />} />
-        <Route
-          path="incidents"
-          element={<PlaceholderPage title="Incidents" subtitle="Open and historical outages." />}
-        />
-        <Route
-          path="alerts"
-          element={<PlaceholderPage title="Alerts" subtitle="Channels and notification rules." />}
-        />
+        <Route path="incidents" element={<IncidentsListPage />} />
+        <Route path="incidents/:id" element={<IncidentDetailPage />} />
+        <Route path="alerts/*" element={<AlertsRoutes />} />
         <Route
           path="status-page"
           element={<PlaceholderPage title="Status page" subtitle="Configure the public page at /." />}

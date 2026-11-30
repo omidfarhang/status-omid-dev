@@ -19,6 +19,14 @@ export type PublicStatus = {
   message?: string;
 };
 
+export type HistoryBucket = {
+  bucket: string;
+  uptime_pct: number;
+  result_total: number;
+  result_ok: number;
+  incidents_opened: number;
+};
+
 export type Overview = {
   checks_up: number;
   checks_down: number;
@@ -28,6 +36,8 @@ export type Overview = {
   agents_offline: number;
   top_problems: Check[];
   recent_incidents: Incident[];
+  history?: HistoryBucket[];
+  history_window?: string;
 };
 
 export type Agent = {
@@ -98,6 +108,39 @@ export type Incident = {
   opened_at: string;
   resolved_at?: string | null;
   summary?: string;
+  duration_sec?: number;
+  confirming_agents?: string[];
+};
+
+export type IncidentUpdate = {
+  id: number;
+  incident_id: number;
+  status: string;
+  message?: string;
+  created_at: string;
+};
+
+export type IncidentDetail = Incident & {
+  updates: IncidentUpdate[];
+};
+
+export type UptimeWindow = {
+  window: string;
+  uptime_pct: number;
+  total: number;
+  ok: number;
+};
+
+export type LatencyPoint = {
+  checked_at: string;
+  latency_ms: number;
+  ok: boolean;
+  agent_id?: number;
+};
+
+export type CheckStats = {
+  uptime: UptimeWindow[];
+  latency: LatencyPoint[];
 };
 
 export type CheckDetail = {
@@ -105,6 +148,7 @@ export type CheckDetail = {
   runtimes: CheckRuntime[];
   results: Result[];
   incidents: Incident[];
+  stats?: CheckStats;
 };
 
 export type CheckInput = {
@@ -116,6 +160,24 @@ export type CheckInput = {
   retries: number;
   fail_threshold: number;
   agent_ids: number[];
+};
+
+export type AlertChannel = {
+  id: number;
+  type: string;
+  name: string;
+  config_json: string;
+  created_at: string;
+};
+
+export type AlertRule = {
+  id: number;
+  name: string;
+  triggers: string[];
+  channel_ids: number[];
+  cooldown_sec: number;
+  enabled: boolean;
+  created_at: string;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -150,7 +212,7 @@ export const api = {
     }),
   logout: () => request<{ status: string }>("/api/logout", { method: "POST" }),
   publicStatus: () => request<PublicStatus>("/api/public/status"),
-  overview: () => request<Overview>("/api/overview"),
+  overview: (window = "7d") => request<Overview>(`/api/overview?window=${encodeURIComponent(window)}`),
   settings: () => request<Record<string, string>>("/api/settings"),
   listChecks: () => request<Check[]>("/api/checks"),
   createCheck: (body: CheckInput) =>
@@ -160,6 +222,13 @@ export const api = {
     request<Check>(`/api/checks/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteCheck: (id: number) =>
     request<{ status: string }>(`/api/checks/${id}`, { method: "DELETE" }),
+  muteCheck: (id: number, muteUntil: string) =>
+    request<CheckDetail>(`/api/checks/${id}/mute`, {
+      method: "POST",
+      body: JSON.stringify({ mute_until: muteUntil }),
+    }),
+  unmuteCheck: (id: number) =>
+    request<CheckDetail>(`/api/checks/${id}/mute`, { method: "DELETE" }),
   listAgents: () => request<Agent[]>("/api/agents"),
   getAgent: (id: number) => request<Agent>(`/api/agents/${id}`),
   createAgent: (body: AgentInput) =>
@@ -170,4 +239,46 @@ export const api = {
     request<Agent>(`/api/agents/${id}/rotate-token`, { method: "POST" }),
   deleteAgent: (id: number) =>
     request<{ status: string }>(`/api/agents/${id}`, { method: "DELETE" }),
+  listIncidents: (params?: { status?: string; check_id?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.status) q.set("status", params.status);
+    if (params?.check_id) q.set("check_id", String(params.check_id));
+    const qs = q.toString();
+    return request<Incident[]>(`/api/incidents${qs ? `?${qs}` : ""}`);
+  },
+  getIncident: (id: number) => request<IncidentDetail>(`/api/incidents/${id}`),
+  listAlertChannels: () => request<AlertChannel[]>("/api/alerts/channels"),
+  createAlertChannel: (body: { type: string; name: string; config: Record<string, unknown> }) =>
+    request<AlertChannel>("/api/alerts/channels", { method: "POST", body: JSON.stringify(body) }),
+  updateAlertChannel: (
+    id: number,
+    body: { type: string; name: string; config: Record<string, unknown> },
+  ) =>
+    request<AlertChannel>(`/api/alerts/channels/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deleteAlertChannel: (id: number) =>
+    request<{ status: string }>(`/api/alerts/channels/${id}`, { method: "DELETE" }),
+  listAlertRules: () => request<AlertRule[]>("/api/alerts/rules"),
+  createAlertRule: (body: {
+    name: string;
+    triggers: string[];
+    channel_ids: number[];
+    cooldown_sec: number;
+    enabled: boolean;
+  }) => request<AlertRule>("/api/alerts/rules", { method: "POST", body: JSON.stringify(body) }),
+  updateAlertRule: (
+    id: number,
+    body: {
+      name: string;
+      triggers: string[];
+      channel_ids: number[];
+      cooldown_sec: number;
+      enabled: boolean;
+    },
+  ) =>
+    request<AlertRule>(`/api/alerts/rules/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteAlertRule: (id: number) =>
+    request<{ status: string }>(`/api/alerts/rules/${id}`, { method: "DELETE" }),
 };

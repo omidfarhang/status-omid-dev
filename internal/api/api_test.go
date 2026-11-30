@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/omidfarhang/status-omid-dev/internal/alerts"
 	"github.com/omidfarhang/status-omid-dev/internal/api"
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
 	"github.com/omidfarhang/status-omid-dev/internal/db"
+	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
@@ -32,6 +34,10 @@ func newTestServerWithStore(t *testing.T) (http.Handler, *store.Store) {
 
 	authStore := &auth.Store{DB: sqlDB, SessionTTL: time.Hour}
 	dataStore := &store.Store{DB: sqlDB}
+	eng := &scheduler.Engine{
+		Store:  dataStore,
+		Alerts: &alerts.Dispatcher{Store: dataStore},
+	}
 	srv := &api.Server{
 		Cfg: config.Config{
 			CookieName:    "status_session",
@@ -39,9 +45,10 @@ func newTestServerWithStore(t *testing.T) (http.Handler, *store.Store) {
 			PublicURL:     "http://localhost:8080",
 			RetentionDays: 30,
 		},
-		DB:    sqlDB,
-		Auth:  authStore,
-		Store: dataStore,
+		DB:        sqlDB,
+		Auth:      authStore,
+		Store:     dataStore,
+		Scheduler: eng,
 	}
 	return srv.NewRouter(), dataStore
 }

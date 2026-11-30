@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/agentws"
+	"github.com/omidfarhang/status-omid-dev/internal/alerts"
 	"github.com/omidfarhang/status-omid-dev/internal/api"
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
@@ -48,7 +49,8 @@ func main() {
 	_ = authStore.DeleteExpiredSessions(ctx)
 
 	dataStore := &store.Store{DB: sqlDB}
-	eng := &scheduler.Engine{Store: dataStore}
+	dispatcher := &alerts.Dispatcher{Store: dataStore}
+	eng := &scheduler.Engine{Store: dataStore, Alerts: dispatcher}
 	hub := agentws.New(dataStore, eng)
 	local := localagent.New(dataStore, eng)
 	go local.Start(ctx)
