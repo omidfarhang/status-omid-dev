@@ -190,11 +190,27 @@ export function IncidentsListPage() {
   );
 }
 
+function updateStatusLabel(status: string): string {
+  switch (status) {
+    case "investigating":
+      return "Investigating";
+    case "monitoring":
+      return "Monitoring";
+    case "resolved":
+      return "Resolved";
+    default:
+      return status;
+  }
+}
+
 export function IncidentDetailPage() {
   const { id } = useParams();
   const incidentId = Number(id);
   const [detail, setDetail] = useState<IncidentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [updateStatus, setUpdateStatus] = useState("monitoring");
+  const [updateMessage, setUpdateMessage] = useState("");
+  const [postBusy, setPostBusy] = useState(false);
 
   useEffect(() => {
     api
@@ -203,8 +219,28 @@ export function IncidentDetailPage() {
       .catch((e: Error) => setError(e.message));
   }, [incidentId]);
 
-  if (error) return <p style={{ color: "var(--danger)" }}>{error}</p>;
+  async function onPostUpdate() {
+    setPostBusy(true);
+    setError(null);
+    try {
+      await api.postIncidentUpdate(incidentId, {
+        status: updateStatus,
+        message: updateMessage.trim() || undefined,
+      });
+      setUpdateMessage("");
+      setDetail(await api.getIncident(incidentId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "failed to post update");
+    } finally {
+      setPostBusy(false);
+    }
+  }
+
+  if (error && !detail) return <p style={{ color: "var(--danger)" }}>{error}</p>;
   if (!detail) return <p style={{ color: "var(--fg-muted)" }}>Loading…</p>;
+
+  const field = "mt-1 w-full rounded-md border px-3 py-2 text-sm";
+  const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
   return (
     <div className="space-y-6">
@@ -212,6 +248,8 @@ export function IncidentDetailPage() {
         title={`Incident #${detail.id}`}
         subtitle={`${detail.check_name || `Check #${detail.check_id}`} · ${detail.status}`}
       />
+
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Opened" value={new Date(detail.opened_at).toLocaleString()} />
@@ -257,7 +295,7 @@ export function IncidentDetailPage() {
                 className="rounded-xl border px-4 py-3 text-sm"
                 style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
               >
-                <div className="font-medium">{u.status}</div>
+                <div className="font-medium">{updateStatusLabel(u.status)}</div>
                 <div style={{ color: "var(--fg-muted)" }}>
                   {new Date(u.created_at).toLocaleString()}
                 </div>
@@ -266,6 +304,46 @@ export function IncidentDetailPage() {
             ))}
           </ol>
         )}
+
+        <div
+          className="mt-4 space-y-3 rounded-2xl border p-4"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <h3 className="text-sm font-semibold">Post update</h3>
+          <label className="block text-sm">
+            Status
+            <select
+              className={field}
+              style={fieldStyle}
+              value={updateStatus}
+              onChange={(e) => setUpdateStatus(e.target.value)}
+            >
+              <option value="investigating">Investigating</option>
+              <option value="monitoring">Monitoring</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </label>
+          <label className="block text-sm">
+            Message
+            <textarea
+              className={field}
+              style={fieldStyle}
+              rows={2}
+              value={updateMessage}
+              onChange={(e) => setUpdateMessage(e.target.value)}
+              placeholder="Optional note for the public timeline"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={postBusy}
+            className="rounded-md px-3 py-1.5 text-sm font-medium"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+            onClick={() => void onPostUpdate()}
+          >
+            {postBusy ? "Posting…" : "Add update"}
+          </button>
+        </div>
       </section>
     </div>
   );

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AdminShell } from "@/components/AdminShell";
 import { api, type MeResponse, type User } from "@/lib/api";
 import { applyTheme, loadStoredTheme } from "@/lib/theme";
@@ -22,6 +22,32 @@ import {
 import { IncidentDetailPage, IncidentsListPage } from "@/pages/Incidents";
 import { PublicStatusPage } from "@/pages/PublicStatus";
 import { LoginPage, SetupPage } from "@/pages/Setup";
+
+function LogoutPage({ onLoggedOut }: { onLoggedOut: () => void }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        await api.logout();
+      } catch {
+        /* still clear local session */
+      }
+      if (!cancelled) {
+        onLoggedOut();
+        navigate("/admin/login", { replace: true });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate, onLoggedOut]);
+  return (
+    <div className="flex min-h-screen items-center justify-center" style={{ color: "var(--fg-muted)" }}>
+      Signing out…
+    </div>
+  );
+}
 
 export default function App() {
   const [me, setMe] = useState<MeResponse | null>(null);
@@ -81,6 +107,12 @@ export default function App() {
           )
         }
       />
+      <Route
+        path="/admin/logout"
+        element={
+          <LogoutPage onLoggedOut={() => setMe({ needs_setup: false, authenticated: false })} />
+        }
+      />
 
       <Route
         path="/admin"
@@ -92,7 +124,6 @@ export default function App() {
           ) : (
             <AdminShell
               user={user}
-              onLogout={() => setMe({ needs_setup: false, authenticated: false })}
               onUserPatch={(patch) =>
                 setMe((prev) =>
                   prev?.user ? { ...prev, user: { ...prev.user, ...patch } } : prev,

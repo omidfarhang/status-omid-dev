@@ -85,6 +85,39 @@ func TestPendingAckPrune(t *testing.T) {
 	}
 }
 
+func TestPruneStalePending(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	old := time.Now().UTC().Add(-48 * time.Hour)
+	if err := st.InsertResult(ctx, store.Result{
+		ID: "old-pending", CheckID: 1, OK: false, Message: "x", CheckedAt: old,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.InsertResult(ctx, store.Result{
+		ID: "fresh-pending", CheckID: 1, OK: true, Message: "ok", CheckedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := st.PruneStalePending(ctx, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("pruned=%d want 1", n)
+	}
+	pending, err := st.ListPending(ctx, 10)
+	if err != nil || len(pending) != 1 || pending[0].ID != "fresh-pending" {
+		t.Fatalf("pending=%#v err=%v", pending, err)
+	}
+}
+
 func TestOpenCreatesDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nested", "data")
 	st, err := store.Open(dir)

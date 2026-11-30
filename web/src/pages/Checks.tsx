@@ -987,7 +987,11 @@ export function CheckDetailPage() {
   const [histWindow, setHistWindow] = useState("7d");
   const [detail, setDetail] = useState<CheckDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [muteHours, setMuteHours] = useState(2);
+  const [muteUntilLocal, setMuteUntilLocal] = useState(() => {
+    const d = new Date(Date.now() + 2 * 3600 * 1000);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  });
   const [muteBusy, setMuteBusy] = useState(false);
 
   useEffect(() => {
@@ -1018,8 +1022,11 @@ export function CheckDetailPage() {
   async function onMute() {
     setMuteBusy(true);
     try {
-      const until = new Date(Date.now() + muteHours * 3600 * 1000).toISOString();
-      await api.muteCheck(checkId, until);
+      const until = new Date(muteUntilLocal);
+      if (Number.isNaN(until.getTime()) || until.getTime() <= Date.now()) {
+        throw new Error("Mute end must be a future date and time");
+      }
+      await api.muteCheck(checkId, until.toISOString());
       setDetail(await api.getCheck(checkId, histWindow));
     } catch (e) {
       setError(e instanceof Error ? e.message : "mute failed");
@@ -1246,17 +1253,38 @@ export function CheckDetailPage() {
         ) : (
           <div className="mt-3 flex flex-wrap items-end gap-3 text-sm">
             <label>
-              Hours
+              Mute until
               <input
-                type="number"
-                min={1}
-                max={168}
-                className="mt-1 block w-24 rounded-md border px-2 py-1.5"
+                type="datetime-local"
+                className="mt-1 block rounded-md border px-2 py-1.5"
                 style={{ borderColor: "var(--border)", background: "var(--bg)" }}
-                value={muteHours}
-                onChange={(e) => setMuteHours(Number(e.target.value))}
+                value={muteUntilLocal}
+                onChange={(e) => setMuteUntilLocal(e.target.value)}
               />
             </label>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { label: "+2h", hours: 2 },
+                { label: "+8h", hours: 8 },
+                { label: "+24h", hours: 24 },
+              ].map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className="rounded-md border px-2 py-1.5 text-xs"
+                  style={{ borderColor: "var(--border)" }}
+                  onClick={() => {
+                    const d = new Date(Date.now() + p.hours * 3600 * 1000);
+                    const pad = (n: number) => String(n).padStart(2, "0");
+                    setMuteUntilLocal(
+                      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
+                    );
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               disabled={muteBusy}

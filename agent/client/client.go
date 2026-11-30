@@ -29,6 +29,11 @@ const (
 	pruneInterval     = time.Hour
 )
 
+// DefaultCapabilities lists probe types this agent binary can run.
+var DefaultCapabilities = []string{
+	"http", "tcp", "icmp", "dns", "ssl", "agent_reachability",
+}
+
 // Client talks to main over WebSocket (preferred) with HTTP poll/push fallback.
 type Client struct {
 	BaseURL string
@@ -38,6 +43,10 @@ type Client struct {
 	HTTP    *http.Client
 	// Retention controls how long acked local results are kept (default/min 24h).
 	Retention time.Duration
+	// Labels are optional agent-reported labels (STATUS_LABELS JSON), sent on hello/heartbeat.
+	Labels map[string]string
+	// Capabilities defaults to DefaultCapabilities when empty.
+	Capabilities []string
 
 	// OnConfig is invoked after a config snapshot is applied locally.
 	OnConfig func()
@@ -126,20 +135,48 @@ func (c *Client) Start(ctx context.Context) {
 func (c *Client) pruneLoop(ctx context.Context) {
 	ticker := time.NewTicker(pruneInterval)
 	defer ticker.Stop()
-	ret := c.retention()
-	_, _ = c.Store.PruneAcked(ctx, ret)
+	c.runPrune(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if n, err := c.Store.PruneAcked(ctx, c.retention()); err != nil {
-				log.Printf("agent: prune: %v", err)
-			} else if n > 0 {
-				log.Printf("agent: pruned %d acked results", n)
-			}
+			c.runPrune(ctx)
 		}
 	}
+}
+
+func (c *Client) runPrune(ctx context.Context) {
+	ret := c.retention()
+	if n, err := c.Store.PruneAcked(ctx, ret); err != nil {
+		log.Printf("agent: prune acked: %v", err)
+	} else if n > 0 {
+		log.Printf("agent: pruned %d acked results", n)
+	}
+	if n, err := c.Store.PruneStalePending(ctx, ret); err != nil {
+		log.Printf("agent: prune pending: %v", err)
+	} else if n > 0 {
+		log.Printf("agent: pruned %d stale unacked results", n)
+	}
+}
+
+func (c *Client) capabilities() []string {
+	if len(c.Capabilities) > 0 {
+		return c.Capabilities
+	}
+	return DefaultCapabilities
+}
+
+func (c *Client) helloMessage(typ string) agentws.Message {
+	msg := agentws.Message{
+		Type:         typ,
+		Version:      c.Version,
+		Capabilities: c.capabilities(),
+	}
+	if len(c.Labels) > 0 {
+		msg.Labels = c.Labels
+	}
+	return msg
 }
 
 func (c *Client) httpFallbackLoop(ctx context.Context) {
@@ -271,7 +308,7 @@ func (c *Client) serveWS(ctx context.Context) (connected bool, err error) {
 	defer c.setWS(nil, false)
 	connected = true
 
-	if err := c.writeWS(ctx, agentws.Message{Type: agentws.TypeHello, Version: c.Version}); err != nil {
+	if err := c.writeWS(ctx, c.helloMessage(agentws.TypeHello)); err != nil {
 		return connected, fmt.Errorf("hello: %w", err)
 	}
 
@@ -303,7 +340,7 @@ func (c *Client) serveWS(ctx context.Context) (connected bool, err error) {
 		case err := <-errCh:
 			return connected, err
 		case <-ticker.C:
-			if err := c.writeWS(ctx, agentws.Message{Type: agentws.TypeHeartbeat, Version: c.Version}); err != nil {
+			if err := c.writeWS(ctx, c.helloMessage(agentws.TypeHeartbeat)); err != nil {
 				return connected, err
 			}
 			if err := c.flushWS(ctx); err != nil {
@@ -490,7 +527,14 @@ func (c *Client) httpPollConfig(ctx context.Context) error {
 }
 
 func (c *Client) httpHeartbeat(ctx context.Context) error {
-	payload, _ := json.Marshal(map[string]string{"version": c.Version})
+	body := map[string]any{
+		"version":      c.Version,
+		"capabilities": c.capabilities(),
+	}
+	if len(c.Labels) > 0 {
+		body["labels"] = c.Labels
+	}
+	payload, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/agent/heartbeat", bytes.NewReader(payload))
 	if err != nil {
 		return err

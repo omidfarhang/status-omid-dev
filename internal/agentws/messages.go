@@ -22,7 +22,9 @@ type Message struct {
 	Type string `json:"type"`
 
 	// hello / heartbeat
-	Version string `json:"version,omitempty"`
+	Version      string            `json:"version,omitempty"`
+	Labels       map[string]string `json:"labels,omitempty"`
+	Capabilities []string          `json:"capabilities,omitempty"`
 
 	// config_snapshot
 	ConfigVersion int64                         `json:"config_version,omitempty"`

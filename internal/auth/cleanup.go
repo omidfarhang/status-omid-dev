@@ -1,0 +1,33 @@
+package auth
+
+import (
+	"context"
+	"log"
+	"time"
+)
+
+const sessionCleanupInterval = time.Hour
+
+// StartSessionCleanup periodically deletes expired admin sessions.
+// Blocks until ctx is cancelled.
+func StartSessionCleanup(ctx context.Context, st *Store) {
+	if st == nil {
+		return
+	}
+	run := func() {
+		if err := st.DeleteExpiredSessions(ctx); err != nil {
+			log.Printf("session cleanup: %v", err)
+		}
+	}
+	run()
+	ticker := time.NewTicker(sessionCleanupInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			run()
+		}
+	}
+}

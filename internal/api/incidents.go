@@ -1,9 +1,12 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
@@ -69,4 +72,44 @@ func (s *Server) HandleGetIncident(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, detail)
+}
+
+type postIncidentUpdateRequest struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
+
+// HandlePostIncidentUpdate appends an admin timeline update (investigating / monitoring / resolved).
+func (s *Server) HandlePostIncidentUpdate(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	var req postIncidentUpdateRequest
+	defer r.Body.Close()
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	status := strings.ToLower(strings.TrimSpace(req.Status))
+	if status == "" {
+		status = models.IncidentUpdateMonitoring
+	}
+	u, err := s.Store.CreateIncidentUpdate(r.Context(), id, status, req.Message)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "incident not found")
+			return
+		}
+		if strings.Contains(err.Error(), "invalid update status") {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to create update")
+		return
+	}
+	writeJSON(w, http.StatusCreated, u)
 }

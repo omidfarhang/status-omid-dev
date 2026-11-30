@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"os"
 	"os/signal"
@@ -18,6 +19,19 @@ import (
 
 // Version is reported on hello/heartbeat (override via -ldflags).
 var Version = "0.1.0"
+
+// parseLabelsEnv parses STATUS_LABELS JSON object into string map.
+func parseLabelsEnv(raw string) map[string]string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var m map[string]string
+	if err := json.Unmarshal([]byte(raw), &m); err != nil || len(m) == 0 {
+		return nil
+	}
+	return m
+}
 
 func main() {
 	baseURL := strings.TrimSpace(os.Getenv("STATUS_URL"))
@@ -43,6 +57,9 @@ func main() {
 		log.Fatalf("agent client: %v", err)
 	}
 	cl.Retention = retention
+	if labels := parseLabelsEnv(os.Getenv("STATUS_LABELS")); len(labels) > 0 {
+		cl.Labels = labels
+	}
 
 	sp := statuspage.New(st)
 	defer sp.Stop()

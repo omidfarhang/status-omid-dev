@@ -385,14 +385,65 @@ func (s *Store) GetAgentByTokenHash(ctx context.Context, tokenHash string) (*mod
 
 // TouchAgentHeartbeat marks an agent online and updates last_seen / version.
 func (s *Store) TouchAgentHeartbeat(ctx context.Context, id int64, version string) error {
+	return s.ApplyAgentHello(ctx, id, version, nil, nil)
+}
+
+// ApplyAgentHello records heartbeat fields and optionally merges labels/capabilities from hello.
+// When labels is non-nil, keys are merged into labels_json (agent wins on conflict).
+// Capabilities are stored under the "capabilities" key as a JSON array.
+func (s *Store) ApplyAgentHello(ctx context.Context, id int64, version string, labels map[string]string, capabilities []string) error {
 	now := formatTime(time.Now().UTC())
 	var ver any
 	if strings.TrimSpace(version) != "" {
 		ver = strings.TrimSpace(version)
 	}
+
+	if labels == nil && capabilities == nil {
+		res, err := s.DB.ExecContext(ctx, `
+			UPDATE agents SET online = 1, last_seen = ?, version = COALESCE(?, version) WHERE id = ?
+		`, now, ver, id)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		if n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	}
+
+	a, err := s.GetAgent(ctx, id)
+	if err != nil {
+		return err
+	}
+	merged := map[string]any{}
+	_ = json.Unmarshal([]byte(a.LabelsJSON), &merged)
+	if merged == nil {
+		merged = map[string]any{}
+	}
+	for k, v := range labels {
+		if strings.TrimSpace(k) == "" {
+			continue
+		}
+		merged[k] = v
+	}
+	if capabilities != nil {
+		caps := make([]any, 0, len(capabilities))
+		for _, c := range capabilities {
+			c = strings.TrimSpace(c)
+			if c != "" {
+				caps = append(caps, c)
+			}
+		}
+		merged["capabilities"] = caps
+	}
+	b, err := json.Marshal(merged)
+	if err != nil {
+		return err
+	}
 	res, err := s.DB.ExecContext(ctx, `
-		UPDATE agents SET online = 1, last_seen = ?, version = COALESCE(?, version) WHERE id = ?
-	`, now, ver, id)
+		UPDATE agents SET online = 1, last_seen = ?, version = COALESCE(?, version), labels_json = ? WHERE id = ?
+	`, now, ver, string(b), id)
 	if err != nil {
 		return err
 	}

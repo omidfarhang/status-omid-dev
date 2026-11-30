@@ -20,11 +20,10 @@ const nav = [
 
 type Props = {
   user: User;
-  onLogout: () => void;
   onUserPatch: (patch: Partial<User>) => void;
 };
 
-export function AdminShell({ user, onLogout, onUserPatch }: Props) {
+export function AdminShell({ user, onUserPatch }: Props) {
   const navigate = useNavigate();
   const [theme, setTheme] = useState<Theme>(() => normalizeTheme(user.theme) ?? "system");
 
@@ -47,10 +46,8 @@ export function AdminShell({ user, onLogout, onUserPatch }: Props) {
     }
   }
 
-  async function logout() {
-    await api.logout();
-    onLogout();
-    navigate("/admin/login");
+  function logout() {
+    navigate("/admin/logout");
   }
 
   return (

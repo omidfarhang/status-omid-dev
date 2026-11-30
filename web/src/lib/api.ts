@@ -322,6 +322,11 @@ export const api = {
     return request<Incident[]>(`/api/incidents${qs ? `?${qs}` : ""}`);
   },
   getIncident: (id: number) => request<IncidentDetail>(`/api/incidents/${id}`),
+  postIncidentUpdate: (id: number, body: { status: string; message?: string }) =>
+    request<IncidentUpdate>(`/api/incidents/${id}/updates`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   listAlertChannels: () => request<AlertChannel[]>("/api/alerts/channels"),
   createAlertChannel: (body: { type: string; name: string; config: Record<string, unknown> }) =>
     request<AlertChannel>("/api/alerts/channels", { method: "POST", body: JSON.stringify(body) }),

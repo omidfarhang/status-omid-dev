@@ -46,7 +46,6 @@ func main() {
 	}
 
 	authStore := &auth.Store{DB: sqlDB, SessionTTL: cfg.SessionTTL}
-	_ = authStore.DeleteExpiredSessions(ctx)
 
 	dataStore := &store.Store{DB: sqlDB}
 	dispatcher := &alerts.Dispatcher{Store: dataStore}
@@ -56,6 +55,7 @@ func main() {
 	go local.Start(ctx)
 	go scheduler.StartOfflineSweeper(ctx, dataStore, eng)
 	go scheduler.StartRetentionPruner(ctx, dataStore, cfg.RetentionDays)
+	go auth.StartSessionCleanup(ctx, authStore)
 
 	srv := &api.Server{
 		Cfg:       cfg,

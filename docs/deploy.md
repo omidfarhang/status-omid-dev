@@ -144,7 +144,7 @@ sudo install -m 755 status-agent /usr/local/bin/status-agent
 sudo setcap cap_net_raw+ep /usr/local/bin/status-agent   # optional, for ICMP
 ```
 
-Environment: `STATUS_URL`, `STATUS_TOKEN`, optional `DATA_DIR` (default `./agent-data`), optional `STATUS_RETENTION` (Go duration for local acked results, default/min `24h`, e.g. `48h`).
+Environment: `STATUS_URL`, `STATUS_TOKEN`, optional `DATA_DIR` (default `./agent-data`), optional `STATUS_RETENTION` (Go duration for local acked/unacked results, default/min `24h`, e.g. `48h`), optional `STATUS_LABELS` (JSON object reported on hello/heartbeat, e.g. `{"region":"eu"}`).
 
 ### ICMP / `setcap`
 

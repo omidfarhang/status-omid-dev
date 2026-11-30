@@ -27,6 +27,13 @@ const (
 	IncidentResolved = "resolved"
 )
 
+// Incident timeline update statuses (investigating → monitoring → resolved).
+const (
+	IncidentUpdateInvestigating = "investigating"
+	IncidentUpdateMonitoring    = "monitoring"
+	IncidentUpdateResolved      = "resolved"
+)
+
 // Alert channel types.
 const (
 	AlertChannelSMTP    = "smtp"

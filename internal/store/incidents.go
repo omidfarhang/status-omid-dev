@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
@@ -205,4 +207,78 @@ func (s *Store) GetOpenIncidentID(ctx context.Context, checkID int64) (int64, er
 		return 0, nil
 	}
 	return id, err
+}
+
+// CreateIncidentUpdate appends a timeline row. Allowed statuses: investigating, monitoring, resolved.
+func (s *Store) CreateIncidentUpdate(ctx context.Context, incidentID int64, status, message string) (*models.IncidentUpdate, error) {
+	status = strings.ToLower(strings.TrimSpace(status))
+	switch status {
+	case models.IncidentUpdateInvestigating, models.IncidentUpdateMonitoring, models.IncidentUpdateResolved:
+	default:
+		return nil, fmt.Errorf("invalid update status %q", status)
+	}
+	message = strings.TrimSpace(message)
+
+	if _, err := s.GetIncident(ctx, incidentID); err != nil {
+		return nil, err
+	}
+
+	res, err := s.DB.ExecContext(ctx, `
+		INSERT INTO incident_updates (incident_id, status, message)
+		VALUES (?, ?, ?)
+	`, incidentID, status, message)
+	if err != nil {
+		return nil, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+
+	updates, err := s.ListIncidentUpdates(ctx, incidentID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range updates {
+		if updates[i].ID == id {
+			return &updates[i], nil
+		}
+	}
+	return &models.IncidentUpdate{
+		ID:         id,
+		IncidentID: incidentID,
+		Status:     status,
+		Message:    message,
+		CreatedAt:  time.Now().UTC(),
+	}, nil
+}
+
+// EnsureMonitoringUpdate inserts a one-time "monitoring" timeline row for an open incident
+// after the initial investigating update (sustained DOWN).
+func (s *Store) EnsureMonitoringUpdate(ctx context.Context, checkID int64, message string) error {
+	incidentID, err := s.GetOpenIncidentID(ctx, checkID)
+	if err != nil || incidentID == 0 {
+		return err
+	}
+
+	var lastStatus string
+	err = s.DB.QueryRowContext(ctx, `
+		SELECT status FROM incident_updates
+		WHERE incident_id = ?
+		ORDER BY created_at DESC, id DESC
+		LIMIT 1
+	`, incidentID).Scan(&lastStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		lastStatus = ""
+	} else if err != nil {
+		return err
+	}
+	if lastStatus == models.IncidentUpdateMonitoring || lastStatus == models.IncidentUpdateResolved {
+		return nil
+	}
+	if message == "" {
+		message = "Still failing; monitoring"
+	}
+	_, err = s.CreateIncidentUpdate(ctx, incidentID, models.IncidentUpdateMonitoring, message)
+	return err
 }

@@ -317,6 +317,22 @@ func (s *Store) PruneAcked(ctx context.Context, retention time.Duration) (int64,
 	return res.RowsAffected()
 }
 
+// PruneStalePending deletes unacked results older than retention so a forever-offline
+// main cannot grow the local DB without bound.
+func (s *Store) PruneStalePending(ctx context.Context, retention time.Duration) (int64, error) {
+	if retention <= 0 {
+		retention = DefaultRetention
+	}
+	cutoff := time.Now().UTC().Add(-retention).Format(time.RFC3339Nano)
+	res, err := s.DB.ExecContext(ctx, `
+		DELETE FROM results WHERE acked = 0 AND checked_at < ?
+	`, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func scanResult(row interface {
 	Scan(dest ...any) error
 }) (Result, error) {

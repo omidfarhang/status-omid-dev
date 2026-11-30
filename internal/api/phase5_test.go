@@ -129,6 +129,21 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 		t.Fatalf("get incident status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
+	body = bytes.NewBufferString(`{"status":"monitoring","message":"Looking into it"}`)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/incidents/"+itoa(incs[0].ID)+"/updates", body)
+	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("post incident update status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var upd models.IncidentUpdate
+	_ = json.Unmarshal(rec.Body.Bytes(), &upd)
+	if upd.Status != models.IncidentUpdateMonitoring {
+		t.Fatalf("update status=%q", upd.Status)
+	}
+
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/overview?window=7d", nil)
 	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})

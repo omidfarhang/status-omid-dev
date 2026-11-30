@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func TestAgentHeartbeatOfflineAndSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.TouchAgentHeartbeat(ctx, a.ID, "1.2.3"); err != nil {
+	if err := st.ApplyAgentHello(ctx, a.ID, "1.2.3", map[string]string{"region": "eu"}, []string{"http", "tcp"}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := st.GetAgent(ctx, a.ID)
@@ -36,6 +37,9 @@ func TestAgentHeartbeatOfflineAndSnapshot(t *testing.T) {
 	}
 	if !got.Online || got.Version == nil || *got.Version != "1.2.3" || got.LastSeen == nil {
 		t.Fatalf("heartbeat not applied: %#v", got)
+	}
+	if !containsAll(got.LabelsJSON, "eu", "http", "capabilities") {
+		t.Fatalf("labels/capabilities not merged: %s", got.LabelsJSON)
 	}
 
 	snap, err := st.AgentConfigSnapshot(ctx, a.ID)
@@ -70,4 +74,13 @@ func TestAgentHeartbeatOfflineAndSnapshot(t *testing.T) {
 	if !local.Online {
 		t.Fatal("local agent must stay online")
 	}
+}
+
+func containsAll(s string, parts ...string) bool {
+	for _, p := range parts {
+		if !strings.Contains(s, p) {
+			return false
+		}
+	}
+	return true
 }

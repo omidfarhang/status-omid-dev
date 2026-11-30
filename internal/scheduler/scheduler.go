@@ -96,7 +96,6 @@ func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) e
 	}
 
 	prevState := check.State
-	var openedIncidentID int64
 	if state == models.StateDown && prevState != models.StateDown {
 		summary := in.Message
 		if summary == "" {
@@ -107,7 +106,6 @@ func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) e
 			return err
 		}
 		if inc != nil {
-			openedIncidentID = inc.ID
 			e.fireAlert(ctx, alerts.Event{
 				Trigger:    models.TriggerDown,
 				Check:      *check,
@@ -116,6 +114,14 @@ func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) e
 				Message:    in.Message,
 			})
 		}
+	}
+	// Sustained DOWN: promote timeline from investigating → monitoring (once).
+	if state == models.StateDown && prevState == models.StateDown {
+		msg := in.Message
+		if msg == "" {
+			msg = "Still failing; monitoring"
+		}
+		_ = e.Store.EnsureMonitoringUpdate(ctx, check.ID, msg)
 	}
 	// Leaving DOWN for up or warn closes the incident (SSL warn is still a recovery from outage).
 	if prevState == models.StateDown && (state == models.StateUp || state == models.StateWarn) {
@@ -135,7 +141,6 @@ func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) e
 			Message:    in.Message,
 		})
 	}
-	_ = openedIncidentID
 
 	// SSL warn/crit alerts based on result message prefix (warn stays OK=true).
 	if check.Type == models.CheckTypeSSL {

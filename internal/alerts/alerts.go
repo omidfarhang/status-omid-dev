@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/omidfarhang/status-omid-dev/internal/logutil"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
@@ -122,8 +123,8 @@ func (d *Dispatcher) dispatchOne(ctx context.Context, rule models.AlertRule, cha
 		sendErr = fmt.Errorf("unknown channel type %q", ch.Type)
 	}
 	if sendErr != nil {
-		log.Printf("alerts: send %s channel %d: %v", ch.Type, ch.ID, sendErr)
-		_ = d.Store.UpdateAlertEventStatus(ctx, dedupeKey, "error", sendErr.Error())
+		log.Printf("alerts: send %s channel %d: %s", ch.Type, ch.ID, logutil.Scrub(sendErr.Error()))
+		_ = d.Store.UpdateAlertEventStatus(ctx, dedupeKey, "error", logutil.Scrub(sendErr.Error()))
 		return
 	}
 	_ = d.Store.UpdateAlertEventStatus(ctx, dedupeKey, "sent", "")

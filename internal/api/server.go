@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"io/fs"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/agentws"
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
+	"github.com/omidfarhang/status-omid-dev/internal/logutil"
 	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
@@ -36,7 +38,7 @@ func (s *Server) NewRouter() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
-	r.Use(middleware.Logger)
+	r.Use(scrubbingRequestLogger)
 	r.Use(middleware.Recoverer)
 	r.Use(s.CORS)
 
@@ -77,6 +79,7 @@ func (s *Server) NewRouter() http.Handler {
 
 			r.Get("/incidents", s.HandleListIncidents)
 			r.Get("/incidents/{id}", s.HandleGetIncident)
+			r.Post("/incidents/{id}/updates", s.HandlePostIncidentUpdate)
 
 			r.Get("/alerts/channels", s.HandleListAlertChannels)
 			r.Post("/alerts/channels", s.HandleCreateAlertChannel)
@@ -122,6 +125,20 @@ func (s *Server) NewRouter() http.Handler {
 	}
 
 	return r
+}
+
+// scrubbingRequestLogger is like chi's Logger but redacts tokens/passwords in the URI.
+func scrubbingRequestLogger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		start := time.Now()
+		defer func() {
+			uri := logutil.Scrub(r.RequestURI)
+			log.Printf(`"%s %s" %s %d %dB in %s`,
+				r.Method, uri, r.RemoteAddr, ww.Status(), ww.BytesWritten(), time.Since(start))
+		}()
+		next.ServeHTTP(ww, r)
+	})
 }
 
 func spaHandler(webFS fs.FS) http.Handler {

@@ -29,6 +29,8 @@ function componentLabel(status: string): string {
       return "Operational";
     case "degraded":
       return "Degraded";
+    case "partial_outage":
+      return "Partial outage";
     case "major_outage":
       return "Major outage";
     case "maintenance":

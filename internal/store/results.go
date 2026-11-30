@@ -266,8 +266,8 @@ func (s *Store) OpenIncident(ctx context.Context, checkID int64, summary string,
 	}
 	_, _ = s.DB.ExecContext(ctx, `
 		INSERT INTO incident_updates (incident_id, status, message)
-		VALUES (?, 'investigating', ?)
-	`, id, summary)
+		VALUES (?, ?, ?)
+	`, id, models.IncidentUpdateInvestigating, summary)
 	return s.GetIncident(ctx, id)
 }
 
@@ -291,8 +291,8 @@ func (s *Store) ResolveOpenIncident(ctx context.Context, checkID int64, at time.
 	}
 	_, _ = s.DB.ExecContext(ctx, `
 		INSERT INTO incident_updates (incident_id, status, message)
-		VALUES (?, 'resolved', 'Check recovered')
-	`, id)
+		VALUES (?, ?, 'Check recovered')
+	`, id, models.IncidentUpdateResolved)
 	return s.GetIncident(ctx, id)
 }
 
