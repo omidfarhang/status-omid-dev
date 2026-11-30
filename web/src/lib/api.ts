@@ -23,8 +23,91 @@ export type Overview = {
   checks_up: number;
   checks_down: number;
   checks_unknown: number;
+  checks_maintenance: number;
   agents_online: number;
   agents_offline: number;
+  top_problems: Check[];
+  recent_incidents: Incident[];
+};
+
+export type Agent = {
+  id: number;
+  name: string;
+  slug?: string | null;
+  labels_json: string;
+  version?: string | null;
+  last_seen?: string | null;
+  online: boolean;
+  probe_address?: string | null;
+  config_version: number;
+  created_at: string;
+  assigned_check_ids?: number[];
+};
+
+export type Check = {
+  id: number;
+  name: string;
+  type: string;
+  config_json: string;
+  interval_sec: number;
+  timeout_ms: number;
+  retries: number;
+  fail_threshold: number;
+  mute_until?: string | null;
+  state: string;
+  created_at: string;
+  agent_ids?: number[];
+};
+
+export type CheckRuntime = {
+  check_id: number;
+  agent_id: number;
+  agent_name?: string;
+  consecutive_failures: number;
+  consecutive_successes: number;
+  last_ok?: boolean | null;
+  last_latency_ms?: number | null;
+  last_message?: string | null;
+  last_checked_at?: string | null;
+};
+
+export type Result = {
+  id: string;
+  check_id: number;
+  agent_id: number;
+  agent_name?: string;
+  ok: boolean;
+  latency_ms?: number | null;
+  message?: string;
+  checked_at: string;
+};
+
+export type Incident = {
+  id: number;
+  check_id: number;
+  check_name?: string;
+  status: string;
+  opened_at: string;
+  resolved_at?: string | null;
+  summary?: string;
+};
+
+export type CheckDetail = {
+  check: Check;
+  runtimes: CheckRuntime[];
+  results: Result[];
+  incidents: Incident[];
+};
+
+export type CheckInput = {
+  name: string;
+  type: string;
+  config: Record<string, unknown>;
+  interval_sec: number;
+  timeout_ms: number;
+  retries: number;
+  fail_threshold: number;
+  agent_ids: number[];
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -61,4 +144,14 @@ export const api = {
   publicStatus: () => request<PublicStatus>("/api/public/status"),
   overview: () => request<Overview>("/api/overview"),
   settings: () => request<Record<string, string>>("/api/settings"),
+  listChecks: () => request<Check[]>("/api/checks"),
+  createCheck: (body: CheckInput) =>
+    request<Check>("/api/checks", { method: "POST", body: JSON.stringify(body) }),
+  getCheck: (id: number) => request<CheckDetail>(`/api/checks/${id}`),
+  updateCheck: (id: number, body: CheckInput) =>
+    request<Check>(`/api/checks/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteCheck: (id: number) =>
+    request<{ status: string }>(`/api/checks/${id}`, { method: "DELETE" }),
+  listAgents: () => request<Agent[]>("/api/agents"),
+  getAgent: (id: number) => request<Agent>(`/api/agents/${id}`),
 };

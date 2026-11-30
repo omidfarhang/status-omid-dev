@@ -8,6 +8,13 @@ import {
   PlaceholderPage,
   SettingsPage,
 } from "@/pages/AdminPages";
+import { AgentDetailPage, AgentsListPage } from "@/pages/Agents";
+import {
+  CheckCreatePage,
+  CheckDetailPage,
+  CheckEditPage,
+  ChecksListPage,
+} from "@/pages/Checks";
 import { PublicStatusPage } from "@/pages/PublicStatus";
 import { LoginPage, SetupPage } from "@/pages/Setup";
 
@@ -83,14 +90,12 @@ export default function App() {
         }
       >
         <Route index element={<OverviewPage />} />
-        <Route
-          path="checks"
-          element={<PlaceholderPage title="Checks" subtitle="Define monitors and assign agents." />}
-        />
-        <Route
-          path="agents"
-          element={<PlaceholderPage title="Agents" subtitle="Local and remote agent inventory." />}
-        />
+        <Route path="checks" element={<ChecksListPage />} />
+        <Route path="checks/new" element={<CheckCreatePage />} />
+        <Route path="checks/:id" element={<CheckDetailPage />} />
+        <Route path="checks/:id/edit" element={<CheckEditPage />} />
+        <Route path="agents" element={<AgentsListPage />} />
+        <Route path="agents/:id" element={<AgentDetailPage />} />
         <Route
           path="incidents"
           element={<PlaceholderPage title="Incidents" subtitle="Open and historical outages." />}

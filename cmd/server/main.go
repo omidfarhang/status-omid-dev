@@ -13,6 +13,9 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
 	"github.com/omidfarhang/status-omid-dev/internal/db"
+	"github.com/omidfarhang/status-omid-dev/internal/localagent"
+	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
+	"github.com/omidfarhang/status-omid-dev/internal/store"
 	"github.com/omidfarhang/status-omid-dev/internal/ui"
 )
 
@@ -28,7 +31,9 @@ func main() {
 	}
 	defer sqlDB.Close()
 
-	ctx := context.Background()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
 	if err := auth.EnsureLocalAgent(ctx, sqlDB); err != nil {
 		log.Fatalf("seed local agent: %v", err)
 	}
@@ -38,14 +43,21 @@ func main() {
 		log.Fatalf("embed ui: %v", err)
 	}
 
-	store := &auth.Store{DB: sqlDB, SessionTTL: cfg.SessionTTL}
-	_ = store.DeleteExpiredSessions(ctx)
+	authStore := &auth.Store{DB: sqlDB, SessionTTL: cfg.SessionTTL}
+	_ = authStore.DeleteExpiredSessions(ctx)
+
+	dataStore := &store.Store{DB: sqlDB}
+	eng := &scheduler.Engine{Store: dataStore}
+	local := localagent.New(dataStore, eng)
+	go local.Start(ctx)
 
 	srv := &api.Server{
-		Cfg:   cfg,
-		DB:    sqlDB,
-		Auth:  store,
-		WebFS: webFS,
+		Cfg:       cfg,
+		DB:        sqlDB,
+		Auth:      authStore,
+		Store:     dataStore,
+		Scheduler: eng,
+		WebFS:     webFS,
 	}
 
 	httpSrv := &http.Server{
@@ -65,8 +77,9 @@ func main() {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	cancel()
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("shutdown: %v", err)
 	}

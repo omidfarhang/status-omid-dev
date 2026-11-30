@@ -1,0 +1,123 @@
+package scheduler_test
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/omidfarhang/status-omid-dev/internal/auth"
+	"github.com/omidfarhang/status-omid-dev/internal/db"
+	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
+	"github.com/omidfarhang/status-omid-dev/internal/store"
+)
+
+func setup(t *testing.T) (*store.Store, *scheduler.Engine, int64, int64) {
+	t.Helper()
+	sqlDB, err := db.Open("sqlite://" + filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	ctx := context.Background()
+	if err := auth.EnsureLocalAgent(ctx, sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	st := &store.Store{DB: sqlDB}
+	eng := &scheduler.Engine{Store: st}
+	agentID, err := st.LocalAgentID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := st.CreateCheck(ctx, store.CreateCheckInput{
+		Name:          "probe",
+		Type:          models.CheckTypeHTTP,
+		Config:        []byte(`{"url":"http://127.0.0.1:1"}`),
+		IntervalSec:   60,
+		TimeoutMs:     1000,
+		FailThreshold: 3,
+		AgentIDs:      []int64{agentID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st, eng, c.ID, agentID
+}
+
+func TestFailThresholdOpensIncidentAndRecovers(t *testing.T) {
+	st, eng, checkID, agentID := setup(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	for i := 0; i < 2; i++ {
+		if err := eng.IngestOutcome(ctx, checkID, agentID, false, 10, "fail", now.Add(time.Duration(i)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		c, _ := st.GetCheck(ctx, checkID)
+		if c.State != models.StateUnknown && c.State != models.StateUp {
+			// Before threshold should not be down.
+			if c.State == models.StateDown {
+				t.Fatalf("down too early at failure %d", i+1)
+			}
+		}
+	}
+
+	if err := eng.IngestOutcome(ctx, checkID, agentID, false, 10, "fail", now.Add(3*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	c, err := st.GetCheck(ctx, checkID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.State != models.StateDown {
+		t.Fatalf("state = %s, want down", c.State)
+	}
+	incs, err := st.ListIncidentsForCheck(ctx, checkID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(incs) != 1 || incs[0].Status != models.IncidentOpen {
+		t.Fatalf("expected 1 open incident, got %#v", incs)
+	}
+
+	if err := eng.IngestOutcome(ctx, checkID, agentID, true, 5, "ok", now.Add(4*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = st.GetCheck(ctx, checkID)
+	if c.State != models.StateUp {
+		t.Fatalf("state = %s, want up", c.State)
+	}
+	incs, _ = st.ListIncidentsForCheck(ctx, checkID, 10)
+	if len(incs) != 1 || incs[0].Status != models.IncidentResolved {
+		t.Fatalf("expected resolved incident, got %#v", incs)
+	}
+}
+
+func TestIdempotentResultReplay(t *testing.T) {
+	st, eng, checkID, agentID := setup(t)
+	ctx := context.Background()
+	in := store.InsertResultInput{
+		ID:        "11111111-1111-1111-1111-111111111111",
+		CheckID:   checkID,
+		AgentID:   agentID,
+		OK:        true,
+		LatencyMs: 12,
+		Message:   "ok",
+		CheckedAt: time.Now().UTC(),
+	}
+	if err := eng.IngestResult(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if err := eng.IngestResult(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	results, err := st.ListResultsForCheck(ctx, checkID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result after replay, got %d", len(results))
+	}
+}

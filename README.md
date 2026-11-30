@@ -14,15 +14,15 @@ Requirements and design live under [`docs/`](docs/):
 - [UI sitemap](docs/ui-sitemap.md)
 - [Build and deploy](docs/deploy.md) — GHCR + Compose + host nginx
 
-## Development (phase 1+)
+## Development (phase 2+)
 
 ```bash
 make build          # builds SPA into internal/ui/dist, then server + agent
 DATA_DIR=./data ./bin/status-server
-# open http://localhost:8080/ and http://localhost:8080/admin/setup
+# open http://localhost:8080/admin/setup — then create HTTP/TCP checks assigned to Local
 ```
 
-Or `cd web && npm run dev` for Vite with `/api` proxied to `:8080`.
+The built-in local agent runs assigned checks inside the server process. Or `cd web && npm run dev` for Vite with `/api` proxied to `:8080`.
 
 ## Deploy (planned)
 

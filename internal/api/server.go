@@ -10,18 +10,26 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
+	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
+	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
 // Server holds HTTP dependencies.
 type Server struct {
-	Cfg    config.Config
-	DB     *sql.DB
-	Auth   *auth.Store
-	WebFS  fs.FS // dist contents (index.html at root)
+	Cfg       config.Config
+	DB        *sql.DB
+	Auth      *auth.Store
+	Store     *store.Store
+	Scheduler *scheduler.Engine
+	WebFS     fs.FS // dist contents (index.html at root)
 }
 
 // NewRouter builds the chi router for API + SPA.
 func (s *Server) NewRouter() http.Handler {
+	if s.Store == nil && s.DB != nil {
+		s.Store = &store.Store{DB: s.DB}
+	}
+
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
@@ -42,6 +50,16 @@ func (s *Server) NewRouter() http.Handler {
 			r.Get("/overview", s.HandleOverview)
 			r.Get("/settings", s.HandleGetSettings)
 			r.Patch("/settings", s.HandlePatchSettings)
+
+			r.Get("/checks", s.HandleListChecks)
+			r.Post("/checks", s.HandleCreateCheck)
+			r.Get("/checks/{id}", s.HandleGetCheck)
+			r.Put("/checks/{id}", s.HandleUpdateCheck)
+			r.Delete("/checks/{id}", s.HandleDeleteCheck)
+			r.Get("/checks/{id}/results", s.HandleListCheckResults)
+
+			r.Get("/agents", s.HandleListAgents)
+			r.Get("/agents/{id}", s.HandleGetAgent)
 		})
 	})
 

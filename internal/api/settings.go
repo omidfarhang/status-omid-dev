@@ -138,17 +138,16 @@ func (s *Server) HandlePublicStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, payload)
 }
 
-// HandleOverview returns a stub overview (auth required).
+// HandleOverview returns dashboard counts and recent problems (auth required).
 func (s *Server) HandleOverview(w http.ResponseWriter, r *http.Request) {
-	var agentsOnline, agentsOffline int
-	_ = s.DB.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM agents WHERE online = 1`).Scan(&agentsOnline)
-	_ = s.DB.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM agents WHERE online = 0`).Scan(&agentsOffline)
-
-	writeJSON(w, http.StatusOK, models.OverviewStub{
-		ChecksUp:      0,
-		ChecksDown:    0,
-		ChecksUnknown: 0,
-		AgentsOnline:  agentsOnline,
-		AgentsOffline: agentsOffline,
-	})
+	if s.Store == nil {
+		writeError(w, http.StatusInternalServerError, "store not configured")
+		return
+	}
+	ov, err := s.Store.Overview(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load overview")
+		return
+	}
+	writeJSON(w, http.StatusOK, ov)
 }

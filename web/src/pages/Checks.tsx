@@ -1,0 +1,730 @@
+import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  api,
+  type Agent,
+  type Check,
+  type CheckDetail,
+  type CheckInput,
+} from "@/lib/api";
+
+function stateColor(state: string): string {
+  switch (state) {
+    case "up":
+      return "var(--ok)";
+    case "down":
+      return "var(--danger)";
+    case "maintenance":
+      return "var(--warn)";
+    default:
+      return "var(--fg-muted)";
+  }
+}
+
+function PageHeader({
+  title,
+  subtitle,
+  action,
+}: {
+  title: string;
+  subtitle: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          {title}
+        </h1>
+        <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
+          {subtitle}
+        </p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export function ChecksListPage() {
+  const [checks, setChecks] = useState<Check[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .listChecks()
+      .then(setChecks)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Checks"
+        subtitle="Define monitors and assign them to agents."
+        action={
+          <Link
+            to="/admin/checks/new"
+            className="rounded-md px-3 py-2 text-sm font-medium"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+          >
+            Create check
+          </Link>
+        }
+      />
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {!checks ? (
+        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+      ) : checks.length === 0 ? (
+        <div
+          className="rounded-2xl border border-dashed p-8 text-center"
+          style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
+        >
+          <p>No checks yet.</p>
+          <Link
+            to="/admin/checks/new"
+            className="mt-4 inline-block rounded-md px-3 py-2 text-sm font-medium"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+          >
+            Create your first check
+          </Link>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
+              <tr>
+                <th className="px-4 py-3 font-medium">Name</th>
+                <th className="px-4 py-3 font-medium">Type</th>
+                <th className="px-4 py-3 font-medium">State</th>
+                <th className="px-4 py-3 font-medium">Interval</th>
+                <th className="px-4 py-3 font-medium">Agents</th>
+              </tr>
+            </thead>
+            <tbody>
+              {checks.map((c) => (
+                <tr key={c.id} className="border-t" style={{ borderColor: "var(--border)" }}>
+                  <td className="px-4 py-3">
+                    <Link to={`/admin/checks/${c.id}`} className="font-medium hover:underline">
+                      {c.name}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3 uppercase">{c.type}</td>
+                  <td className="px-4 py-3">
+                    <span style={{ color: stateColor(c.state) }}>{c.state}</span>
+                  </td>
+                  <td className="px-4 py-3">{c.interval_sec}s</td>
+                  <td className="px-4 py-3">{c.agent_ids?.length ?? 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type FormState = {
+  name: string;
+  type: "http" | "tcp";
+  interval_sec: number;
+  timeout_ms: number;
+  retries: number;
+  fail_threshold: number;
+  agent_ids: number[];
+  // http
+  url: string;
+  method: string;
+  expected_status: number;
+  body_contains: string;
+  follow_redirects: boolean;
+  // tcp
+  host: string;
+  port: number;
+};
+
+const emptyForm = (localAgentId?: number): FormState => ({
+  name: "",
+  type: "http",
+  interval_sec: 60,
+  timeout_ms: 5000,
+  retries: 0,
+  fail_threshold: 3,
+  agent_ids: localAgentId ? [localAgentId] : [],
+  url: "https://",
+  method: "GET",
+  expected_status: 200,
+  body_contains: "",
+  follow_redirects: true,
+  host: "",
+  port: 443,
+});
+
+function toInput(form: FormState): CheckInput {
+  const config =
+    form.type === "http"
+      ? {
+          url: form.url,
+          method: form.method,
+          expected_status: form.expected_status,
+          body_contains: form.body_contains || undefined,
+          follow_redirects: form.follow_redirects,
+        }
+      : { host: form.host, port: form.port };
+
+  return {
+    name: form.name,
+    type: form.type,
+    config,
+    interval_sec: form.interval_sec,
+    timeout_ms: form.timeout_ms,
+    retries: form.retries,
+    fail_threshold: form.fail_threshold,
+    agent_ids: form.agent_ids,
+  };
+}
+
+function CheckForm({
+  initial,
+  agents,
+  submitLabel,
+  onSubmit,
+}: {
+  initial: FormState;
+  agents: Agent[];
+  submitLabel: string;
+  onSubmit: (input: CheckInput) => Promise<void>;
+}) {
+  const [form, setForm] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await onSubmit(toInput(form));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "save failed");
+      setSaving(false);
+      return;
+    }
+    setSaving(false);
+  }
+
+  function toggleAgent(id: number) {
+    setForm((f) => ({
+      ...f,
+      agent_ids: f.agent_ids.includes(id)
+        ? f.agent_ids.filter((x) => x !== id)
+        : [...f.agent_ids, id],
+    }));
+  }
+
+  const field = "mt-1 w-full rounded-md border px-3 py-2";
+  const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+
+  return (
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6 max-w-2xl">
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+
+      <label className="block text-sm">
+        Name
+        <input
+          className={field}
+          style={fieldStyle}
+          value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          required
+        />
+      </label>
+
+      <label className="block text-sm">
+        Type
+        <select
+          className={field}
+          style={fieldStyle}
+          value={form.type}
+          onChange={(e) => setForm({ ...form, type: e.target.value as "http" | "tcp" })}
+        >
+          <option value="http">HTTP / HTTPS</option>
+          <option value="tcp">TCP</option>
+        </select>
+      </label>
+
+      {form.type === "http" ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm sm:col-span-2">
+            URL
+            <input
+              className={field}
+              style={fieldStyle}
+              value={form.url}
+              onChange={(e) => setForm({ ...form, url: e.target.value })}
+              required
+            />
+          </label>
+          <label className="block text-sm">
+            Method
+            <input
+              className={field}
+              style={fieldStyle}
+              value={form.method}
+              onChange={(e) => setForm({ ...form, method: e.target.value })}
+            />
+          </label>
+          <label className="block text-sm">
+            Expected status
+            <input
+              type="number"
+              className={field}
+              style={fieldStyle}
+              value={form.expected_status}
+              onChange={(e) => setForm({ ...form, expected_status: Number(e.target.value) })}
+            />
+          </label>
+          <label className="block text-sm sm:col-span-2">
+            Body contains (optional)
+            <input
+              className={field}
+              style={fieldStyle}
+              value={form.body_contains}
+              onChange={(e) => setForm({ ...form, body_contains: e.target.value })}
+            />
+          </label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={form.follow_redirects}
+              onChange={(e) => setForm({ ...form, follow_redirects: e.target.checked })}
+            />
+            Follow redirects
+          </label>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm">
+            Host
+            <input
+              className={field}
+              style={fieldStyle}
+              value={form.host}
+              onChange={(e) => setForm({ ...form, host: e.target.value })}
+              required
+            />
+          </label>
+          <label className="block text-sm">
+            Port
+            <input
+              type="number"
+              className={field}
+              style={fieldStyle}
+              value={form.port}
+              onChange={(e) => setForm({ ...form, port: Number(e.target.value) })}
+              required
+            />
+          </label>
+        </div>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block text-sm">
+          Interval (sec)
+          <input
+            type="number"
+            className={field}
+            style={fieldStyle}
+            min={5}
+            value={form.interval_sec}
+            onChange={(e) => setForm({ ...form, interval_sec: Number(e.target.value) })}
+          />
+        </label>
+        <label className="block text-sm">
+          Timeout (ms)
+          <input
+            type="number"
+            className={field}
+            style={fieldStyle}
+            min={100}
+            value={form.timeout_ms}
+            onChange={(e) => setForm({ ...form, timeout_ms: Number(e.target.value) })}
+          />
+        </label>
+        <label className="block text-sm">
+          Retries
+          <input
+            type="number"
+            className={field}
+            style={fieldStyle}
+            min={0}
+            max={10}
+            value={form.retries}
+            onChange={(e) => setForm({ ...form, retries: Number(e.target.value) })}
+          />
+        </label>
+        <label className="block text-sm">
+          Fail threshold
+          <input
+            type="number"
+            className={field}
+            style={fieldStyle}
+            min={1}
+            value={form.fail_threshold}
+            onChange={(e) => setForm({ ...form, fail_threshold: Number(e.target.value) })}
+          />
+        </label>
+      </div>
+
+      <fieldset>
+        <legend className="text-sm font-medium">Assign agents</legend>
+        <div className="mt-2 space-y-2">
+          {agents.map((a) => (
+            <label key={a.id} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.agent_ids.includes(a.id)}
+                onChange={() => toggleAgent(a.id)}
+              />
+              <span>
+                {a.name}
+                {a.slug === "local" ? " (built-in)" : ""}
+                {!a.online ? " · offline" : ""}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <button
+        type="submit"
+        disabled={saving}
+        className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
+        style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+      >
+        {saving ? "Saving…" : submitLabel}
+      </button>
+    </form>
+  );
+}
+
+export function CheckCreatePage() {
+  const navigate = useNavigate();
+  const [agents, setAgents] = useState<Agent[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .listAgents()
+      .then(setAgents)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  const localId = useMemo(
+    () => agents?.find((a) => a.slug === "local")?.id,
+    [agents],
+  );
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="New check" subtitle="HTTP or TCP monitor assigned to one or more agents." />
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {!agents ? (
+        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+      ) : (
+        <CheckForm
+          key={localId ?? "none"}
+          initial={emptyForm(localId)}
+          agents={agents}
+          submitLabel="Create check"
+          onSubmit={async (input) => {
+            const c = await api.createCheck(input);
+            navigate(`/admin/checks/${c.id}`);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function CheckEditPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const checkId = Number(id);
+  const [agents, setAgents] = useState<Agent[] | null>(null);
+  const [initial, setInitial] = useState<FormState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([api.getCheck(checkId), api.listAgents()])
+      .then(([detail, agentList]) => {
+        setAgents(agentList);
+        const c = detail.check;
+        let cfg: Record<string, unknown> = {};
+        try {
+          cfg = JSON.parse(c.config_json || "{}") as Record<string, unknown>;
+        } catch {
+          cfg = {};
+        }
+        setInitial({
+          ...emptyForm(),
+          name: c.name,
+          type: c.type === "tcp" ? "tcp" : "http",
+          interval_sec: c.interval_sec,
+          timeout_ms: c.timeout_ms,
+          retries: c.retries,
+          fail_threshold: c.fail_threshold,
+          agent_ids: c.agent_ids ?? [],
+          url: String(cfg.url ?? "https://"),
+          method: String(cfg.method ?? "GET"),
+          expected_status: Number(cfg.expected_status ?? 200),
+          body_contains: String(cfg.body_contains ?? ""),
+          follow_redirects: cfg.follow_redirects !== false,
+          host: String(cfg.host ?? ""),
+          port: Number(cfg.port ?? 443),
+        });
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [checkId]);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Edit check" subtitle="Update probe settings and assignments." />
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {!agents || !initial ? (
+        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+      ) : (
+        <CheckForm
+          initial={initial}
+          agents={agents}
+          submitLabel="Save changes"
+          onSubmit={async (input) => {
+            await api.updateCheck(checkId, input);
+            navigate(`/admin/checks/${checkId}`);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function CheckDetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const checkId = Number(id);
+  const [detail, setDetail] = useState<CheckDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = () =>
+      api
+        .getCheck(checkId)
+        .then((d) => {
+          if (!cancelled) setDetail(d);
+        })
+        .catch((e: Error) => {
+          if (!cancelled) setError(e.message);
+        });
+    void load();
+    const t = window.setInterval(() => void load(), 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(t);
+    };
+  }, [checkId]);
+
+  async function onDelete() {
+    if (!confirm("Delete this check?")) return;
+    await api.deleteCheck(checkId);
+    navigate("/admin/checks");
+  }
+
+  if (error) {
+    return <p style={{ color: "var(--danger)" }}>{error}</p>;
+  }
+  if (!detail) {
+    return <p style={{ color: "var(--fg-muted)" }}>Loading…</p>;
+  }
+
+  const { check, runtimes, results, incidents } = detail;
+  let cfgPreview = check.config_json;
+  try {
+    cfgPreview = JSON.stringify(JSON.parse(check.config_json), null, 2);
+  } catch {
+    /* keep raw */
+  }
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        title={check.name}
+        subtitle={`${check.type.toUpperCase()} · every ${check.interval_sec}s`}
+        action={
+          <div className="flex gap-2">
+            <Link
+              to={`/admin/checks/${check.id}/edit`}
+              className="rounded-md border px-3 py-2 text-sm"
+              style={{ borderColor: "var(--border)" }}
+            >
+              Edit
+            </Link>
+            <button
+              type="button"
+              className="rounded-md px-3 py-2 text-sm"
+              style={{ color: "var(--danger)" }}
+              onClick={() => void onDelete()}
+            >
+              Delete
+            </button>
+          </div>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-4">
+        <div
+          className="rounded-2xl border px-4 py-3"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            State
+          </div>
+          <div className="mt-1 text-2xl font-semibold" style={{ color: stateColor(check.state) }}>
+            {check.state}
+          </div>
+        </div>
+        <div
+          className="rounded-2xl border px-4 py-3"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            Fail threshold
+          </div>
+          <div className="mt-1 text-2xl font-semibold">{check.fail_threshold}</div>
+        </div>
+      </div>
+
+      <section>
+        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          Per-agent outcomes
+        </h2>
+        {runtimes.length === 0 ? (
+          <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+            Waiting for the first result…
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
+            <table className="w-full text-left text-sm">
+              <thead style={{ color: "var(--fg-muted)" }}>
+                <tr>
+                  <th className="px-4 py-2">Agent</th>
+                  <th className="px-4 py-2">Last</th>
+                  <th className="px-4 py-2">Latency</th>
+                  <th className="px-4 py-2">Failures</th>
+                  <th className="px-4 py-2">Message</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runtimes.map((rt) => (
+                  <tr key={rt.agent_id} className="border-t" style={{ borderColor: "var(--border)" }}>
+                    <td className="px-4 py-2">{rt.agent_name ?? rt.agent_id}</td>
+                    <td className="px-4 py-2" style={{ color: rt.last_ok ? "var(--ok)" : "var(--danger)" }}>
+                      {rt.last_ok == null ? "—" : rt.last_ok ? "ok" : "fail"}
+                    </td>
+                    <td className="px-4 py-2">
+                      {rt.last_latency_ms != null ? `${rt.last_latency_ms} ms` : "—"}
+                    </td>
+                    <td className="px-4 py-2">{rt.consecutive_failures}</td>
+                    <td className="px-4 py-2 max-w-md truncate">{rt.last_message ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          Recent results
+        </h2>
+        {results.length === 0 ? (
+          <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+            No results yet.
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
+            <table className="w-full text-left text-sm">
+              <thead style={{ color: "var(--fg-muted)" }}>
+                <tr>
+                  <th className="px-4 py-2">Time</th>
+                  <th className="px-4 py-2">Agent</th>
+                  <th className="px-4 py-2">OK</th>
+                  <th className="px-4 py-2">Latency</th>
+                  <th className="px-4 py-2">Message</th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.slice(0, 30).map((r) => (
+                  <tr key={r.id} className="border-t" style={{ borderColor: "var(--border)" }}>
+                    <td className="px-4 py-2 whitespace-nowrap">
+                      {new Date(r.checked_at).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-2">{r.agent_name ?? r.agent_id}</td>
+                    <td className="px-4 py-2" style={{ color: r.ok ? "var(--ok)" : "var(--danger)" }}>
+                      {r.ok ? "yes" : "no"}
+                    </td>
+                    <td className="px-4 py-2">{r.latency_ms != null ? `${r.latency_ms} ms` : "—"}</td>
+                    <td className="px-4 py-2 max-w-md truncate">{r.message || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          Incidents
+        </h2>
+        {incidents.length === 0 ? (
+          <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+            No incidents.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {incidents.map((inc) => (
+              <li
+                key={inc.id}
+                className="rounded-xl border px-4 py-3 text-sm"
+                style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+              >
+                <div className="font-medium">
+                  #{inc.id} · {inc.status}
+                </div>
+                <div style={{ color: "var(--fg-muted)" }}>
+                  Opened {new Date(inc.opened_at).toLocaleString()}
+                  {inc.resolved_at ? ` · Resolved ${new Date(inc.resolved_at).toLocaleString()}` : ""}
+                </div>
+                {inc.summary ? <div className="mt-1">{inc.summary}</div> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          Config
+        </h2>
+        <pre
+          className="mt-2 overflow-x-auto rounded-2xl border p-4 text-xs"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          {cfgPreview}
+        </pre>
+      </section>
+    </div>
+  );
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
 	"github.com/omidfarhang/status-omid-dev/internal/db"
+	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
 func newTestServer(t *testing.T) http.Handler {
@@ -23,16 +24,18 @@ func newTestServer(t *testing.T) http.Handler {
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
-	store := &auth.Store{DB: sqlDB, SessionTTL: time.Hour}
+	authStore := &auth.Store{DB: sqlDB, SessionTTL: time.Hour}
+	dataStore := &store.Store{DB: sqlDB}
 	srv := &api.Server{
 		Cfg: config.Config{
-			CookieName:   "status_session",
-			SessionTTL:   time.Hour,
-			PublicURL:    "http://localhost:8080",
+			CookieName:    "status_session",
+			SessionTTL:    time.Hour,
+			PublicURL:     "http://localhost:8080",
 			RetentionDays: 30,
 		},
-		DB:   sqlDB,
-		Auth: store,
+		DB:    sqlDB,
+		Auth:  authStore,
+		Store: dataStore,
 	}
 	return srv.NewRouter()
 }
