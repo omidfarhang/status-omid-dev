@@ -9,7 +9,8 @@ Operations guide for Status **1.0.0** (control plane and agents).
 | Goal | Approach |
 |------|----------|
 | No compile-on-server for production | Pull pre-built images |
-| One Compose file for the main stack | [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) |
+| Main Compose on the control-plane host | [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) |
+| Optional agent Compose on remote hosts | [`deploy/docker-compose.agent.yml`](../deploy/docker-compose.agent.yml) |
 | Publish HTTP only on localhost | `127.0.0.1:${APP_PORT:-8080}` |
 | TLS at host nginx | [`docs/nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example) |
 | Images on GHCR | `ghcr.io/omidfarhang/status-omid-dev/{server,agent}` |
@@ -158,7 +159,8 @@ Agents are **not** part of the main Compose stack on `status.omid.dev`. They run
 
 | Method | When |
 |--------|------|
-| **Docker image from GHCR** | Preferred when the host already runs Docker |
+| **`docker run`** | Preferred when the host already runs Docker |
+| **Docker Compose** | Optional; same image via [`docker-compose.agent.yml`](../deploy/docker-compose.agent.yml) |
 | **Static binary + systemd** | Lightweight hosts; `STATUS_URL` + `STATUS_TOKEN` + data dir |
 
 Agent requirements:
@@ -168,7 +170,7 @@ Agent requirements:
 - Optional published port **only if** the agent-local status page is enabled (off by default; configure under `/admin/agents/:id/status-page`)
 - ICMP may need `CAP_NET_RAW` / `setcap` (see below)
 
-### Docker agent
+### `docker run` agent (preferred)
 
 ```bash
 docker pull ghcr.io/omidfarhang/status-omid-dev/agent:latest
@@ -190,6 +192,19 @@ If the agent status page is enabled and bound to e.g. `0.0.0.0:8090`, also publi
 ```
 
 Prefer binding the status page to loopback (`127.0.0.1:8090`) unless you intentionally expose it.
+
+### Docker Compose agent (optional)
+
+From the `deploy/` directory on the **agent host** (not the main Compose file):
+
+```bash
+cp .env.agent.example .env.agent
+# set STATUS_URL and STATUS_TOKEN (optional STATUS_RETENTION, STATUS_LABELS, IMAGE_TAG)
+docker compose -f docker-compose.agent.yml --env-file .env.agent pull
+docker compose -f docker-compose.agent.yml --env-file .env.agent up -d
+```
+
+File: [`deploy/docker-compose.agent.yml`](../deploy/docker-compose.agent.yml). Caps include `NET_RAW` for ICMP. To publish the optional agent status page, uncomment the `ports` block in that file.
 
 ### Binary + systemd
 

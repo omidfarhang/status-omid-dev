@@ -23,7 +23,7 @@ Repo community docs (root): [README](../README.md), [CONTRIBUTING](../CONTRIBUTI
 - **Checks:** Define on main; assign to one or more agents; includes agent-to-agent reachability
 - **UI:** Public at `/`, admin at `/admin`; Overview charts; light/dark theme; per-check mute + maintenance windows calendar; GitHub Status–like public page
 - **Status pages:** Main public page; optional per-agent page from local DB (**disabled by default**)
-- **Build/deploy:** CI → GHCR → `docker compose pull && up -d`; host nginx for `status.omid.dev`; agents via GHCR image or binary on remote hosts
+- **Build/deploy:** CI → GHCR → main `docker compose pull && up -d`; host nginx for `status.omid.dev`; agents via `docker run` (optional Compose / binary) on remote hosts
 - **Scope (1.0.0):** Control plane, agents, probes (including HTTP chains), RBAC/SSO, maintenance calendar, and optional HA on Postgres; defer native chat apps, multi-tenant billing
 
 ## Version

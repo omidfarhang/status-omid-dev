@@ -1,0 +1,29 @@
+# Optional remote agent stack — preferred install is still `docker run` (see docs/deploy.md).
+# Use this on agent hosts only (not the main control-plane Compose).
+#
+# From this directory:
+#   cp .env.agent.example .env.agent   # set STATUS_URL + STATUS_TOKEN
+#   docker compose -f docker-compose.agent.yml --env-file .env.agent pull
+#   docker compose -f docker-compose.agent.yml --env-file .env.agent up -d
+
+services:
+  agent:
+    image: ghcr.io/omidfarhang/status-omid-dev/agent:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      STATUS_URL: ${STATUS_URL:?set STATUS_URL in .env.agent}
+      STATUS_TOKEN: ${STATUS_TOKEN:?set STATUS_TOKEN in .env.agent}
+      DATA_DIR: /data
+      STATUS_RETENTION: ${STATUS_RETENTION:-24h}
+      STATUS_LABELS: ${STATUS_LABELS:-}
+    volumes:
+      - agent-data:/data
+    cap_add:
+      - NET_RAW
+    # Uncomment when the agent status page is enabled and listens on 0.0.0.0:8090.
+    # Prefer binding the page to 127.0.0.1 inside the agent config when possible.
+    # ports:
+    #   - "127.0.0.1:${STATUS_PAGE_PORT:-8090}:8090"
+
+volumes:
+  agent-data:

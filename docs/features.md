@@ -94,7 +94,7 @@ Rules:
 - GitHub Actions builds `server` and `agent` images to GHCR on `master` / `v*` tags
 - Main: Docker Compose pulls images; binds `127.0.0.1:${APP_PORT:-8080}`; no production `--build` on the VPS
 - Host nginx terminates HTTPS for `status.omid.dev` (WebSocket-capable)
-- Agents: GHCR image or binary on remote hosts with persistent local DB volume
+- Agents: GHCR image via `docker run` (optional Compose / binary) on remote hosts with persistent local DB volume
 - Main retention prune job (`RETENTION_DAYS`); agent retention via `STATUS_RETENTION`
 - Main store: **SQLite by default**; optional **Postgres** via `DATABASE_URL` / Compose `--profile postgres`
 - **HA / clustering** — multiple main replicas on shared Postgres (`HA_ENABLED`); leader election for local checker + sweepers; sessions in DB; agent WS config fan-out via `NOTIFY` (`deploy/docker-compose.ha.yml`)

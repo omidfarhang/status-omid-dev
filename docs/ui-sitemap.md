@@ -69,7 +69,7 @@ Calm summary home (not an ops-dense wall):
 | Route | Purpose |
 |-------|---------|
 | `/admin/agents` | Inventory: online/offline, last seen, version; empty CTA “Add agent” |
-| `/admin/agents/new` | Name/labels + **enrollment token** + copy-paste install snippet (`docker run` / env) **and** link to full install docs |
+| `/admin/agents/new` | Name/labels + **enrollment token** + copy-paste install snippet (`docker run` / optional Compose / env) **and** link to full install docs |
 | `/admin/agents/:id` | Health, probe address, labels, assigned checks (reverse list), link to agent status-page settings |
 | `/admin/agents/:id/edit` | Edit metadata / probe address / rotate token |
 | `/admin/agents/:id/status-page` | Optional agent-local status page: enable (default off), bind, title, which of this agent’s checks to show |

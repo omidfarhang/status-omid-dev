@@ -194,7 +194,7 @@ Full detail: [deploy.md](deploy.md).
 | Artifact | How it runs |
 |----------|-------------|
 | **Main** | Docker Compose on the status host; image from GHCR (CI on `master`); publish `127.0.0.1:${APP_PORT:-8080}`; **host nginx** terminates TLS for `status.omid.dev` and proxies HTTP + WebSocket |
-| **Agent** | Separate hosts: same GHCR `agent` image or static binary + systemd; env `STATUS_URL` + `STATUS_TOKEN`; local data dir for SQLite; optional status-page listen when enabled |
+| **Agent** | Separate hosts: GHCR `agent` image via `docker run` (optional `deploy/docker-compose.agent.yml`) or static binary + systemd; env `STATUS_URL` + `STATUS_TOKEN`; local data dir for SQLite; optional status-page listen when enabled |
 | **CI** | GitHub Actions builds/pushes `ghcr.io/omidfarhang/status-omid-dev/server` and `.../agent`; server deploy is `git pull && docker compose pull && docker compose up -d` (no on-server `--build`) |
 
 Main defaults to a SQLite volume; set `DATABASE_URL=postgres://…` (optional Compose `postgres` profile) for Postgres. Agent volume remains a minimal local SQLite DB.

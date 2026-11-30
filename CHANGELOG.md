@@ -16,7 +16,7 @@ Initial release.
 - `http_chain` check type: ordered multi-step HTTP with assert + extract (`{{vars}}`), shared sandboxed runner on main and agents, chain editor and per-step results in admin UI
 - Agent-to-agent reachability, JSON path HTTP checks, SSL warn as degraded
 - Incidents, SMTP/webhook alerts, mute, maintenance windows, overview charts, public status page
-- Agent-local status page, Docker/Compose, GHCR CI, nginx examples
+- Agent-local status page, Docker/Compose for main and agents (`docker-compose.agent.yml`), GHCR CI, nginx examples
 - Password change, settings, retention prune, rate limits
 - Distributed main HA: `HA_ENABLED` + Postgres advisory-lock leader election, config `NOTIFY` fan-out, `/healthz`, `deploy/docker-compose.ha.yml`
 - Repository community docs: CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, SUPPORT, LICENSE (MIT), issue/PR templates

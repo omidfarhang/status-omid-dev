@@ -37,12 +37,13 @@ const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
 function installSnippet(publicURL: string, token: string): string {
   const base = (publicURL || window.location.origin).replace(/\/$/, "");
-  return `docker pull ghcr.io/omidfarhang/status-omid-dev/agent:latest
-docker run -d --restart unless-stopped \\
+  return `docker run -d --restart unless-stopped \\
+  --name status-agent \\
   -e STATUS_URL=${base} \\
   -e STATUS_TOKEN=${token} \\
   -e DATA_DIR=/data \\
   -v status-agent-data:/data \\
+  --cap-add=NET_RAW \\
   ghcr.io/omidfarhang/status-omid-dev/agent:latest`;
 }
 
@@ -125,7 +126,9 @@ function TokenReveal({
           {snippet}
         </pre>
         <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
-          Or run the agent binary with{" "}
+          Or use optional{" "}
+          <code>deploy/docker-compose.agent.yml</code> /{" "}
+          <code>.env.agent</code>, or the agent binary with{" "}
           <code>STATUS_URL</code>, <code>STATUS_TOKEN</code>, optional{" "}
           <code>DATA_DIR</code> (default <code>./agent-data</code>), optional{" "}
           <code>STATUS_RETENTION</code> (default/min <code>24h</code>), and optional{" "}

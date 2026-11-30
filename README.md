@@ -49,7 +49,7 @@ Point host nginx (TLS) at `127.0.0.1:${APP_PORT:-8080}` — see [`docs/nginx-rev
 
 ### Remote agent
 
-Create an agent under **Admin → Agents**, copy the install token, then:
+Create an agent under **Admin → Agents**, copy the install token, then on the **agent host**:
 
 ```bash
 docker run -d --restart unless-stopped \
@@ -62,6 +62,8 @@ docker run -d --restart unless-stopped \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
 
+Optional Compose: `deploy/docker-compose.agent.yml` + `.env.agent` — see [`docs/deploy.md`](docs/deploy.md).
+
 Images: `ghcr.io/omidfarhang/status-omid-dev/{server,agent}`.
 
 ## Project layout
@@ -72,7 +74,7 @@ Images: `ghcr.io/omidfarhang/status-omid-dev/{server,agent}`.
 | `internal/` | API, auth, store, probes, scheduler, alerts, local agent |
 | `agent/` | Remote agent client, runner, local store, optional status page |
 | `web/` | Vite + React SPA (embedded into the server binary) |
-| `deploy/` | Dockerfiles, Compose, `.env.example` |
+| `deploy/` | Dockerfiles, main/agent Compose, `.env*.example` |
 | `docs/` | PRD, architecture, features, deploy guide |
 
 ## Documentation
