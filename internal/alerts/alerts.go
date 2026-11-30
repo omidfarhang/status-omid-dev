@@ -36,14 +36,14 @@ type Event struct {
 }
 
 // Notify evaluates enabled rules for the event and attempts delivery.
-// Skips entirely when the check is muted.
+// Skips entirely when the check is muted or covered by an active maintenance window.
 func (d *Dispatcher) Notify(ctx context.Context, ev Event) {
 	if d == nil || d.Store == nil {
 		return
 	}
 	muted, err := d.Store.IsCheckMuted(ctx, ev.Check.ID, d.now())
 	if err != nil {
-		log.Printf("alerts: mute check: %v", err)
+		log.Printf("alerts: mute/maintenance check: %v", err)
 		return
 	}
 	if muted {

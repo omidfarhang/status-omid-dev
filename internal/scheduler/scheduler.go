@@ -191,7 +191,15 @@ func (e *Engine) ReevaluateCheck(ctx context.Context, checkID int64) error {
 }
 
 func (e *Engine) rollupState(ctx context.Context, check *models.Check) (string, error) {
-	if check.MuteUntil != nil && check.MuteUntil.After(time.Now().UTC()) {
+	now := time.Now().UTC()
+	if check.MuteUntil != nil && check.MuteUntil.After(now) {
+		return models.StateMaintenance, nil
+	}
+	inWindow, err := e.Store.IsCheckInMaintenanceWindow(ctx, check.ID, now)
+	if err != nil {
+		return models.StateUnknown, err
+	}
+	if inWindow {
 		return models.StateMaintenance, nil
 	}
 

@@ -168,6 +168,63 @@ func TestMuteSuppressesAlerts(t *testing.T) {
 	}
 }
 
+func TestMaintenanceWindowSuppressesAlerts(t *testing.T) {
+	st, eng, _, checkID, agentID := setupAlertEnv(t)
+	ctx := context.Background()
+
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	ch, err := st.CreateAlertChannel(ctx, store.CreateAlertChannelInput{
+		Type:   models.AlertChannelWebhook,
+		Name:   "hook",
+		Config: json.RawMessage(`{"url":"` + srv.URL + `"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.CreateAlertRule(ctx, store.CreateAlertRuleInput{
+		Name:       "down",
+		Triggers:   []string{models.TriggerDown},
+		ChannelIDs: []int64{ch.ID},
+		Enabled:    true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().UTC()
+	_, err = st.CreateMaintenanceWindow(ctx, store.CreateMaintenanceWindowInput{
+		Title:    "window",
+		StartsAt: now.Add(-time.Minute),
+		EndsAt:   now.Add(time.Hour),
+		Timezone: "UTC",
+		Enabled:  true,
+		CheckIDs: []int64{checkID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = eng.ReevaluateCheck(ctx, checkID)
+	c, _ := st.GetCheck(ctx, checkID)
+	if c.State != models.StateMaintenance {
+		t.Fatalf("state=%s want maintenance", c.State)
+	}
+
+	for i := 0; i < 3; i++ {
+		if err := eng.IngestOutcome(ctx, checkID, agentID, false, 10, "fail", now.Add(time.Duration(i)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("windowed check should not alert, hits=%d", hits.Load())
+	}
+}
+
 func TestRedactSMTPPassword(t *testing.T) {
 	ch := models.AlertChannel{
 		Type:       models.AlertChannelSMTP,

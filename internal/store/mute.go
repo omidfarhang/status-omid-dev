@@ -59,7 +59,8 @@ func (s *Store) ClearExpiredMutes(ctx context.Context, now time.Time) ([]int64, 
 	return ids, nil
 }
 
-// IsCheckMuted reports whether mute_until is still in the future.
+// IsCheckMuted reports whether alert paging should be suppressed for the check:
+// either an ad-hoc mute_until is still in the future, or an active maintenance window covers it.
 func (s *Store) IsCheckMuted(ctx context.Context, checkID int64, now time.Time) (bool, error) {
 	var mute sql.NullString
 	err := s.DB.QueryRowContext(ctx, `SELECT mute_until FROM checks WHERE id = ?`, checkID).Scan(&mute)
@@ -73,5 +74,8 @@ func (s *Store) IsCheckMuted(ctx context.Context, checkID int64, now time.Time) 
 	if err != nil {
 		return false, err
 	}
-	return t != nil && t.After(now), nil
+	if t != nil && t.After(now) {
+		return true, nil
+	}
+	return s.IsCheckInMaintenanceWindow(ctx, checkID, now)
 }

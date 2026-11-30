@@ -302,6 +302,46 @@ type AlertEvent struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// Maintenance recurrence values (empty = one-shot).
+const (
+	RecurrenceNone    = ""
+	RecurrenceDaily   = "daily"
+	RecurrenceWeekly  = "weekly"
+	RecurrenceMonthly = "monthly"
+)
+
+// MaintenanceWindow is a scheduled (optionally recurring) maintenance period.
+// Empty CheckIDs means all checks. Coexists with per-check mute_until.
+type MaintenanceWindow struct {
+	ID              int64      `json:"id"`
+	Title           string     `json:"title"`
+	Description     string     `json:"description"`
+	StartsAt        time.Time  `json:"starts_at"`
+	EndsAt          time.Time  `json:"ends_at"`
+	Timezone        string     `json:"timezone"`
+	Recurrence      string     `json:"recurrence"`
+	RecurrenceUntil *time.Time `json:"recurrence_until,omitempty"`
+	Enabled         bool       `json:"enabled"`
+	CreatedAt       time.Time  `json:"created_at"`
+	CheckIDs        []int64    `json:"check_ids"`
+	// Active is set when listing with a reference time (API convenience).
+	Active bool `json:"active,omitempty"`
+}
+
+// PublicMaintenanceWindow is a scheduled window shown on the public status page.
+type PublicMaintenanceWindow struct {
+	ID          int64     `json:"id"`
+	Title       string    `json:"title"`
+	Description string    `json:"description,omitempty"`
+	StartsAt    time.Time `json:"starts_at"`
+	EndsAt      time.Time `json:"ends_at"`
+	Timezone    string    `json:"timezone"`
+	Recurrence  string    `json:"recurrence,omitempty"`
+	Active      bool      `json:"active"`
+	CheckIDs    []int64   `json:"check_ids"`
+	CheckNames  []string  `json:"check_names,omitempty"`
+}
+
 // UptimeWindow is success rate over a time window.
 type UptimeWindow struct {
 	Window    string  `json:"window"`
@@ -399,14 +439,15 @@ type PublicIncident struct {
 
 // PublicStatus is the unauthenticated public status page payload.
 type PublicStatus struct {
-	Title        string            `json:"title"`
-	Blurb        string            `json:"blurb"`
-	Overall      string            `json:"overall"`
-	OverallLabel string            `json:"overall_label"`
-	Components   []PublicComponent `json:"components"`
-	Incidents    []PublicIncident  `json:"incidents"`
-	SetupNeeded  bool              `json:"setup_needed,omitempty"`
-	Message      string            `json:"message,omitempty"`
+	Title                 string                    `json:"title"`
+	Blurb                 string                    `json:"blurb"`
+	Overall               string                    `json:"overall"`
+	OverallLabel          string                    `json:"overall_label"`
+	Components            []PublicComponent         `json:"components"`
+	Incidents             []PublicIncident          `json:"incidents"`
+	ScheduledMaintenance  []PublicMaintenanceWindow `json:"scheduled_maintenance,omitempty"`
+	SetupNeeded           bool                      `json:"setup_needed,omitempty"`
+	Message               string                    `json:"message,omitempty"`
 }
 
 // Overview is the admin overview payload.

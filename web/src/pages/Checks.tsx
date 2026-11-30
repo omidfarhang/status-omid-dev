@@ -1236,7 +1236,11 @@ export function CheckDetailPage() {
           Mute / maintenance
         </h2>
         <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
-          Suppresses alerts while muted and shows a maintenance state.
+          Ad-hoc mute for this check. For recurring or multi-check windows, use{" "}
+          <Link to="/admin/maintenance" className="underline-offset-2 hover:underline">
+            Maintenance
+          </Link>
+          .
         </p>
         {muted ? (
           <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">

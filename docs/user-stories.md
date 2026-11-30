@@ -203,6 +203,19 @@ Acceptance criteria use Given / When / Then. Stories describe **shipped v1** beh
 - **Then** alert rules do not fire for that check until the mute ends or is cleared  
 - **And** the public/admin UI can show a maintenance-style state for that check while muted
 
+### US-14c — Maintenance windows calendar
+
+**As** an admin, **I want** to schedule maintenance windows on a calendar **so that** recurring or multi-check maintenance mutes alerts without setting each check’s mute end time by hand.
+
+**Acceptance**
+
+- **Given** I am on `/admin/maintenance`  
+- **When** I create a one-shot or recurring window (start/end, timezone, optional check selection)  
+- **Then** affected checks enter maintenance while the window is active and leave when it ends  
+- **And** alert rules do not fire for those checks during the window  
+- **And** ad-hoc per-check mute still works alongside scheduled windows  
+- **And** the public status page shows maintenance for affected components and lists scheduled windows
+
 ### US-14a — Optional agent-local status page
 
 **As** an admin, **I want** an agent to optionally serve its own public status page from its local database **so that** a site can show local status even when main is down—and I want that off by default.
@@ -257,7 +270,6 @@ Acceptance criteria use Given / When / Then. Stories describe **shipped v1** beh
 | ID | Story | Notes |
 |----|--------|--------|
 | US-L2 | Native Slack app | Webhooks suffice for v1 |
-| US-L3 | Maintenance windows calendar | Simple per-check mute is MVP; full calendar later |
 | US-L4 | Multi-step scripted checks | Out of v1 scope |
 
 ## Related docs

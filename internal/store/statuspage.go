@@ -142,11 +142,22 @@ func (s *Store) PublicStatus(ctx context.Context, now time.Time) (*models.Public
 	}
 
 	for _, c := range checks {
+		state := c.State
+		// Overlay active scheduled windows even if the sweeper has not reevaluated yet.
+		if state != models.StateMaintenance {
+			inWindow, err := s.IsCheckInMaintenanceWindow(ctx, c.ID, now)
+			if err != nil {
+				return nil, err
+			}
+			if inWindow {
+				state = models.StateMaintenance
+			}
+		}
 		comp := models.PublicComponent{
 			ID:       c.ID,
 			Name:     c.Name,
-			State:    c.State,
-			Status:   mapCheckStateToPublic(c.State),
+			State:    state,
+			Status:   mapCheckStateToPublic(state),
 			DayStrip: strips[c.ID],
 		}
 		if comp.DayStrip == nil {
@@ -162,6 +173,12 @@ func (s *Store) PublicStatus(ctx context.Context, now time.Time) (*models.Public
 		return nil, err
 	}
 	out.Incidents = incs
+
+	sched, err := s.ListPublicScheduledMaintenance(ctx, cfg.CheckIDs, now, 14*24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	out.ScheduledMaintenance = sched
 	return out, nil
 }
 

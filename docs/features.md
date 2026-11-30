@@ -44,6 +44,7 @@ Features are split into **Shipped (v1)** and **Later**. The shipped set is imple
 - Incident list + dedicated incident detail routes
 - Agent health view (connectivity and version)
 - Per-check **mute** with end time (suppresses alert paging while muted; UI can show maintenance-style state)
+- **Maintenance windows calendar** (`/admin/maintenance`): one-shot or recurring (daily/weekly/monthly) windows with timezone and check selection; auto mute/unmute; coexists with ad-hoc mute; public status shows scheduled maintenance for affected components
 - Light / dark theme preference in admin (synced with account settings)
 
 ### Alerts
@@ -103,7 +104,6 @@ These remain intentionally out of v1:
 | Feature | Reason deferred |
 |---------|-----------------|
 | First-class Slack/Discord apps | Webhooks cover v1 |
-| Rich maintenance windows calendar | Simple per-check mute with end time is in MVP; full calendar UI later |
 | Scripted / multi-step HTTP chains | Complexity and runner sandboxing |
 | Distributed main HA / clustering | Single-node main is enough for v1 |
 | Mobile push notifications | Extra mobile/infra surface |

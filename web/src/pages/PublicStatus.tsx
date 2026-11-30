@@ -242,6 +242,40 @@ export function PublicStatusPage() {
             ) : null}
           </section>
 
+          {(data.scheduled_maintenance?.length ?? 0) > 0 ? (
+            <section
+              className="mb-8 rounded-2xl border px-5 py-4"
+              style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+            >
+              <h2 className="text-sm font-medium">Scheduled maintenance</h2>
+              <ul className="mt-3 space-y-3">
+                {data.scheduled_maintenance!.map((m) => (
+                  <li key={m.id} className="text-sm">
+                    <div className="font-medium">
+                      {m.title}
+                      {m.active ? (
+                        <span className="ml-2 text-xs" style={{ color: "var(--warn)" }}>
+                          in progress
+                        </span>
+                      ) : null}
+                    </div>
+                    {m.description ? (
+                      <p className="mt-0.5" style={{ color: "var(--fg-muted)" }}>
+                        {m.description}
+                      </p>
+                    ) : null}
+                    <p className="mt-0.5 text-xs" style={{ color: "var(--fg-muted)" }}>
+                      {new Date(m.starts_at).toLocaleString()} → {new Date(m.ends_at).toLocaleString()}
+                      {m.check_names?.length
+                        ? ` · ${m.check_names.join(", ")}`
+                        : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           <section
             className="mb-10 overflow-hidden rounded-2xl border"
             style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}

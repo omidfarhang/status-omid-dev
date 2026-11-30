@@ -176,6 +176,7 @@ Logical entities (see `internal/db/migrations` for schema):
 | `check_assignments` | check_id ↔ agent_id (source agents for execution) |
 | `results` | Time-series outcomes; retain raw for N days (`RETENTION_DAYS`) |
 | `incidents` | check_id, opened_at, resolved_at, status, summary |
+| `maintenance_windows` / `maintenance_window_checks` | Scheduled one-shot or recurring windows; empty check set = all checks; coexists with `checks.mute_until` |
 | `alert_channels` | SMTP, webhook endpoints |
 | `alert_rules` | What triggers which channel |
 | `alert_events` | Sent/attempted notifications for audit and dedupe |

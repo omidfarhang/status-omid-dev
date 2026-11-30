@@ -80,6 +80,19 @@ export type PublicIncident = {
   updates: IncidentUpdate[];
 };
 
+export type PublicMaintenanceWindow = {
+  id: number;
+  title: string;
+  description?: string;
+  starts_at: string;
+  ends_at: string;
+  timezone: string;
+  recurrence?: string;
+  active: boolean;
+  check_ids: number[];
+  check_names?: string[];
+};
+
 export type PublicStatus = {
   title: string;
   blurb: string;
@@ -87,8 +100,36 @@ export type PublicStatus = {
   overall_label: string;
   components: PublicComponent[];
   incidents: PublicIncident[];
+  scheduled_maintenance?: PublicMaintenanceWindow[];
   setup_needed?: boolean;
   message?: string;
+};
+
+export type MaintenanceWindow = {
+  id: number;
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string;
+  timezone: string;
+  recurrence: string;
+  recurrence_until?: string | null;
+  enabled: boolean;
+  created_at: string;
+  check_ids: number[];
+  active?: boolean;
+};
+
+export type MaintenanceWindowInput = {
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string;
+  timezone: string;
+  recurrence: string;
+  recurrence_until?: string | null;
+  enabled: boolean;
+  check_ids: number[];
 };
 
 export type StatusPageConfig = {
@@ -444,4 +485,19 @@ export const api = {
     request<AlertRule>(`/api/alerts/rules/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteAlertRule: (id: number) =>
     request<{ status: string }>(`/api/alerts/rules/${id}`, { method: "DELETE" }),
+  listMaintenanceWindows: () => request<MaintenanceWindow[]>("/api/maintenance-windows"),
+  getMaintenanceWindow: (id: number) =>
+    request<MaintenanceWindow>(`/api/maintenance-windows/${id}`),
+  createMaintenanceWindow: (body: MaintenanceWindowInput) =>
+    request<MaintenanceWindow>("/api/maintenance-windows", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateMaintenanceWindow: (id: number, body: MaintenanceWindowInput) =>
+    request<MaintenanceWindow>(`/api/maintenance-windows/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deleteMaintenanceWindow: (id: number) =>
+    request<{ status: string }>(`/api/maintenance-windows/${id}`, { method: "DELETE" }),
 };

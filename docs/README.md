@@ -21,7 +21,7 @@ Repo community docs (root): [README](../README.md), [CONTRIBUTING](../CONTRIBUTI
 - **Agent protocol:** Hybrid — WebSocket preferred, HTTP poll/push fallback; agents outbound-only for **control**
 - **Agent local DB:** Durable minimal store; multi-hour result retention and replay on reconnect (default ≥ 24h)
 - **Checks:** Define on main; assign to one or more agents; includes agent-to-agent reachability
-- **UI:** Public at `/`, admin at `/admin`; Overview charts; light/dark theme; per-check mute; GitHub Status–like public page
+- **UI:** Public at `/`, admin at `/admin`; Overview charts; light/dark theme; per-check mute + maintenance windows calendar; GitHub Status–like public page
 - **Status pages:** Main public page; optional per-agent page from local DB (**disabled by default**)
 - **Build/deploy:** CI → GHCR → `docker compose pull && up -d`; host nginx for `status.omid.dev`; agents via GHCR image or binary on remote hosts
 - **Scope:** Broad MVP (HTTP, ICMP, TCP, DNS, SSL, agent-to-agent, dashboard, history, email + webhook, status pages); defer multi-user/teams, HA, scripted journeys

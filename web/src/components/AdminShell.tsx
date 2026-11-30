@@ -23,6 +23,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
     { to: "/admin/checks", label: "Checks" },
     { to: "/admin/agents", label: "Agents" },
     { to: "/admin/incidents", label: "Incidents" },
+    { to: "/admin/maintenance", label: "Maintenance" },
     { to: "/admin/alerts", label: "Alerts" },
     { to: "/admin/status-page", label: "Status page" },
     ...(isAdmin

@@ -47,6 +47,18 @@ func sweepOffline(ctx context.Context, st *store.Store, eng *Engine) {
 		}
 	}
 
+	// Enter/leave scheduled maintenance windows (auto mute without per-check end times).
+	windowCheckIDs, err := st.ListCheckIDsForMaintenanceReeval(ctx, now)
+	if err != nil {
+		log.Printf("offline sweeper: maintenance windows: %v", err)
+	} else {
+		for _, checkID := range windowCheckIDs {
+			if err := eng.ReevaluateCheck(ctx, checkID); err != nil {
+				log.Printf("offline sweeper: reevaluate maintenance check %d: %v", checkID, err)
+			}
+		}
+	}
+
 	ids, err := st.MarkAgentsOffline(ctx, before)
 	if err != nil {
 		log.Printf("offline sweeper: mark offline: %v", err)

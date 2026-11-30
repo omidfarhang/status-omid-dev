@@ -18,7 +18,7 @@ Public visitors hitting `/` see the status page. Admins use `/admin`. Unauthenti
 
 Top-level:
 
-**Overview · Checks · Agents · Incidents · Alerts · Status page · Users (admin) · Teams · Settings**
+**Overview · Checks · Agents · Incidents · Maintenance · Alerts · Status page · Users (admin) · Teams · Settings**
 
 Responsive layout: usable tables and stacked panels on small screens; no separate mobile IA.
 
@@ -57,6 +57,12 @@ Calm summary home (not an ops-dense wall):
 | `/admin/checks/:id/edit` | Edit config and assignments |
 
 **Mute:** on check detail, set a mute with an end time; muted checks do not page alerts and can show a maintenance-style state until the mute ends or is cleared.
+
+### Maintenance — `/admin/maintenance`
+
+- Month calendar of scheduled windows plus list/create/edit form
+- One-shot or recurring (daily / weekly / monthly); IANA timezone; select checks (empty = all)
+- Auto mute/unmute while active; coexists with ad-hoc per-check mute
 
 ### Agents
 
@@ -118,9 +124,10 @@ Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state,
 
 1. **Header** — product/title from config  
 2. **Current overall status** — single summary (e.g. all operational / degraded / major outage style wording mapped to our states)  
-3. **Component list** — each selected check as a row: name, current status indicator (operational / degraded / partial / major / maintenance when muted)  
-4. **Uptime history** — per-component (or shared) **~90-day day strip** (or similar window): green / incident / no-data cells; click or hover for that day  
-5. **Past incidents** — reverse-chronological, grouped by day, with status updates (investigating → monitoring → resolved) when stored; otherwise open/resolved with timestamps  
+3. **Scheduled maintenance** — active and upcoming windows that affect published components (when any exist)  
+4. **Component list** — each selected check as a row: name, current status indicator (operational / degraded / partial / major / maintenance when muted or in a window)  
+5. **Uptime history** — per-component (or shared) **~90-day day strip** (or similar window): green / incident / no-data cells; click or hover for that day  
+6. **Past incidents** — reverse-chronological, grouped by day, with status updates (investigating → monitoring → resolved) when stored; otherwise open/resolved with timestamps  
 
 No admin chrome. No login. Charts here are status-history strips + incident narrative, not admin analytics.
 
@@ -158,7 +165,7 @@ Accepted IA decisions that the current UI follows:
 | S6 | One Status page nav (main); agent page under agent |
 | S7 | Theme toggle / light-dark supported |
 | S8 | Responsive admin, not a separate mobile product |
-| S9 | Nav: Overview · Checks · Agents · Incidents · Alerts · Status page · Users · Teams · Settings |
+| S9 | Nav: Overview · Checks · Agents · Incidents · Maintenance · Alerts · Status page · Users · Teams · Settings |
 | S10 | Empty states with primary CTA |
 | S11 | Per-agent results on multi-assigned check detail |
 | S12 | Public page GitHub Status–like (components, day history, past incidents) |
@@ -167,7 +174,7 @@ Accepted IA decisions that the current UI follows:
 | Q3 | Assignment on same create form |
 | Q4 | Enrollment snippet plus docs link |
 | Q5 | Public at `/`, admin under `/admin` |
-| Q6 | Simple per-check mute with end time |
+| Q6 | Simple per-check mute with end time (plus scheduled maintenance calendar) |
 | Q7 | Fuller history charts on overview too |
 
 ---

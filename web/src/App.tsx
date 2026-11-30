@@ -21,6 +21,7 @@ import {
   ChecksListPage,
 } from "@/pages/Checks";
 import { IncidentDetailPage, IncidentsListPage } from "@/pages/Incidents";
+import { MaintenancePage } from "@/pages/Maintenance";
 import { PublicStatusPage } from "@/pages/PublicStatus";
 import { LoginPage, SetupPage } from "@/pages/Setup";
 
@@ -146,6 +147,7 @@ export default function App() {
         <Route path="agents/:id/status-page" element={<AgentStatusPageSettings />} />
         <Route path="incidents" element={<IncidentsListPage />} />
         <Route path="incidents/:id" element={<IncidentDetailPage />} />
+        <Route path="maintenance" element={<MaintenancePage />} />
         <Route path="alerts/*" element={<AlertsRoutes />} />
         <Route path="status-page" element={<StatusPageAdmin />} />
         <Route path="users" element={<UsersPage />} />
