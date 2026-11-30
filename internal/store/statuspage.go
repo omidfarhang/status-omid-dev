@@ -182,7 +182,7 @@ func (s *Store) statusPageChecks(ctx context.Context, ids []int64) ([]models.Che
 	}
 	q := fmt.Sprintf(`
 		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold,
-		       mute_until, state, created_at
+		       mute_until, state, team_id, created_at
 		FROM checks
 		WHERE id IN (%s)
 		ORDER BY CASE id %s ELSE 9999 END

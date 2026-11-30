@@ -410,7 +410,7 @@ func (s *Store) Overview(ctx context.Context) (*models.Overview, error) {
 
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold,
-		       mute_until, state, created_at
+		       mute_until, state, team_id, created_at
 		FROM checks
 		WHERE state IN (?, ?, ?)
 		ORDER BY CASE state WHEN 'down' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, name

@@ -39,10 +39,10 @@ func (s *Store) BootstrapAdmin(ctx context.Context, username, password string) (
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	userID, err := tx.ExecInsertID(ctx,
-		`INSERT INTO users (username, password_hash, theme) VALUES (?, ?, 'system')`,
-		username, hash,
-	)
+	userID, err := tx.ExecInsertID(ctx, `
+		INSERT INTO users (username, password_hash, theme, role, email, display_name, auth_provider, disabled)
+		VALUES (?, ?, 'system', 'admin', '', '', 'local', 0)
+	`, username, hash)
 	if err != nil {
 		return nil, err
 	}

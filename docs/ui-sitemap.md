@@ -16,9 +16,9 @@ Public visitors hitting `/` see the status page. Admins use `/admin`. Unauthenti
 
 ## Admin navigation
 
-Top-level (7 items):
+Top-level:
 
-**Overview · Checks · Agents · Incidents · Alerts · Status page · Settings**
+**Overview · Checks · Agents · Incidents · Alerts · Status page · Users (admin) · Teams · Settings**
 
 Responsive layout: usable tables and stacked panels on small screens; no separate mobile IA.
 
@@ -92,13 +92,21 @@ Calm summary home (not an ops-dense wall):
 
 Not a second top-level “agent status” nav item—agent page config stays under the agent.
 
+### Users — `/admin/users` (admin)
+
+- List/create/disable/delete users; set role (admin/viewer)
+
+### Teams — `/admin/teams`
+
+- List teams; admins create/delete and assign members
+- Optional ownership on checks/agents via `team_id`
+
 ### Settings — `/admin/settings`
 
-- Admin password change
+- Password change (local accounts)
 - Theme preference (light / dark)
-- Public URL / app URL
-- Retention defaults (main + documented agent retention)
-- Other global defaults as needed
+- Public URL / app URL / retention (admin)
+- SSO: OIDC and/or SAML; local login toggle; default SSO role
 
 ---
 
@@ -150,7 +158,7 @@ Accepted IA decisions that the current UI follows:
 | S6 | One Status page nav (main); agent page under agent |
 | S7 | Theme toggle / light-dark supported |
 | S8 | Responsive admin, not a separate mobile product |
-| S9 | Nav: Overview · Checks · Agents · Incidents · Alerts · Status page · Settings |
+| S9 | Nav: Overview · Checks · Agents · Incidents · Alerts · Status page · Users · Teams · Settings |
 | S10 | Empty states with primary CTA |
 | S11 | Per-agent results on multi-assigned check detail |
 | S12 | Public page GitHub Status–like (components, day history, past incidents) |

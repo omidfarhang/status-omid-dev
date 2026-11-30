@@ -72,7 +72,7 @@ func (s *Server) HandleSetup(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// HandleLogin authenticates an admin and sets a session cookie.
+// HandleLogin authenticates with username/password and sets a session cookie.
 func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if err := decodeJSON(r, &req); err != nil {
@@ -95,6 +95,16 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sso, err := s.Auth.GetSSOConfig(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "login failed")
+		return
+	}
+	if !sso.LocalLoginEnabled {
+		writeError(w, http.StatusForbidden, "local password login is disabled; use SSO")
+		return
+	}
+
 	user, err := s.Auth.GetUserByUsername(r.Context(), req.Username)
 	if err != nil {
 		if errors.Is(err, auth.ErrNotFound) {
@@ -104,7 +114,11 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "login failed")
 		return
 	}
-	if !auth.CheckPassword(user.PasswordHash, req.Password) {
+	if user.Disabled {
+		writeError(w, http.StatusUnauthorized, "invalid username or password")
+		return
+	}
+	if user.PasswordHash == "" || !auth.CheckPassword(user.PasswordHash, req.Password) {
 		writeError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
@@ -175,6 +189,10 @@ func (s *Server) HandleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.CurrentPassword == "" || req.NewPassword == "" {
 		writeError(w, http.StatusBadRequest, "current_password and new_password are required")
+		return
+	}
+	if u.PasswordHash == "" {
+		writeError(w, http.StatusBadRequest, "account has no local password; ask an admin to set one or use SSO")
 		return
 	}
 	if !auth.CheckPassword(u.PasswordHash, req.CurrentPassword) {

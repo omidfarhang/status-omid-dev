@@ -16,6 +16,9 @@ func (s *Server) HandleListAgents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to list agents")
 		return
 	}
+	if u, ok := UserFromContext(r.Context()); ok {
+		list = filterAgentsForUser(u, list)
+	}
 	if list == nil {
 		list = []models.Agent{}
 	}
@@ -38,6 +41,9 @@ func (s *Server) HandleGetAgent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to load agent")
 		return
 	}
+	if !s.requireResourceAccess(w, r, a.TeamID) {
+		return
+	}
 	writeJSON(w, http.StatusOK, a)
 }
 
@@ -45,6 +51,8 @@ type agentWriteRequest struct {
 	Name         string  `json:"name"`
 	LabelsJSON   string  `json:"labels_json"`
 	ProbeAddress *string `json:"probe_address"`
+	TeamID       *int64  `json:"team_id"`
+	ClearTeam    bool    `json:"clear_team"`
 }
 
 func (req *agentWriteRequest) normalize() {
@@ -69,6 +77,7 @@ func (s *Server) HandleCreateAgent(w http.ResponseWriter, r *http.Request) {
 		Name:         req.Name,
 		LabelsJSON:   req.LabelsJSON,
 		ProbeAddress: req.ProbeAddress,
+		TeamID:       req.TeamID,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -98,6 +107,8 @@ func (s *Server) HandleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 		Name:         req.Name,
 		LabelsJSON:   req.LabelsJSON,
 		ProbeAddress: req.ProbeAddress,
+		TeamID:       req.TeamID,
+		ClearTeam:    req.ClearTeam,
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "agent not found")

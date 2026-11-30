@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import {
   Bar,
   CartesianGrid,
@@ -77,6 +77,7 @@ const CHECK_STATES = [
 ];
 
 export function ChecksListPage() {
+  const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -122,6 +123,7 @@ export function ChecksListPage() {
         title="Checks"
         subtitle="Define monitors and assign them to agents."
         action={
+          isAdmin ? (
           <Link
             to="/admin/checks/new"
             className="rounded-md px-3 py-2 text-sm font-medium"
@@ -129,6 +131,7 @@ export function ChecksListPage() {
           >
             Create check
           </Link>
+          ) : undefined
         }
       />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}

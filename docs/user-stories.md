@@ -230,11 +230,32 @@ Acceptance criteria use Given / When / Then. Stories describe **shipped v1** beh
 - **Then** an admin account exists  
 - **And** subsequent access to the admin UI requires login
 
+### US-16 — Multi-user roles
+
+**As** an admin, **I want** to create viewer and admin accounts **so that** teammates can use the dashboard with least privilege.
+
+**Acceptance**
+
+- **Given** I am signed in as admin  
+- **When** I create a viewer user  
+- **Then** that user can sign in and view overview/checks/agents/incidents  
+- **And** mutation APIs return forbidden for the viewer
+
+### US-17 — SSO login
+
+**As** an operator, **I want** OIDC or SAML sign-in **so that** credentials live in our IdP.
+
+**Acceptance**
+
+- **Given** SSO is configured under Settings  
+- **When** I complete IdP login  
+- **Then** a session is created and I land in `/admin`  
+- **And** when local login is disabled, password login is rejected
+
 ## Later (not v1 acceptance)
 
 | ID | Story | Notes |
 |----|--------|--------|
-| US-L1 | Multi-user roles and SSO | Deferred with teams/RBAC |
 | US-L2 | Native Slack app | Webhooks suffice for v1 |
 | US-L3 | Maintenance windows calendar | Simple per-check mute is MVP; full calendar later |
 | US-L4 | Multi-step scripted checks | Out of v1 scope |

@@ -4,6 +4,7 @@ import { AdminShell } from "@/components/AdminShell";
 import { api, type MeResponse, type User } from "@/lib/api";
 import { applyTheme, loadStoredTheme } from "@/lib/theme";
 import { OverviewPage, SettingsPage } from "@/pages/AdminPages";
+import { TeamsPage, UsersPage } from "@/pages/UsersTeams";
 import { StatusPageAdmin } from "@/pages/StatusPage";
 import {
   AgentCreatePage,
@@ -147,6 +148,8 @@ export default function App() {
         <Route path="incidents/:id" element={<IncidentDetailPage />} />
         <Route path="alerts/*" element={<AlertsRoutes />} />
         <Route path="status-page" element={<StatusPageAdmin />} />
+        <Route path="users" element={<UsersPage />} />
+        <Route path="teams" element={<TeamsPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
 

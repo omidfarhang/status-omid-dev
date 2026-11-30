@@ -1,0 +1,15 @@
+DROP INDEX IF EXISTS agents_team_id_idx;
+DROP INDEX IF EXISTS checks_team_id_idx;
+ALTER TABLE agents DROP COLUMN IF EXISTS team_id;
+ALTER TABLE checks DROP COLUMN IF EXISTS team_id;
+DROP INDEX IF EXISTS team_members_user_id_idx;
+DROP TABLE IF EXISTS team_members;
+DROP INDEX IF EXISTS teams_name_lower_uidx;
+DROP TABLE IF EXISTS teams;
+DROP INDEX IF EXISTS users_provider_subject_uidx;
+ALTER TABLE users DROP COLUMN IF EXISTS disabled;
+ALTER TABLE users DROP COLUMN IF EXISTS external_subject;
+ALTER TABLE users DROP COLUMN IF EXISTS auth_provider;
+ALTER TABLE users DROP COLUMN IF EXISTS display_name;
+ALTER TABLE users DROP COLUMN IF EXISTS email;
+ALTER TABLE users DROP COLUMN IF EXISTS role;

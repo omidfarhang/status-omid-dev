@@ -33,7 +33,7 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 
 - Full APM, application metrics, or log aggregation (not a Datadog replacement)
 - Synthetic browser scripts or multi-step user journeys
-- Multi-tenant SaaS or complex RBAC / teams
+- Multi-tenant SaaS or billing
 - Native mobile apps
 - Auto-remediation (restarting services, failover orchestration)
 
@@ -42,7 +42,7 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 | Persona | Needs |
 |---------|--------|
 | **Admin** | Configure agents, checks, alerts, and the status page; view full dashboard |
-| **Viewer** | Read-only dashboard (optional; deferred past v1) |
+| **Viewer** | Read-only dashboard (role; no mutations) |
 | **Public visitor** | Main status page and/or an agent’s optional local status page; no admin chrome or login |
 | **Agent process** | Machine identity via enrollment token; pull/receive config; run checks; durable local store; push/replay results |
 
@@ -54,7 +54,7 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 | Agent | Go (`cmd/agent`, `agent/`) | Same probe library; ICMP via capabilities |
 | UI | Vite + React SPA | Served by Go under `/` and `/admin` |
 | Database | SQLite (default) or Postgres | `DATABASE_URL`; SQLite for single-node; Postgres optional (HA-ready later) |
-| Auth (v1) | Single admin + session cookie; agents use enrollment tokens | Multi-user/teams deferred |
+| Auth | Multi-user (admin/viewer), optional teams, OIDC/SAML SSO + session cookies; agents use enrollment tokens | |
 
 Comparable products for framing: Uptime Kuma (single-node UX), Prometheus blackbox + Alertmanager (ops-heavy), HetrixTools (agent model).
 

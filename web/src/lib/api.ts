@@ -2,6 +2,14 @@ export type User = {
   id: number;
   username: string;
   theme: string;
+  role: "admin" | "viewer" | string;
+  email: string;
+  display_name: string;
+  auth_provider: string;
+  external_subject?: string;
+  disabled: boolean;
+  has_password: boolean;
+  team_ids?: number[];
   created_at: string;
 };
 
@@ -9,6 +17,41 @@ export type MeResponse = {
   user?: User;
   needs_setup: boolean;
   authenticated: boolean;
+};
+
+export type Team = {
+  id: number;
+  name: string;
+  description: string;
+  member_ids?: number[];
+  created_at: string;
+};
+
+export type SSOPublicStatus = {
+  local_login_enabled: boolean;
+  oidc_enabled: boolean;
+  saml_enabled: boolean;
+  default_role?: string;
+};
+
+export type SSOConfig = {
+  local_login_enabled: boolean;
+  default_role: string;
+  oidc: {
+    enabled: boolean;
+    issuer: string;
+    client_id: string;
+    client_secret: string;
+    scopes: string[];
+  };
+  saml: {
+    enabled: boolean;
+    idp_metadata_url: string;
+    idp_metadata_xml: string;
+    sp_entity_id: string;
+    sp_certificate_pem?: string;
+    sp_private_key_pem?: string;
+  };
 };
 
 export type PublicDayCell = {
@@ -94,6 +137,7 @@ export type Agent = {
   online: boolean;
   probe_address?: string | null;
   config_version: number;
+  team_id?: number | null;
   created_at: string;
   assigned_check_ids?: number[];
   /** Plaintext enrollment token; present only on create/rotate responses. */
@@ -104,6 +148,8 @@ export type AgentInput = {
   name: string;
   labels_json: string;
   probe_address?: string | null;
+  team_id?: number | null;
+  clear_team?: boolean;
 };
 
 export type Check = {
@@ -117,6 +163,7 @@ export type Check = {
   fail_threshold: number;
   mute_until?: string | null;
   state: string;
+  team_id?: number | null;
   created_at: string;
   agent_ids?: number[];
 };
@@ -206,6 +253,8 @@ export type CheckInput = {
   retries: number;
   fail_threshold: number;
   agent_ids: number[];
+  team_id?: number | null;
+  clear_team?: boolean;
 };
 
 export type AlertChannel = {
@@ -257,6 +306,40 @@ export const api = {
       body: JSON.stringify({ username, password }),
     }),
   logout: () => request<{ status: string }>("/api/logout", { method: "POST" }),
+  ssoStatus: () => request<SSOPublicStatus>("/api/auth/sso"),
+  getSSOConfig: () => request<SSOConfig>("/api/settings/sso"),
+  putSSOConfig: (body: SSOConfig) =>
+    request<SSOConfig>("/api/settings/sso", { method: "PUT", body: JSON.stringify(body) }),
+  listUsers: () => request<User[]>("/api/users"),
+  createUser: (body: {
+    username: string;
+    password: string;
+    role: string;
+    email?: string;
+    display_name?: string;
+  }) => request<User>("/api/users", { method: "POST", body: JSON.stringify(body) }),
+  updateUser: (
+    id: number,
+    body: {
+      username?: string;
+      role?: string;
+      email?: string;
+      display_name?: string;
+      disabled?: boolean;
+      password?: string;
+    },
+  ) => request<User>(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteUser: (id: number) =>
+    request<{ status: string }>(`/api/users/${id}`, { method: "DELETE" }),
+  listTeams: () => request<Team[]>("/api/teams"),
+  createTeam: (body: { name: string; description?: string; member_ids?: number[] }) =>
+    request<Team>("/api/teams", { method: "POST", body: JSON.stringify(body) }),
+  updateTeam: (
+    id: number,
+    body: { name: string; description?: string; member_ids?: number[] },
+  ) => request<Team>(`/api/teams/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteTeam: (id: number) =>
+    request<{ status: string }>(`/api/teams/${id}`, { method: "DELETE" }),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ status: string }>("/api/me/password", {
       method: "POST",

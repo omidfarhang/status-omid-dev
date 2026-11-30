@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import {
   api,
   type Agent,
@@ -241,6 +241,7 @@ function AgentForm({
 }
 
 export function AgentsListPage() {
+  const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -257,6 +258,7 @@ export function AgentsListPage() {
         title="Agents"
         subtitle="Local and remote checkers that run assigned monitors."
         action={
+          isAdmin ? (
           <Link
             to="/admin/agents/new"
             className="rounded-md px-3 py-2 text-sm font-medium"
@@ -264,6 +266,7 @@ export function AgentsListPage() {
           >
             Add agent
           </Link>
+          ) : undefined
         }
       />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
@@ -275,6 +278,7 @@ export function AgentsListPage() {
           style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
         >
           <p>No agents yet.</p>
+          {isAdmin ? (
           <Link
             to="/admin/agents/new"
             className="mt-4 inline-block rounded-md px-3 py-2 text-sm font-medium"
@@ -282,6 +286,7 @@ export function AgentsListPage() {
           >
             Add your first agent
           </Link>
+          ) : null}
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>

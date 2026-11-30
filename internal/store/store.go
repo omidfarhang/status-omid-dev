@@ -73,7 +73,7 @@ func (s *Store) LocalAgentID(ctx context.Context) (int64, error) {
 // ListAgents returns all agents.
 func (s *Store) ListAgents(ctx context.Context) ([]models.Agent, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, name, slug, labels_json, version, last_seen, online, probe_address, config_version, created_at
+		SELECT id, name, slug, labels_json, version, last_seen, online, probe_address, config_version, team_id, created_at
 		FROM agents ORDER BY CASE WHEN slug = 'local' THEN 0 ELSE 1 END, name
 	`)
 	if err != nil {
@@ -99,9 +99,10 @@ type scannable interface {
 func scanAgent(row scannable) (models.Agent, error) {
 	var a models.Agent
 	var slug, version, lastSeen, probe sql.NullString
+	var teamID sql.NullInt64
 	var online int
 	var created string
-	if err := row.Scan(&a.ID, &a.Name, &slug, &a.LabelsJSON, &version, &lastSeen, &online, &probe, &a.ConfigVersion, &created); err != nil {
+	if err := row.Scan(&a.ID, &a.Name, &slug, &a.LabelsJSON, &version, &lastSeen, &online, &probe, &a.ConfigVersion, &teamID, &created); err != nil {
 		return a, err
 	}
 	if slug.Valid {
@@ -119,6 +120,10 @@ func scanAgent(row scannable) (models.Agent, error) {
 	if probe.Valid {
 		a.ProbeAddress = &probe.String
 	}
+	if teamID.Valid {
+		id := teamID.Int64
+		a.TeamID = &id
+	}
 	ct, err := parseTime(created)
 	if err != nil {
 		return a, err
@@ -133,7 +138,7 @@ func scanAgent(row scannable) (models.Agent, error) {
 // GetAgent returns one agent by id.
 func (s *Store) GetAgent(ctx context.Context, id int64) (*models.Agent, error) {
 	row := s.DB.QueryRowContext(ctx, `
-		SELECT id, name, slug, labels_json, version, last_seen, online, probe_address, config_version, created_at
+		SELECT id, name, slug, labels_json, version, last_seen, online, probe_address, config_version, team_id, created_at
 		FROM agents WHERE id = ?
 	`, id)
 	a, err := scanAgent(row)
@@ -156,6 +161,7 @@ type CreateAgentInput struct {
 	Name         string
 	LabelsJSON   string
 	ProbeAddress *string
+	TeamID       *int64
 }
 
 // CreateAgent inserts a remote agent and returns it with a plaintext enrollment token.
@@ -184,10 +190,14 @@ func (s *Store) CreateAgent(ctx context.Context, in CreateAgentInput) (*models.A
 		return nil, err
 	}
 
+	var team any
+	if in.TeamID != nil {
+		team = *in.TeamID
+	}
 	id, err := s.DB.ExecInsertID(ctx, `
-		INSERT INTO agents (name, labels_json, probe_address, token_hash, online)
-		VALUES (?, ?, ?, ?, 0)
-	`, name, labels, probe, hash)
+		INSERT INTO agents (name, labels_json, probe_address, token_hash, online, team_id)
+		VALUES (?, ?, ?, ?, 0, ?)
+	`, name, labels, probe, hash, team)
 	if err != nil {
 		return nil, err
 	}
@@ -204,6 +214,8 @@ type UpdateAgentInput struct {
 	Name         string
 	LabelsJSON   string
 	ProbeAddress *string
+	TeamID       *int64
+	ClearTeam    bool
 }
 
 // UpdateAgent updates name, labels, and probe address.
@@ -254,10 +266,18 @@ func (s *Store) UpdateAgent(ctx context.Context, id int64, in UpdateAgentInput) 
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	var team any
+	if in.ClearTeam {
+		team = nil
+	} else if in.TeamID != nil {
+		team = *in.TeamID
+	} else if prev.TeamID != nil {
+		team = *prev.TeamID
+	}
 	res, err := tx.ExecContext(ctx, `
-		UPDATE agents SET name = ?, labels_json = ?, probe_address = ?
+		UPDATE agents SET name = ?, labels_json = ?, probe_address = ?, team_id = ?
 		WHERE id = ?
-	`, name, labels, probe, id)
+	`, name, labels, probe, team, id)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +388,7 @@ func (s *Store) GetAgentByTokenHash(ctx context.Context, tokenHash string) (*mod
 		return nil, ErrNotFound
 	}
 	row := s.DB.QueryRowContext(ctx, `
-		SELECT id, name, slug, labels_json, version, last_seen, online, probe_address, config_version, created_at
+		SELECT id, name, slug, labels_json, version, last_seen, online, probe_address, config_version, team_id, created_at
 		FROM agents WHERE token_hash = ?
 	`, tokenHash)
 	a, err := scanAgent(row)
@@ -666,7 +686,7 @@ type ListChecksFilter struct {
 func (s *Store) ListChecks(ctx context.Context, f ListChecksFilter) ([]models.Check, error) {
 	q := `
 		SELECT DISTINCT c.id, c.name, c.type, c.config_json, c.interval_sec, c.timeout_ms, c.retries, c.fail_threshold,
-		       c.mute_until, c.state, c.created_at
+		       c.mute_until, c.state, c.team_id, c.created_at
 		FROM checks c
 	`
 	args := []any{}
@@ -715,10 +735,11 @@ func (s *Store) ListChecks(ctx context.Context, f ListChecksFilter) ([]models.Ch
 func scanCheck(row scannable) (models.Check, error) {
 	var c models.Check
 	var mute sql.NullString
+	var teamID sql.NullInt64
 	var created string
 	if err := row.Scan(
 		&c.ID, &c.Name, &c.Type, &c.ConfigJSON, &c.IntervalSec, &c.TimeoutMs, &c.Retries, &c.FailThreshold,
-		&mute, &c.State, &created,
+		&mute, &c.State, &teamID, &created,
 	); err != nil {
 		return c, err
 	}
@@ -727,6 +748,10 @@ func scanCheck(row scannable) (models.Check, error) {
 		return c, err
 	}
 	c.MuteUntil = t
+	if teamID.Valid {
+		id := teamID.Int64
+		c.TeamID = &id
+	}
 	ct, err := parseTime(created)
 	if err != nil {
 		return c, err
@@ -762,7 +787,7 @@ func (s *Store) checkAgentIDs(ctx context.Context, checkID int64) ([]int64, erro
 func (s *Store) GetCheck(ctx context.Context, id int64) (*models.Check, error) {
 	row := s.DB.QueryRowContext(ctx, `
 		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold,
-		       mute_until, state, created_at
+		       mute_until, state, team_id, created_at
 		FROM checks WHERE id = ?
 	`, id)
 	c, err := scanCheck(row)
@@ -790,6 +815,7 @@ type CreateCheckInput struct {
 	Retries       int
 	FailThreshold int
 	AgentIDs      []int64
+	TeamID        *int64
 }
 
 // CreateCheck inserts a check and assignments.
@@ -811,10 +837,14 @@ func (s *Store) CreateCheck(ctx context.Context, in CreateCheckInput) (*models.C
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	var team any
+	if in.TeamID != nil {
+		team = *in.TeamID
+	}
 	id, err := tx.ExecInsertID(ctx, `
-		INSERT INTO checks (name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold, state)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, in.Name, in.Type, cfg, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, models.StateUnknown)
+		INSERT INTO checks (name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold, state, team_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, in.Name, in.Type, cfg, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, models.StateUnknown, team)
 	if err != nil {
 		return nil, err
 	}
@@ -840,6 +870,8 @@ type UpdateCheckInput struct {
 	Retries       int
 	FailThreshold int
 	AgentIDs      []int64
+	TeamID        *int64
+	ClearTeam     bool
 }
 
 // UpdateCheck replaces check fields and assignments.
@@ -855,10 +887,11 @@ func (s *Store) UpdateCheck(ctx context.Context, id int64, in UpdateCheckInput) 
 		cfg = "{}"
 	}
 
-	prevIDs, err := s.checkAgentIDs(ctx, id)
+	prev, err := s.GetCheck(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	prevIDs := prev.AgentIDs
 
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -866,11 +899,19 @@ func (s *Store) UpdateCheck(ctx context.Context, id int64, in UpdateCheckInput) 
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	var team any
+	if in.ClearTeam {
+		team = nil
+	} else if in.TeamID != nil {
+		team = *in.TeamID
+	} else if prev.TeamID != nil {
+		team = *prev.TeamID
+	}
 	res, err := tx.ExecContext(ctx, `
 		UPDATE checks SET name = ?, type = ?, config_json = ?, interval_sec = ?, timeout_ms = ?,
-		                 retries = ?, fail_threshold = ?
+		                 retries = ?, fail_threshold = ?, team_id = ?
 		WHERE id = ?
-	`, in.Name, in.Type, cfg, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, id)
+	`, in.Name, in.Type, cfg, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, team, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1108,7 +1149,7 @@ func (s *Store) IsCheckAssignedToAgent(ctx context.Context, checkID, agentID int
 func (s *Store) ListAssignedChecksForAgent(ctx context.Context, agentID int64) ([]models.Check, error) {
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT c.id, c.name, c.type, c.config_json, c.interval_sec, c.timeout_ms, c.retries, c.fail_threshold,
-		       c.mute_until, c.state, c.created_at
+		       c.mute_until, c.state, c.team_id, c.created_at
 		FROM checks c
 		INNER JOIN check_assignments a ON a.check_id = c.id
 		WHERE a.agent_id = ?

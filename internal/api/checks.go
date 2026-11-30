@@ -22,6 +22,8 @@ type checkWriteRequest struct {
 	Retries       int             `json:"retries"`
 	FailThreshold int             `json:"fail_threshold"`
 	AgentIDs      []int64         `json:"agent_ids"`
+	TeamID        *int64          `json:"team_id"`
+	ClearTeam     bool            `json:"clear_team"`
 }
 
 func (req *checkWriteRequest) configBytes() json.RawMessage {
@@ -64,6 +66,9 @@ func (s *Server) HandleListChecks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to list checks")
 		return
 	}
+	if u, ok := UserFromContext(r.Context()); ok {
+		list = filterChecksForUser(u, list)
+	}
 	if list == nil {
 		list = []models.Check{}
 	}
@@ -88,6 +93,7 @@ func (s *Server) HandleCreateCheck(w http.ResponseWriter, r *http.Request) {
 		Retries:       req.Retries,
 		FailThreshold: req.FailThreshold,
 		AgentIDs:      req.AgentIDs,
+		TeamID:        req.TeamID,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -116,6 +122,9 @@ func (s *Server) HandleGetCheck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to load check")
 		return
 	}
+	if !s.requireResourceAccess(w, r, detail.Check.TeamID) {
+		return
+	}
 	writeJSON(w, http.StatusOK, detail)
 }
 
@@ -142,6 +151,8 @@ func (s *Server) HandleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 		Retries:       req.Retries,
 		FailThreshold: req.FailThreshold,
 		AgentIDs:      req.AgentIDs,
+		TeamID:        req.TeamID,
+		ClearTeam:     req.ClearTeam,
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "check not found")
@@ -184,11 +195,15 @@ func (s *Server) HandleListCheckResults(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
-	if _, err := s.Store.GetCheck(r.Context(), id); errors.Is(err, store.ErrNotFound) {
+	c, err := s.Store.GetCheck(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "check not found")
 		return
 	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load check")
+		return
+	}
+	if !s.requireResourceAccess(w, r, c.TeamID) {
 		return
 	}
 	limit := 50

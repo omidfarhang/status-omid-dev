@@ -169,7 +169,8 @@ Logical entities (see `internal/db/migrations` for schema):
 
 | Entity | Purpose |
 |--------|---------|
-| `users` | Admin account(s); v1 is effectively single admin |
+| `users` | Accounts with `role` (admin/viewer), local and/or SSO identity |
+| `teams` / `team_members` | Optional ownership groups; `team_id` on checks/agents for ACL |
 | `agents` | id, name, token_hash, labels, last_seen, version, online state, probe_address |
 | `checks` | type, config JSON, interval, timeout, retries, thresholds; agent-reachability stores target_agent_id + probe method |
 | `check_assignments` | check_id ↔ agent_id (source agents for execution) |
@@ -217,7 +218,6 @@ HTTP, TCP, DNS, and SSL must work without this capability.
 ## Future architecture (out of v1)
 
 - HA / multiple main replicas on shared Postgres (store support exists; clustering / leader election not yet)
-- Viewer roles and SSO
 - First-class chat integrations beyond webhooks
 - Horizontal result storage (object store / TSDB) for very long retention
 

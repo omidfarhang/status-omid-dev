@@ -34,6 +34,22 @@ func (s *Server) RequireAuth(next http.Handler) http.Handler {
 	})
 }
 
+// RequireAdmin rejects authenticated non-admin (viewer) mutation requests.
+func (s *Server) RequireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, ok := UserFromContext(r.Context())
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if !u.CanWrite() {
+			writeError(w, http.StatusForbidden, "admin role required")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) currentUser(r *http.Request) (*models.User, error) {
 	c, err := r.Cookie(s.Cfg.CookieName)
 	if err != nil || c.Value == "" {

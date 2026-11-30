@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { api, type Overview, type User } from "@/lib/api";
+import { api, type Overview, type SSOConfig, type User } from "@/lib/api";
 import { normalizeTheme, persistTheme } from "@/lib/theme";
 
 function stateColor(state: string): string {
@@ -240,7 +240,11 @@ const fieldClass = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)", color: "var(--fg)" };
 
 export function SettingsPage() {
-  const { onUserPatch } = useOutletContext<{ onUserPatch: (patch: Partial<User>) => void }>();
+  const { onUserPatch, user, isAdmin } = useOutletContext<{
+    onUserPatch: (patch: Partial<User>) => void;
+    user: User;
+    isAdmin: boolean;
+  }>();
   const [settings, setSettings] = useState<Record<string, string> | null>(null);
   const [publicURL, setPublicURL] = useState("");
   const [retentionDays, setRetentionDays] = useState("30");
@@ -256,6 +260,11 @@ export function SettingsPage() {
   const [pwSaving, setPwSaving] = useState(false);
   const [pwSaved, setPwSaved] = useState(false);
 
+  const [sso, setSso] = useState<SSOConfig | null>(null);
+  const [ssoError, setSsoError] = useState<string | null>(null);
+  const [ssoSaving, setSsoSaving] = useState(false);
+  const [ssoSaved, setSsoSaved] = useState(false);
+
   useEffect(() => {
     api
       .settings()
@@ -266,7 +275,13 @@ export function SettingsPage() {
         setTheme(s.theme ?? "system");
       })
       .catch((e: Error) => setError(e.message));
-  }, []);
+    if (isAdmin) {
+      api
+        .getSSOConfig()
+        .then(setSso)
+        .catch((e: Error) => setSsoError(e.message));
+    }
+  }, [isAdmin]);
 
   async function onSaveSettings(e: FormEvent) {
     e.preventDefault();
@@ -274,17 +289,17 @@ export function SettingsPage() {
     setError(null);
     setSaved(false);
     const days = Number.parseInt(retentionDays, 10);
-    if (!Number.isFinite(days) || days < 1) {
+    if (isAdmin && (!Number.isFinite(days) || days < 1)) {
       setError("retention_days must be >= 1");
       setSaving(false);
       return;
     }
     try {
-      const next = await api.patchSettings({
-        public_url: publicURL,
-        retention_days: days,
-        theme,
-      });
+      const next = await api.patchSettings(
+        isAdmin
+          ? { public_url: publicURL, retention_days: days, theme }
+          : { theme },
+      );
       setSettings(next);
       setPublicURL(next.public_url ?? publicURL);
       setRetentionDays(next.retention_days ?? String(days));
@@ -299,6 +314,23 @@ export function SettingsPage() {
       setError(err instanceof Error ? err.message : "save failed");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function onSaveSSO(e: FormEvent) {
+    e.preventDefault();
+    if (!sso || !isAdmin) return;
+    setSsoSaving(true);
+    setSsoError(null);
+    setSsoSaved(false);
+    try {
+      const next = await api.putSSOConfig(sso);
+      setSso(next);
+      setSsoSaved(true);
+    } catch (err) {
+      setSsoError(err instanceof Error ? err.message : "save failed");
+    } finally {
+      setSsoSaving(false);
     }
   }
 
@@ -326,7 +358,7 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Settings" subtitle="Public URL, retention, and theme preference." />
+      <PageHeader title="Settings" subtitle="Account preferences, retention, and SSO." />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
       <form
@@ -341,36 +373,40 @@ export function SettingsPage() {
           <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
         ) : (
           <>
-            <label className="block text-sm">
-              <span style={{ color: "var(--fg-muted)" }}>Public URL</span>
-              <input
-                className={fieldClass}
-                style={fieldStyle}
-                value={publicURL}
-                onChange={(e) => {
-                  setSaved(false);
-                  setPublicURL(e.target.value);
-                }}
-                placeholder="https://status.example.com"
-              />
-            </label>
-            <label className="block text-sm">
-              <span style={{ color: "var(--fg-muted)" }}>Main retention (days)</span>
-              <input
-                className={fieldClass}
-                style={fieldStyle}
-                type="number"
-                min={1}
-                value={retentionDays}
-                onChange={(e) => {
-                  setSaved(false);
-                  setRetentionDays(e.target.value);
-                }}
-              />
-              <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-                Raw probe results older than this are pruned on main.
-              </span>
-            </label>
+            {isAdmin ? (
+              <>
+                <label className="block text-sm">
+                  <span style={{ color: "var(--fg-muted)" }}>Public URL</span>
+                  <input
+                    className={fieldClass}
+                    style={fieldStyle}
+                    value={publicURL}
+                    onChange={(e) => {
+                      setSaved(false);
+                      setPublicURL(e.target.value);
+                    }}
+                    placeholder="https://status.example.com"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span style={{ color: "var(--fg-muted)" }}>Main retention (days)</span>
+                  <input
+                    className={fieldClass}
+                    style={fieldStyle}
+                    type="number"
+                    min={1}
+                    value={retentionDays}
+                    onChange={(e) => {
+                      setSaved(false);
+                      setRetentionDays(e.target.value);
+                    }}
+                  />
+                  <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+                    Raw probe results older than this are pruned on main.
+                  </span>
+                </label>
+              </>
+            ) : null}
             <label className="block text-sm">
               <span style={{ color: "var(--fg-muted)" }}>Theme</span>
               <select
@@ -387,16 +423,18 @@ export function SettingsPage() {
                 <option value="dark">Dark</option>
               </select>
             </label>
-            <div className="rounded-xl border border-dashed px-4 py-3 text-sm" style={{ borderColor: "var(--border)" }}>
-              <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-                Agent retention (documented)
+            {isAdmin ? (
+              <div className="rounded-xl border border-dashed px-4 py-3 text-sm" style={{ borderColor: "var(--border)" }}>
+                <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+                  Agent retention (documented)
+                </div>
+                <div className="mt-1 font-medium">{settings.agent_retention || "24h"}</div>
+                <p className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
+                  Agent-local acked result retention via <code>STATUS_RETENTION</code> (Go duration, e.g.{" "}
+                  <code>48h</code>; minimum 24h). Not edited from main.
+                </p>
               </div>
-              <div className="mt-1 font-medium">{settings.agent_retention || "24h"}</div>
-              <p className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
-                Agent-local acked result retention via <code>STATUS_RETENTION</code> (Go duration, e.g.{" "}
-                <code>48h</code>; minimum 24h). Not edited from main.
-              </p>
-            </div>
+            ) : null}
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"
@@ -419,6 +457,7 @@ export function SettingsPage() {
         )}
       </form>
 
+      {user.has_password !== false ? (
       <form
         className="space-y-4 rounded-2xl border p-6"
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
@@ -494,6 +533,182 @@ export function SettingsPage() {
           ) : null}
         </div>
       </form>
+      ) : (
+        <div className="rounded-2xl border p-6 text-sm" style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}>
+          This account uses SSO and has no local password.
+        </div>
+      )}
+
+      {isAdmin && sso ? (
+        <form
+          className="space-y-4 rounded-2xl border p-6"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+          onSubmit={(e) => void onSaveSSO(e)}
+        >
+          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            Single sign-on
+          </h2>
+          <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
+            Configure OIDC and/or SAML. New SSO users receive the default role on first login.
+          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={sso.local_login_enabled}
+              onChange={(e) => {
+                setSsoSaved(false);
+                setSso({ ...sso, local_login_enabled: e.target.checked });
+              }}
+            />
+            Allow local username/password login
+          </label>
+          <label className="block text-sm">
+            <span style={{ color: "var(--fg-muted)" }}>Default role for new SSO users</span>
+            <select
+              className={fieldClass}
+              style={fieldStyle}
+              value={sso.default_role}
+              onChange={(e) => {
+                setSsoSaved(false);
+                setSso({ ...sso, default_role: e.target.value });
+              }}
+            >
+              <option value="viewer">viewer</option>
+              <option value="admin">admin</option>
+            </select>
+          </label>
+
+          <div className="space-y-3 rounded-xl border p-4" style={{ borderColor: "var(--border)" }}>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={sso.oidc.enabled}
+                onChange={(e) => {
+                  setSsoSaved(false);
+                  setSso({ ...sso, oidc: { ...sso.oidc, enabled: e.target.checked } });
+                }}
+              />
+              OpenID Connect
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Issuer URL</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                value={sso.oidc.issuer}
+                onChange={(e) => {
+                  setSsoSaved(false);
+                  setSso({ ...sso, oidc: { ...sso.oidc, issuer: e.target.value } });
+                }}
+                placeholder="https://accounts.example.com"
+              />
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Client ID</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                value={sso.oidc.client_id}
+                onChange={(e) => {
+                  setSsoSaved(false);
+                  setSso({ ...sso, oidc: { ...sso.oidc, client_id: e.target.value } });
+                }}
+              />
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Client secret</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                type="password"
+                value={sso.oidc.client_secret}
+                onChange={(e) => {
+                  setSsoSaved(false);
+                  setSso({ ...sso, oidc: { ...sso.oidc, client_secret: e.target.value } });
+                }}
+                placeholder="unchanged if blank / ********"
+              />
+            </label>
+            <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
+              Redirect URI: <code>{(settings?.public_url || "").replace(/\/$/, "")}/api/auth/oidc/callback</code>
+            </p>
+          </div>
+
+          <div className="space-y-3 rounded-xl border p-4" style={{ borderColor: "var(--border)" }}>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={sso.saml.enabled}
+                onChange={(e) => {
+                  setSsoSaved(false);
+                  setSso({ ...sso, saml: { ...sso.saml, enabled: e.target.checked } });
+                }}
+              />
+              SAML 2.0
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>IdP metadata URL</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                value={sso.saml.idp_metadata_url}
+                onChange={(e) => {
+                  setSsoSaved(false);
+                  setSso({ ...sso, saml: { ...sso.saml, idp_metadata_url: e.target.value } });
+                }}
+              />
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>IdP metadata XML (optional alternative)</span>
+              <textarea
+                className={fieldClass}
+                style={fieldStyle}
+                rows={4}
+                value={sso.saml.idp_metadata_xml}
+                onChange={(e) => {
+                  setSsoSaved(false);
+                  setSso({ ...sso, saml: { ...sso.saml, idp_metadata_xml: e.target.value } });
+                }}
+              />
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>SP entity ID (optional)</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                value={sso.saml.sp_entity_id}
+                onChange={(e) => {
+                  setSsoSaved(false);
+                  setSso({ ...sso, saml: { ...sso.saml, sp_entity_id: e.target.value } });
+                }}
+                placeholder="defaults to …/api/auth/saml/metadata"
+              />
+            </label>
+            <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
+              ACS URL: <code>{(settings?.public_url || "").replace(/\/$/, "")}/api/auth/saml/acs</code>
+              <br />
+              Metadata: <code>{(settings?.public_url || "").replace(/\/$/, "")}/api/auth/saml/metadata</code>
+            </p>
+          </div>
+
+          {ssoError ? <p style={{ color: "var(--danger)" }}>{ssoError}</p> : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={ssoSaving}
+              className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+            >
+              {ssoSaving ? "Saving…" : "Save SSO"}
+            </button>
+            {ssoSaved ? (
+              <span className="text-sm" style={{ color: "var(--ok)" }}>
+                Saved
+              </span>
+            ) : null}
+          </div>
+        </form>
+      ) : null}
     </div>
   );
 }

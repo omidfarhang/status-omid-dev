@@ -16,6 +16,7 @@ import (
 
 var (
 	ErrUnauthorized = errors.New("unauthorized")
+	ErrForbidden    = errors.New("forbidden")
 	ErrNotFound     = errors.New("not found")
 )
 
@@ -25,7 +26,7 @@ type Store struct {
 	SessionTTL time.Duration
 }
 
-// UserCount returns the number of admin users.
+// UserCount returns the number of users.
 func (s *Store) UserCount(ctx context.Context) (int, error) {
 	var n int
 	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&n)
@@ -39,57 +40,6 @@ func (s *Store) NeedsSetup(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return n == 0, nil
-}
-
-// CreateUser inserts an admin user and returns it.
-func (s *Store) CreateUser(ctx context.Context, username, passwordHash, theme string) (*models.User, error) {
-	if theme == "" {
-		theme = "system"
-	}
-	id, err := s.DB.ExecInsertID(ctx,
-		`INSERT INTO users (username, password_hash, theme) VALUES (?, ?, ?)`,
-		username, passwordHash, theme,
-	)
-	if err != nil {
-		return nil, err
-	}
-	return s.GetUserByID(ctx, id)
-}
-
-// GetUserByID loads a user by id.
-func (s *Store) GetUserByID(ctx context.Context, id int64) (*models.User, error) {
-	var u models.User
-	var created string
-	err := s.DB.QueryRowContext(ctx,
-		`SELECT id, username, password_hash, theme, created_at FROM users WHERE id = ?`, id,
-	).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Theme, &created)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	u.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
-	return &u, nil
-}
-
-// GetUserByUsername loads a user by username (case-insensitive).
-func (s *Store) GetUserByUsername(ctx context.Context, username string) (*models.User, error) {
-	var u models.User
-	var created string
-	// lower() works on both SQLite and Postgres (avoids COLLATE NOCASE).
-	err := s.DB.QueryRowContext(ctx,
-		`SELECT id, username, password_hash, theme, created_at FROM users WHERE lower(username) = lower(?)`,
-		username,
-	).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Theme, &created)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	u.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
-	return &u, nil
 }
 
 // CreateSession issues a new opaque session token for the user.
@@ -121,6 +71,12 @@ func (s *Store) CreateSession(ctx context.Context, userID int64) (token string, 
 // DeleteSessionByToken removes a session identified by its plaintext token.
 func (s *Store) DeleteSessionByToken(ctx context.Context, token string) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, HashToken(token))
+	return err
+}
+
+// DeleteSessionsForUser removes all sessions for a user.
+func (s *Store) DeleteSessionsForUser(ctx context.Context, userID int64) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
 	return err
 }
 
@@ -159,7 +115,18 @@ func (s *Store) UserFromToken(ctx context.Context, token string) (*models.User, 
 		_, _ = s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hash)
 		return nil, ErrUnauthorized
 	}
-	return s.GetUserByID(ctx, userID)
+	u, err := s.GetUserByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, ErrUnauthorized
+		}
+		return nil, err
+	}
+	if u.Disabled {
+		_, _ = s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hash)
+		return nil, ErrUnauthorized
+	}
+	return u, nil
 }
 
 // HashToken returns a hex SHA-256 of the token for at-rest storage.

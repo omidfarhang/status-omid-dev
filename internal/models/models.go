@@ -48,13 +48,95 @@ const (
 	TriggerSSLCrit  = "ssl_crit"
 )
 
-// User is an admin account.
+// User roles.
+const (
+	RoleAdmin  = "admin"
+	RoleViewer = "viewer"
+)
+
+// Auth providers.
+const (
+	AuthProviderLocal = "local"
+	AuthProviderOIDC  = "oidc"
+	AuthProviderSAML  = "saml"
+)
+
+// User is an account that can sign in to the admin UI.
 type User struct {
-	ID           int64     `json:"id"`
-	Username     string    `json:"username"`
-	PasswordHash string    `json:"-"`
-	Theme        string    `json:"theme"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID               int64     `json:"id"`
+	Username         string    `json:"username"`
+	PasswordHash     string    `json:"-"`
+	Theme            string    `json:"theme"`
+	Role             string    `json:"role"`
+	Email            string    `json:"email"`
+	DisplayName      string    `json:"display_name"`
+	AuthProvider     string    `json:"auth_provider"`
+	ExternalSubject  string    `json:"external_subject,omitempty"`
+	Disabled         bool      `json:"disabled"`
+	CreatedAt        time.Time `json:"created_at"`
+	TeamIDs          []int64   `json:"team_ids,omitempty"`
+	HasPassword      bool      `json:"has_password"`
+}
+
+// IsAdmin reports whether the user has the admin role.
+func (u *User) IsAdmin() bool {
+	return u != nil && u.Role == RoleAdmin && !u.Disabled
+}
+
+// IsViewer reports whether the user is a read-only viewer.
+func (u *User) IsViewer() bool {
+	return u != nil && u.Role == RoleViewer && !u.Disabled
+}
+
+// CanWrite reports whether the user may mutate configuration.
+func (u *User) CanWrite() bool {
+	return u.IsAdmin()
+}
+
+// Team groups users for optional ownership / ACL on checks and agents.
+type Team struct {
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	MemberIDs   []int64   `json:"member_ids,omitempty"`
+	Members     []User    `json:"members,omitempty"`
+}
+
+// SSOConfig is the persisted SSO settings (stored as settings key sso_config).
+type SSOConfig struct {
+	LocalLoginEnabled bool           `json:"local_login_enabled"`
+	DefaultRole       string         `json:"default_role"`
+	OIDC              OIDCConfig     `json:"oidc"`
+	SAML              SAMLConfig     `json:"saml"`
+}
+
+// OIDCConfig configures an OpenID Connect provider.
+type OIDCConfig struct {
+	Enabled      bool     `json:"enabled"`
+	Issuer       string   `json:"issuer"`
+	ClientID     string   `json:"client_id"`
+	ClientSecret string   `json:"client_secret"`
+	Scopes       []string `json:"scopes"`
+}
+
+// SAMLConfig configures a SAML 2.0 service provider.
+type SAMLConfig struct {
+	Enabled        bool   `json:"enabled"`
+	IDPMetadataURL string `json:"idp_metadata_url"`
+	IDPMetadataXML string `json:"idp_metadata_xml"`
+	SPEntityID     string `json:"sp_entity_id"`
+	// SPCertificatePEM / SPPrivateKeyPEM are auto-generated when empty and SAML is enabled.
+	SPCertificatePEM string `json:"sp_certificate_pem,omitempty"`
+	SPPrivateKeyPEM  string `json:"sp_private_key_pem,omitempty"`
+}
+
+// SSOPublicStatus is the unauthenticated view of available login methods.
+type SSOPublicStatus struct {
+	LocalLoginEnabled bool   `json:"local_login_enabled"`
+	OIDCEnabled       bool   `json:"oidc_enabled"`
+	SAMLEnabled       bool   `json:"saml_enabled"`
+	DefaultRole       string `json:"default_role,omitempty"`
 }
 
 // Session is a hashed opaque session cookie.
@@ -83,6 +165,7 @@ type Agent struct {
 	Online           bool       `json:"online"`
 	ProbeAddress     *string    `json:"probe_address,omitempty"`
 	ConfigVersion    int64      `json:"config_version"`
+	TeamID           *int64     `json:"team_id,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	AssignedCheckIDs []int64    `json:"assigned_check_ids,omitempty"`
 	// StatusPage is the optional agent-local public status page config (pushed in snapshots).
@@ -124,6 +207,7 @@ type Check struct {
 	FailThreshold int        `json:"fail_threshold"`
 	MuteUntil     *time.Time `json:"mute_until,omitempty"`
 	State         string     `json:"state"`
+	TeamID        *int64     `json:"team_id,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`
 	AgentIDs      []int64    `json:"agent_ids,omitempty"`
 	Agents        []Agent    `json:"agents,omitempty"`

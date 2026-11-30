@@ -69,6 +69,16 @@ func (s *Server) HandlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		return err
 	}
 
+	u, ok := UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	if (req.PublicURL != nil || req.RetentionDays != nil) && !u.CanWrite() {
+		writeError(w, http.StatusForbidden, "admin role required")
+		return
+	}
+
 	if req.PublicURL != nil {
 		if err := upsert("public_url", *req.PublicURL); err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to save public_url")
@@ -86,11 +96,6 @@ func (s *Server) HandlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Theme != nil {
-		u, ok := UserFromContext(r.Context())
-		if !ok {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
 		theme := *req.Theme
 		switch theme {
 		case "light", "dark", "system":

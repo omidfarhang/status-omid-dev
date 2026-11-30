@@ -26,6 +26,8 @@ type Server struct {
 	Store     *store.Store
 	Scheduler *scheduler.Engine
 	AgentHub  *agentws.Hub
+	OIDC      *auth.OIDCManager
+	SAML      *auth.SAMLManager
 	WebFS     fs.FS // dist contents (index.html at root)
 }
 
@@ -42,6 +44,13 @@ func (s *Server) NewRouter() http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(s.CORS)
 
+	if s.OIDC == nil {
+		s.OIDC = auth.NewOIDCManager()
+	}
+	if s.SAML == nil {
+		s.SAML = auth.NewSAMLManager()
+	}
+
 	r.Route("/api", func(r chi.Router) {
 		// Auth bootstrap/login share one per-IP limiter (architecture security requirement).
 		authLimit := RateLimit(20, time.Minute)
@@ -51,50 +60,80 @@ func (s *Server) NewRouter() http.Handler {
 		r.Post("/logout", s.HandleLogout)
 		r.Get("/me", s.HandleMe)
 		r.Get("/public/status", s.HandlePublicStatus)
+		r.Get("/auth/sso", s.HandleSSOStatus)
+		r.With(authLimit).Get("/auth/oidc/start", s.HandleOIDCStart)
+		r.With(authLimit).Get("/auth/oidc/callback", s.HandleOIDCCallback)
+		r.Get("/auth/saml/metadata", s.HandleSAMLMetadata)
+		r.With(authLimit).Get("/auth/saml/login", s.HandleSAMLLogin)
+		r.With(authLimit).Post("/auth/saml/acs", s.HandleSAMLACS)
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.RequireAuth)
+
+			// Read-only for admin + viewer.
 			r.Get("/overview", s.HandleOverview)
 			r.Get("/settings", s.HandleGetSettings)
-			r.Patch("/settings", s.HandlePatchSettings)
-			r.Post("/me/password", s.HandleChangePassword)
-
 			r.Get("/checks", s.HandleListChecks)
-			r.Post("/checks", s.HandleCreateCheck)
 			r.Get("/checks/{id}", s.HandleGetCheck)
-			r.Put("/checks/{id}", s.HandleUpdateCheck)
-			r.Delete("/checks/{id}", s.HandleDeleteCheck)
 			r.Get("/checks/{id}/results", s.HandleListCheckResults)
-			r.Post("/checks/{id}/mute", s.HandleMuteCheck)
-			r.Delete("/checks/{id}/mute", s.HandleUnmuteCheck)
-
 			r.Get("/agents", s.HandleListAgents)
-			r.Post("/agents", s.HandleCreateAgent)
 			r.Get("/agents/{id}", s.HandleGetAgent)
-			r.Patch("/agents/{id}", s.HandleUpdateAgent)
-			r.Post("/agents/{id}/rotate-token", s.HandleRotateAgentToken)
 			r.Get("/agents/{id}/status-page", s.HandleGetAgentStatusPage)
-			r.Put("/agents/{id}/status-page", s.HandlePutAgentStatusPage)
-			r.Delete("/agents/{id}", s.HandleDeleteAgent)
-
 			r.Get("/incidents", s.HandleListIncidents)
 			r.Get("/incidents/{id}", s.HandleGetIncident)
-			r.Post("/incidents/{id}/updates", s.HandlePostIncidentUpdate)
-
 			r.Get("/alerts/channels", s.HandleListAlertChannels)
-			r.Post("/alerts/channels", s.HandleCreateAlertChannel)
 			r.Get("/alerts/channels/{id}", s.HandleGetAlertChannel)
-			r.Put("/alerts/channels/{id}", s.HandleUpdateAlertChannel)
-			r.Delete("/alerts/channels/{id}", s.HandleDeleteAlertChannel)
-
 			r.Get("/alerts/rules", s.HandleListAlertRules)
-			r.Post("/alerts/rules", s.HandleCreateAlertRule)
 			r.Get("/alerts/rules/{id}", s.HandleGetAlertRule)
-			r.Put("/alerts/rules/{id}", s.HandleUpdateAlertRule)
-			r.Delete("/alerts/rules/{id}", s.HandleDeleteAlertRule)
-
 			r.Get("/status-page", s.HandleGetStatusPage)
-			r.Put("/status-page", s.HandlePutStatusPage)
+			r.Get("/teams", s.HandleListTeams)
+			r.Get("/teams/{id}", s.HandleGetTeam)
+			r.Get("/users/{id}", s.HandleGetUser)
+
+			// Self-service (any authenticated role; password only when local hash exists).
+			r.Post("/me/password", s.HandleChangePassword)
+			r.Patch("/settings", s.HandlePatchSettings) // theme; other keys admin-gated in handler
+
+			// Mutations require admin.
+			r.Group(func(r chi.Router) {
+				r.Use(s.RequireAdmin)
+				r.Post("/checks", s.HandleCreateCheck)
+				r.Put("/checks/{id}", s.HandleUpdateCheck)
+				r.Delete("/checks/{id}", s.HandleDeleteCheck)
+				r.Post("/checks/{id}/mute", s.HandleMuteCheck)
+				r.Delete("/checks/{id}/mute", s.HandleUnmuteCheck)
+
+				r.Post("/agents", s.HandleCreateAgent)
+				r.Patch("/agents/{id}", s.HandleUpdateAgent)
+				r.Post("/agents/{id}/rotate-token", s.HandleRotateAgentToken)
+				r.Put("/agents/{id}/status-page", s.HandlePutAgentStatusPage)
+				r.Delete("/agents/{id}", s.HandleDeleteAgent)
+
+				r.Post("/incidents/{id}/updates", s.HandlePostIncidentUpdate)
+
+				r.Post("/alerts/channels", s.HandleCreateAlertChannel)
+				r.Put("/alerts/channels/{id}", s.HandleUpdateAlertChannel)
+				r.Delete("/alerts/channels/{id}", s.HandleDeleteAlertChannel)
+
+				r.Post("/alerts/rules", s.HandleCreateAlertRule)
+				r.Put("/alerts/rules/{id}", s.HandleUpdateAlertRule)
+				r.Delete("/alerts/rules/{id}", s.HandleDeleteAlertRule)
+
+				r.Put("/status-page", s.HandlePutStatusPage)
+
+				r.Get("/users", s.HandleListUsers)
+				r.Post("/users", s.HandleCreateUser)
+				r.Patch("/users/{id}", s.HandleUpdateUser)
+				r.Delete("/users/{id}", s.HandleDeleteUser)
+
+				r.Post("/teams", s.HandleCreateTeam)
+				r.Patch("/teams/{id}", s.HandleUpdateTeam)
+				r.Put("/teams/{id}/members", s.HandlePutTeamMembers)
+				r.Delete("/teams/{id}", s.HandleDeleteTeam)
+
+				r.Get("/settings/sso", s.HandleGetSSOConfig)
+				r.Put("/settings/sso", s.HandlePutSSOConfig)
+			})
 		})
 	})
 

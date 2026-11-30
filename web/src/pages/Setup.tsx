@@ -1,6 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
-import { api } from "@/lib/api";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { api, type SSOPublicStatus } from "@/lib/api";
 
 type Props = {
   onAuthed: () => void;
@@ -56,10 +56,20 @@ export function SetupPage({ onAuthed }: Props) {
 
 export function LoginPage({ onAuthed }: Props) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sso, setSso] = useState<SSOPublicStatus | null>(null);
+
+  useEffect(() => {
+    api.ssoStatus().then(setSso).catch(() => setSso(null));
+    const err = params.get("error");
+    if (err) {
+      setError(`Sign-in failed (${err.replaceAll("_", " ")})`);
+    }
+  }, [params]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -76,27 +86,65 @@ export function LoginPage({ onAuthed }: Props) {
     }
   }
 
+  const localEnabled = sso?.local_login_enabled !== false;
+  const showSSO = Boolean(sso?.oidc_enabled || sso?.saml_enabled);
+
   return (
-    <AuthCard title="Admin sign-in" subtitle="Session cookie auth for the control plane.">
-      <form className="space-y-4" onSubmit={(e) => void onSubmit(e)}>
-        <Field label="Username" value={username} onChange={setUsername} autoComplete="username" />
-        <Field
-          label="Password"
-          type="password"
-          value={password}
-          onChange={setPassword}
-          autoComplete="current-password"
-        />
-        {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-        <button
-          type="submit"
-          disabled={busy}
-          className="w-full rounded-lg px-4 py-2.5 font-medium disabled:opacity-60"
-          style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-        >
-          {busy ? "Signing in…" : "Sign in"}
-        </button>
-      </form>
+    <AuthCard title="Sign in" subtitle="Session cookie auth for the control plane.">
+      {localEnabled ? (
+        <form className="space-y-4" onSubmit={(e) => void onSubmit(e)}>
+          <Field label="Username" value={username} onChange={setUsername} autoComplete="username" />
+          <Field
+            label="Password"
+            type="password"
+            value={password}
+            onChange={setPassword}
+            autoComplete="current-password"
+          />
+          {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+          <button
+            type="submit"
+            disabled={busy}
+            className="w-full rounded-lg px-4 py-2.5 font-medium disabled:opacity-60"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+          >
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
+            Local password login is disabled. Use SSO below.
+          </p>
+          {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+        </div>
+      )}
+
+      {showSSO ? (
+        <div className="mt-6 space-y-3 border-t pt-6" style={{ borderColor: "var(--border)" }}>
+          <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            Single sign-on
+          </div>
+          {sso?.oidc_enabled ? (
+            <a
+              href="/api/auth/oidc/start"
+              className="block w-full rounded-lg border px-4 py-2.5 text-center text-sm font-medium"
+              style={{ borderColor: "var(--border)" }}
+            >
+              Continue with OIDC
+            </a>
+          ) : null}
+          {sso?.saml_enabled ? (
+            <a
+              href="/api/auth/saml/login"
+              className="block w-full rounded-lg border px-4 py-2.5 text-center text-sm font-medium"
+              style={{ borderColor: "var(--border)" }}
+            >
+              Continue with SAML
+            </a>
+          ) : null}
+        </div>
+      ) : null}
     </AuthCard>
   );
 }

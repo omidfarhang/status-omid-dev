@@ -78,8 +78,11 @@ Rules:
 
 ### Auth and security
 
-- Single admin account, bootstrapped on first run (`/admin/setup`)
-- Password change from Settings; session cookies; login and agent rate limits
+- First admin bootstrapped on first run (`/admin/setup`); additional users under **Users**
+- Roles: **admin** (full) and **viewer** (read-only dashboard); mutations require admin
+- Optional **teams** with membership; checks/agents may be owned by a team (unowned = visible to all signed-in users)
+- SSO via **OIDC** and/or **SAML** (Settings → SSO); JIT user provisioning; optional disable of local password login
+- Password change from Settings (local accounts); session cookies; login and agent rate limits
 - Agent enrollment tokens (shown at create/rotate; hashed at rest)
 - TLS at **host nginx** (see [deploy.md](deploy.md))
 - Secrets never written to application logs
@@ -99,7 +102,6 @@ These remain intentionally out of v1:
 
 | Feature | Reason deferred |
 |---------|-----------------|
-| Multi-user, roles, teams, SSO | Auth/RBAC scope bloating MVP |
 | First-class Slack/Discord apps | Webhooks cover v1 |
 | Rich maintenance windows calendar | Simple per-check mute with end time is in MVP; full calendar UI later |
 | Scripted / multi-step HTTP chains | Complexity and runner sandboxing |
