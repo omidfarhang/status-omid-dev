@@ -124,9 +124,11 @@ export function ChecksListPage() {
   );
 }
 
+type CheckType = "http" | "tcp" | "icmp" | "dns" | "ssl" | "agent_reachability";
+
 type FormState = {
   name: string;
-  type: "http" | "tcp";
+  type: CheckType;
   interval_sec: number;
   timeout_ms: number;
   retries: number;
@@ -138,9 +140,22 @@ type FormState = {
   expected_status: number;
   body_contains: string;
   follow_redirects: boolean;
-  // tcp
+  // tcp / icmp / ssl
   host: string;
   port: number;
+  // icmp
+  count: number;
+  // dns
+  dns_name: string;
+  record_type: string;
+  expected: string;
+  // ssl
+  warn_days: number;
+  crit_days: number;
+  // agent_reachability
+  target_agent_id: number;
+  reach_method: "icmp" | "tcp" | "http";
+  http_path: string;
 };
 
 const emptyForm = (localAgentId?: number): FormState => ({
@@ -158,19 +173,61 @@ const emptyForm = (localAgentId?: number): FormState => ({
   follow_redirects: true,
   host: "",
   port: 443,
+  count: 3,
+  dns_name: "",
+  record_type: "A",
+  expected: "",
+  warn_days: 30,
+  crit_days: 7,
+  target_agent_id: 0,
+  reach_method: "icmp",
+  http_path: "/",
 });
 
 function toInput(form: FormState): CheckInput {
-  const config =
-    form.type === "http"
-      ? {
-          url: form.url,
-          method: form.method,
-          expected_status: form.expected_status,
-          body_contains: form.body_contains || undefined,
-          follow_redirects: form.follow_redirects,
-        }
-      : { host: form.host, port: form.port };
+  let config: Record<string, unknown>;
+  switch (form.type) {
+    case "http":
+      config = {
+        url: form.url,
+        method: form.method,
+        expected_status: form.expected_status,
+        body_contains: form.body_contains || undefined,
+        follow_redirects: form.follow_redirects,
+      };
+      break;
+    case "tcp":
+      config = { host: form.host, port: form.port };
+      break;
+    case "icmp":
+      config = { host: form.host, count: form.count };
+      break;
+    case "dns":
+      config = {
+        name: form.dns_name,
+        record_type: form.record_type,
+        expected: form.expected || undefined,
+      };
+      break;
+    case "ssl":
+      config = {
+        host: form.host,
+        port: form.port,
+        warn_days: form.warn_days,
+        crit_days: form.crit_days,
+      };
+      break;
+    case "agent_reachability":
+      config = {
+        target_agent_id: form.target_agent_id,
+        method: form.reach_method,
+        port: form.reach_method === "tcp" || form.reach_method === "http" ? form.port : undefined,
+        http_path: form.reach_method === "http" ? form.http_path : undefined,
+        expected_status: form.reach_method === "http" ? form.expected_status : undefined,
+        count: form.reach_method === "icmp" ? form.count : undefined,
+      };
+      break;
+  }
 
   return {
     name: form.name,
@@ -182,6 +239,19 @@ function toInput(form: FormState): CheckInput {
     fail_threshold: form.fail_threshold,
     agent_ids: form.agent_ids,
   };
+}
+
+function parseCheckType(raw: string): CheckType {
+  switch (raw) {
+    case "tcp":
+    case "icmp":
+    case "dns":
+    case "ssl":
+    case "agent_reachability":
+      return raw;
+    default:
+      return "http";
+  }
 }
 
 function CheckForm({
@@ -246,10 +316,14 @@ function CheckForm({
           className={field}
           style={fieldStyle}
           value={form.type}
-          onChange={(e) => setForm({ ...form, type: e.target.value as "http" | "tcp" })}
+          onChange={(e) => setForm({ ...form, type: e.target.value as CheckType })}
         >
           <option value="http">HTTP / HTTPS</option>
           <option value="tcp">TCP</option>
+          <option value="icmp">ICMP ping</option>
+          <option value="dns">DNS</option>
+          <option value="ssl">SSL expiry</option>
+          <option value="agent_reachability">Agent reachability</option>
         </select>
       </label>
 
@@ -302,7 +376,9 @@ function CheckForm({
             Follow redirects
           </label>
         </div>
-      ) : (
+      ) : null}
+
+      {form.type === "tcp" ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm">
             Host
@@ -326,7 +402,217 @@ function CheckForm({
             />
           </label>
         </div>
-      )}
+      ) : null}
+
+      {form.type === "icmp" ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm">
+            Host
+            <input
+              className={field}
+              style={fieldStyle}
+              value={form.host}
+              onChange={(e) => setForm({ ...form, host: e.target.value })}
+              required
+            />
+          </label>
+          <label className="block text-sm">
+            Packet count
+            <input
+              type="number"
+              className={field}
+              style={fieldStyle}
+              min={1}
+              max={20}
+              value={form.count}
+              onChange={(e) => setForm({ ...form, count: Number(e.target.value) })}
+            />
+          </label>
+          <p className="text-xs sm:col-span-2" style={{ color: "var(--fg-muted)" }}>
+            ICMP may need CAP_NET_RAW / setcap on Linux. HTTP, TCP, and DNS stay usable without it.
+          </p>
+        </div>
+      ) : null}
+
+      {form.type === "dns" ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm sm:col-span-2">
+            Name
+            <input
+              className={field}
+              style={fieldStyle}
+              value={form.dns_name}
+              onChange={(e) => setForm({ ...form, dns_name: e.target.value })}
+              required
+            />
+          </label>
+          <label className="block text-sm">
+            Record type
+            <select
+              className={field}
+              style={fieldStyle}
+              value={form.record_type}
+              onChange={(e) => setForm({ ...form, record_type: e.target.value })}
+            >
+              <option value="A">A</option>
+              <option value="AAAA">AAAA</option>
+              <option value="CNAME">CNAME</option>
+              <option value="TXT">TXT</option>
+              <option value="MX">MX</option>
+            </select>
+          </label>
+          <label className="block text-sm">
+            Expected value (optional)
+            <input
+              className={field}
+              style={fieldStyle}
+              value={form.expected}
+              onChange={(e) => setForm({ ...form, expected: e.target.value })}
+              placeholder="Exact match against one returned record"
+            />
+          </label>
+        </div>
+      ) : null}
+
+      {form.type === "ssl" ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm">
+            Host
+            <input
+              className={field}
+              style={fieldStyle}
+              value={form.host}
+              onChange={(e) => setForm({ ...form, host: e.target.value })}
+              required
+            />
+          </label>
+          <label className="block text-sm">
+            Port
+            <input
+              type="number"
+              className={field}
+              style={fieldStyle}
+              value={form.port}
+              onChange={(e) => setForm({ ...form, port: Number(e.target.value) })}
+            />
+          </label>
+          <label className="block text-sm">
+            Warn days
+            <input
+              type="number"
+              className={field}
+              style={fieldStyle}
+              min={1}
+              value={form.warn_days}
+              onChange={(e) => setForm({ ...form, warn_days: Number(e.target.value) })}
+            />
+          </label>
+          <label className="block text-sm">
+            Critical days
+            <input
+              type="number"
+              className={field}
+              style={fieldStyle}
+              min={0}
+              value={form.crit_days}
+              onChange={(e) => setForm({ ...form, crit_days: Number(e.target.value) })}
+            />
+          </label>
+        </div>
+      ) : null}
+
+      {form.type === "agent_reachability" ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm sm:col-span-2">
+            Target agent
+            <select
+              className={field}
+              style={fieldStyle}
+              value={form.target_agent_id || ""}
+              onChange={(e) => setForm({ ...form, target_agent_id: Number(e.target.value) })}
+              required
+            >
+              <option value="" disabled>
+                Select target…
+              </option>
+              {agents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                  {a.probe_address ? ` · ${a.probe_address}` : " · no probe address"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            Probe method
+            <select
+              className={field}
+              style={fieldStyle}
+              value={form.reach_method}
+              onChange={(e) =>
+                setForm({ ...form, reach_method: e.target.value as "icmp" | "tcp" | "http" })
+              }
+            >
+              <option value="icmp">ICMP</option>
+              <option value="tcp">TCP</option>
+              <option value="http">HTTP</option>
+            </select>
+          </label>
+          {form.reach_method === "icmp" ? (
+            <label className="block text-sm">
+              Packet count
+              <input
+                type="number"
+                className={field}
+                style={fieldStyle}
+                min={1}
+                max={20}
+                value={form.count}
+                onChange={(e) => setForm({ ...form, count: Number(e.target.value) })}
+              />
+            </label>
+          ) : null}
+          {form.reach_method === "tcp" || form.reach_method === "http" ? (
+            <label className="block text-sm">
+              Port override (optional)
+              <input
+                type="number"
+                className={field}
+                style={fieldStyle}
+                value={form.port}
+                onChange={(e) => setForm({ ...form, port: Number(e.target.value) })}
+              />
+            </label>
+          ) : null}
+          {form.reach_method === "http" ? (
+            <>
+              <label className="block text-sm">
+                HTTP path
+                <input
+                  className={field}
+                  style={fieldStyle}
+                  value={form.http_path}
+                  onChange={(e) => setForm({ ...form, http_path: e.target.value })}
+                />
+              </label>
+              <label className="block text-sm">
+                Expected status
+                <input
+                  type="number"
+                  className={field}
+                  style={fieldStyle}
+                  value={form.expected_status}
+                  onChange={(e) => setForm({ ...form, expected_status: Number(e.target.value) })}
+                />
+              </label>
+            </>
+          ) : null}
+          <p className="text-xs sm:col-span-2" style={{ color: "var(--fg-muted)" }}>
+            Source agents (below) probe the target&apos;s registered probe address. Assign one or more
+            sources; the target only needs a probe address set on its agent settings.
+          </p>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm">
@@ -427,7 +713,10 @@ export function CheckCreatePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="New check" subtitle="HTTP or TCP monitor assigned to one or more agents." />
+      <PageHeader
+        title="New check"
+        subtitle="HTTP, TCP, ICMP, DNS, SSL, or agent-reachability — assigned to one or more agents."
+      />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       {!agents ? (
         <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
@@ -466,10 +755,11 @@ export function CheckEditPage() {
         } catch {
           cfg = {};
         }
+        const reachMethod = String(cfg.method ?? "icmp");
         setInitial({
           ...emptyForm(),
           name: c.name,
-          type: c.type === "tcp" ? "tcp" : "http",
+          type: parseCheckType(c.type),
           interval_sec: c.interval_sec,
           timeout_ms: c.timeout_ms,
           retries: c.retries,
@@ -482,6 +772,16 @@ export function CheckEditPage() {
           follow_redirects: cfg.follow_redirects !== false,
           host: String(cfg.host ?? ""),
           port: Number(cfg.port ?? 443),
+          count: Number(cfg.count ?? 3),
+          dns_name: String(cfg.name ?? ""),
+          record_type: String(cfg.record_type ?? "A"),
+          expected: String(cfg.expected ?? ""),
+          warn_days: Number(cfg.warn_days ?? 30),
+          crit_days: Number(cfg.crit_days ?? 7),
+          target_agent_id: Number(cfg.target_agent_id ?? 0),
+          reach_method:
+            reachMethod === "tcp" || reachMethod === "http" ? reachMethod : "icmp",
+          http_path: String(cfg.http_path ?? "/"),
         });
       })
       .catch((e: Error) => setError(e.message));

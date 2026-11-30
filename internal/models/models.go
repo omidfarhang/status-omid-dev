@@ -10,10 +10,14 @@ const (
 	StateMaintenance = "maintenance"
 )
 
-// Check types (phase 2: http, tcp).
+// Check types.
 const (
-	CheckTypeHTTP = "http"
-	CheckTypeTCP  = "tcp"
+	CheckTypeHTTP              = "http"
+	CheckTypeTCP               = "tcp"
+	CheckTypeICMP              = "icmp"
+	CheckTypeDNS               = "dns"
+	CheckTypeSSL               = "ssl"
+	CheckTypeAgentReachability = "agent_reachability"
 )
 
 // Incident statuses.

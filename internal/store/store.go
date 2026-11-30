@@ -13,6 +13,7 @@ import (
 
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/probes"
 )
 
 // Store wraps the main SQLite database.
@@ -227,7 +228,34 @@ func (s *Store) UpdateAgent(ctx context.Context, id int64, in UpdateAgentInput) 
 		}
 	}
 
-	res, err := s.DB.ExecContext(ctx, `
+	prev, err := s.GetAgent(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	prevProbe := ""
+	if prev.ProbeAddress != nil {
+		prevProbe = *prev.ProbeAddress
+	}
+	newProbe := ""
+	if probe != nil {
+		newProbe = probe.(string)
+	}
+
+	var sources []int64
+	if prevProbe != newProbe {
+		sources, err = s.sourceAgentIDsForReachabilityTarget(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx, `
 		UPDATE agents SET name = ?, labels_json = ?, probe_address = ?
 		WHERE id = ?
 	`, name, labels, probe, id)
@@ -237,6 +265,13 @@ func (s *Store) UpdateAgent(ctx context.Context, id int64, in UpdateAgentInput) 
 	n, _ := res.RowsAffected()
 	if n == 0 {
 		return nil, ErrNotFound
+	}
+
+	if err := bumpConfigVersionsTx(ctx, tx, sources); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	return s.GetAgent(ctx, id)
 }
@@ -412,6 +447,8 @@ type AgentConfigSnapshot struct {
 }
 
 // AgentConfigSnapshot returns config_version plus assigned checks for an agent.
+// Agent-reachability checks are enriched with the target's probe_address so agents
+// can execute icmp/tcp/http without looking up other agents.
 func (s *Store) AgentConfigSnapshot(ctx context.Context, agentID int64) (*AgentConfigSnapshot, error) {
 	a, err := s.GetAgent(ctx, agentID)
 	if err != nil {
@@ -424,10 +461,81 @@ func (s *Store) AgentConfigSnapshot(ctx context.Context, agentID int64) (*AgentC
 	if checks == nil {
 		checks = []models.Check{}
 	}
+	for i := range checks {
+		enriched, err := s.EnrichCheckForExecution(ctx, checks[i])
+		if err != nil {
+			return nil, err
+		}
+		checks[i] = enriched
+	}
 	return &AgentConfigSnapshot{
 		ConfigVersion: a.ConfigVersion,
 		Checks:        checks,
 	}, nil
+}
+
+// EnrichCheckForExecution resolves agent_reachability configs against the target's probe_address.
+// Other check types are returned unchanged.
+func (s *Store) EnrichCheckForExecution(ctx context.Context, c models.Check) (models.Check, error) {
+	if c.Type != models.CheckTypeAgentReachability {
+		return c, nil
+	}
+	var cfg struct {
+		TargetAgentID int64 `json:"target_agent_id"`
+	}
+	if err := json.Unmarshal([]byte(c.ConfigJSON), &cfg); err != nil {
+		return c, fmt.Errorf("invalid agent_reachability config: %w", err)
+	}
+	if cfg.TargetAgentID == 0 {
+		return c, fmt.Errorf("target_agent_id is required")
+	}
+	target, err := s.GetAgent(ctx, cfg.TargetAgentID)
+	if err != nil {
+		return c, fmt.Errorf("target agent %d: %w", cfg.TargetAgentID, err)
+	}
+	if target.ProbeAddress == nil || strings.TrimSpace(*target.ProbeAddress) == "" {
+		return c, fmt.Errorf("target agent %d has no probe_address", cfg.TargetAgentID)
+	}
+	enriched, err := probes.EnrichReachabilityConfig(c.ConfigJSON, *target.ProbeAddress)
+	if err != nil {
+		return c, err
+	}
+	c.ConfigJSON = enriched
+	return c, nil
+}
+
+// sourceAgentIDsForReachabilityTarget returns agents assigned to agent_reachability
+// checks that target the given agent (so their config can be bumped).
+func (s *Store) sourceAgentIDsForReachabilityTarget(ctx context.Context, targetAgentID int64) ([]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT c.id, c.config_json, a.agent_id
+		FROM checks c
+		INNER JOIN check_assignments a ON a.check_id = c.id
+		WHERE c.type = ?
+	`, models.CheckTypeAgentReachability)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []int64
+	for rows.Next() {
+		var checkID, agentID int64
+		var cfgJSON string
+		if err := rows.Scan(&checkID, &cfgJSON, &agentID); err != nil {
+			return nil, err
+		}
+		var cfg struct {
+			TargetAgentID int64 `json:"target_agent_id"`
+		}
+		if err := json.Unmarshal([]byte(cfgJSON), &cfg); err != nil {
+			continue
+		}
+		if cfg.TargetAgentID == targetAgentID {
+			out = append(out, agentID)
+		}
+	}
+	return uniqueIDs(out), rows.Err()
 }
 
 // ListCheckIDsAssignedToAgents returns distinct check IDs assigned to any of the given agents.
@@ -609,6 +717,9 @@ func (s *Store) CreateCheck(ctx context.Context, in CreateCheckInput) (*models.C
 	if err := validateCheckInput(in.Name, in.Type, in.Config, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, in.AgentIDs); err != nil {
 		return nil, err
 	}
+	if err := s.validateReachabilityTarget(ctx, in.Type, in.Config); err != nil {
+		return nil, err
+	}
 	cfg := string(in.Config)
 	if cfg == "" {
 		cfg = "{}"
@@ -658,6 +769,9 @@ type UpdateCheckInput struct {
 // UpdateCheck replaces check fields and assignments.
 func (s *Store) UpdateCheck(ctx context.Context, id int64, in UpdateCheckInput) (*models.Check, error) {
 	if err := validateCheckInput(in.Name, in.Type, in.Config, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, in.AgentIDs); err != nil {
+		return nil, err
+	}
+	if err := s.validateReachabilityTarget(ctx, in.Type, in.Config); err != nil {
 		return nil, err
 	}
 	cfg := string(in.Config)
@@ -768,18 +882,49 @@ func uniqueIDs(ids []int64) []int64 {
 	return out
 }
 
+func (s *Store) validateReachabilityTarget(ctx context.Context, typ string, config json.RawMessage) error {
+	if typ != models.CheckTypeAgentReachability {
+		return nil
+	}
+	if len(config) == 0 {
+		config = json.RawMessage(`{}`)
+	}
+	var cfg probes.AgentReachabilityConfig
+	if err := json.Unmarshal(config, &cfg); err != nil {
+		return fmt.Errorf("invalid agent_reachability config: %w", err)
+	}
+	target, err := s.GetAgent(ctx, cfg.TargetAgentID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return fmt.Errorf("target agent %d not found", cfg.TargetAgentID)
+		}
+		return err
+	}
+	if target.ProbeAddress == nil || strings.TrimSpace(*target.ProbeAddress) == "" {
+		return fmt.Errorf("target agent %q has no probe_address configured", target.Name)
+	}
+	if _, err := probes.ParseProbeAddress(*target.ProbeAddress); err != nil {
+		return fmt.Errorf("target probe_address: %w", err)
+	}
+	return nil
+}
+
 func validateCheckInput(name, typ string, config json.RawMessage, interval, timeout, retries, failThreshold int, agentIDs []int64) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return fmt.Errorf("name is required")
 	}
 	switch typ {
-	case models.CheckTypeHTTP, models.CheckTypeTCP:
+	case models.CheckTypeHTTP, models.CheckTypeTCP, models.CheckTypeICMP,
+		models.CheckTypeDNS, models.CheckTypeSSL, models.CheckTypeAgentReachability:
 	default:
-		return fmt.Errorf("type must be http or tcp")
+		return fmt.Errorf("type must be http, tcp, icmp, dns, ssl, or agent_reachability")
 	}
 	if len(config) > 0 && !json.Valid(config) {
 		return fmt.Errorf("config_json must be valid json")
+	}
+	if err := validateCheckConfig(typ, config); err != nil {
+		return err
 	}
 	if interval < 5 {
 		return fmt.Errorf("interval_sec must be >= 5")
@@ -795,6 +940,75 @@ func validateCheckInput(name, typ string, config json.RawMessage, interval, time
 	}
 	if len(agentIDs) == 0 {
 		return fmt.Errorf("at least one agent assignment is required")
+	}
+	return nil
+}
+
+func validateCheckConfig(typ string, config json.RawMessage) error {
+	if len(config) == 0 {
+		config = json.RawMessage(`{}`)
+	}
+	switch typ {
+	case models.CheckTypeHTTP:
+		var cfg probes.HTTPConfig
+		if err := json.Unmarshal(config, &cfg); err != nil {
+			return fmt.Errorf("invalid http config: %w", err)
+		}
+		if strings.TrimSpace(cfg.URL) == "" {
+			return fmt.Errorf("url is required")
+		}
+	case models.CheckTypeTCP:
+		var cfg probes.TCPConfig
+		if err := json.Unmarshal(config, &cfg); err != nil {
+			return fmt.Errorf("invalid tcp config: %w", err)
+		}
+		if strings.TrimSpace(cfg.Host) == "" {
+			return fmt.Errorf("host is required")
+		}
+		if cfg.Port <= 0 || cfg.Port > 65535 {
+			return fmt.Errorf("port must be 1-65535")
+		}
+	case models.CheckTypeICMP:
+		var cfg probes.ICMPConfig
+		if err := json.Unmarshal(config, &cfg); err != nil {
+			return fmt.Errorf("invalid icmp config: %w", err)
+		}
+		if strings.TrimSpace(cfg.Host) == "" {
+			return fmt.Errorf("host is required")
+		}
+	case models.CheckTypeDNS:
+		var cfg probes.DNSConfig
+		if err := json.Unmarshal(config, &cfg); err != nil {
+			return fmt.Errorf("invalid dns config: %w", err)
+		}
+		if strings.TrimSpace(cfg.Name) == "" {
+			return fmt.Errorf("name is required")
+		}
+	case models.CheckTypeSSL:
+		var cfg probes.SSLConfig
+		if err := json.Unmarshal(config, &cfg); err != nil {
+			return fmt.Errorf("invalid ssl config: %w", err)
+		}
+		if strings.TrimSpace(cfg.Host) == "" {
+			return fmt.Errorf("host is required")
+		}
+	case models.CheckTypeAgentReachability:
+		var cfg probes.AgentReachabilityConfig
+		if err := json.Unmarshal(config, &cfg); err != nil {
+			return fmt.Errorf("invalid agent_reachability config: %w", err)
+		}
+		if cfg.TargetAgentID <= 0 {
+			return fmt.Errorf("target_agent_id is required")
+		}
+		method := strings.ToLower(strings.TrimSpace(cfg.Method))
+		if method == "" {
+			method = "icmp"
+		}
+		switch method {
+		case "icmp", "tcp", "http", "https":
+		default:
+			return fmt.Errorf("method must be icmp, tcp, or http")
+		}
 	}
 	return nil
 }

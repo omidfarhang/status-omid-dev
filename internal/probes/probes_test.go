@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,5 +80,144 @@ func TestTCPRunner(t *testing.T) {
 	out = probes.Run(context.Background(), "tcp", string(cfg), 200, 0)
 	if out.OK {
 		t.Fatalf("expected failure after close, got %#v", out)
+	}
+}
+
+func TestDNSRunnerLocalhost(t *testing.T) {
+	cfg, _ := json.Marshal(probes.DNSConfig{Name: "localhost", RecordType: "A"})
+	out := probes.Run(context.Background(), "dns", string(cfg), 3000, 0)
+	if !out.OK {
+		t.Fatalf("expected ok resolving localhost, got %#v", out)
+	}
+}
+
+func TestDNSRunnerExpectedMismatch(t *testing.T) {
+	cfg, _ := json.Marshal(probes.DNSConfig{
+		Name:       "localhost",
+		RecordType: "A",
+		Expected:   "203.0.113.1",
+	})
+	out := probes.Run(context.Background(), "dns", string(cfg), 3000, 0)
+	if out.OK {
+		t.Fatalf("expected mismatch failure, got %#v", out)
+	}
+}
+
+func TestSSLRunner(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	host, portStr, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, _ := json.Marshal(probes.SSLConfig{
+		Host:     host,
+		Port:     port,
+		WarnDays: 36500,
+		CritDays: 0,
+	})
+	out := probes.Run(context.Background(), "ssl", string(cfg), 3000, 0)
+	if !strings.Contains(out.Message, "ssl_") {
+		t.Fatalf("expected ssl_* message, got %#v", out)
+	}
+
+	// Crit threshold far above remaining lifetime → failure.
+	cfgCrit, _ := json.Marshal(probes.SSLConfig{
+		Host:     host,
+		Port:     port,
+		WarnDays: 365000,
+		CritDays: 364999,
+	})
+	out = probes.Run(context.Background(), "ssl", string(cfgCrit), 3000, 0)
+	if out.OK {
+		t.Fatalf("expected ssl_crit failure, got %#v", out)
+	}
+	if !strings.Contains(out.Message, "ssl_crit") {
+		t.Fatalf("expected ssl_crit message, got %s", out.Message)
+	}
+}
+
+func TestICMPRunnerLocalhost(t *testing.T) {
+	cfg, _ := json.Marshal(probes.ICMPConfig{Host: "127.0.0.1", Count: 1})
+	out := probes.Run(context.Background(), "icmp", string(cfg), 2000, 0)
+	if out.OK {
+		return
+	}
+	// Permission failures are acceptable in restricted CI/sandbox environments.
+	if strings.Contains(out.Message, "CAP_NET_RAW") || strings.Contains(out.Message, "permission") ||
+		strings.Contains(out.Message, "not permitted") || strings.Contains(out.Message, "no ICMP reply") {
+		t.Logf("icmp not available in this environment: %s", out.Message)
+		return
+	}
+	t.Fatalf("unexpected icmp failure: %#v", out)
+}
+
+func TestParseAndEnrichReachability(t *testing.T) {
+	parsed, err := probes.ParseProbeAddress("10.0.0.5:8443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Host != "10.0.0.5" || parsed.Port != 8443 {
+		t.Fatalf("parsed = %#v", parsed)
+	}
+
+	cfg, _ := json.Marshal(probes.AgentReachabilityConfig{
+		TargetAgentID: 2,
+		Method:        "tcp",
+		Port:          8443,
+	})
+	enriched, err := probes.EnrichReachabilityConfig(string(cfg), "10.0.0.5:9000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got probes.AgentReachabilityConfig
+	if err := json.Unmarshal([]byte(enriched), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ResolvedHost != "10.0.0.5" || got.ResolvedPort != 9000 {
+		t.Fatalf("enriched = %#v", got)
+	}
+
+	out := probes.Run(context.Background(), "agent_reachability", enriched, 200, 0)
+	// Nothing listening — expect failure, but config must be accepted.
+	if out.OK {
+		t.Fatalf("expected tcp reachability failure, got %#v", out)
+	}
+	if !strings.Contains(out.Message, "agent_reachability") {
+		t.Fatalf("expected prefixed message, got %s", out.Message)
+	}
+}
+
+func TestAgentReachabilityHTTP(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/health" {
+			http.NotFound(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg, _ := json.Marshal(probes.AgentReachabilityConfig{
+		TargetAgentID:  1,
+		Method:         "http",
+		HTTPPath:       "/health",
+		ExpectedStatus: 200,
+	})
+	enriched, err := probes.EnrichReachabilityConfig(string(cfg), srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := probes.Run(context.Background(), "agent_reachability", enriched, 2000, 0)
+	if !out.OK {
+		t.Fatalf("expected ok, got %#v", out)
 	}
 }

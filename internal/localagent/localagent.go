@@ -145,8 +145,16 @@ func (a *Agent) tick(ctx context.Context, now time.Time) {
 }
 
 func (a *Agent) runOne(ctx context.Context, agentID int64, c *models.Check) {
-	out := probes.Run(ctx, c.Type, c.ConfigJSON, c.TimeoutMs, c.Retries)
-	if err := a.Scheduler.IngestOutcome(ctx, c.ID, agentID, out.OK, out.LatencyMs, out.Message, time.Now().UTC()); err != nil {
-		log.Printf("localagent: ingest check %d: %v", c.ID, err)
+	check := *c
+	if enriched, err := a.Store.EnrichCheckForExecution(ctx, check); err != nil {
+		msg := err.Error()
+		_ = a.Scheduler.IngestOutcome(ctx, c.ID, agentID, false, 0, msg, time.Now().UTC())
+		return
+	} else {
+		check = enriched
+	}
+	out := probes.Run(ctx, check.Type, check.ConfigJSON, check.TimeoutMs, check.Retries)
+	if err := a.Scheduler.IngestOutcome(ctx, check.ID, agentID, out.OK, out.LatencyMs, out.Message, time.Now().UTC()); err != nil {
+		log.Printf("localagent: ingest check %d: %v", check.ID, err)
 	}
 }
