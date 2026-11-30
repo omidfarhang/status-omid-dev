@@ -1,9 +1,14 @@
 # Binaries / build
 /bin/
 /dist/
+/server
 *.exe
 *.test
+*.out
+
+# Runtime data (server default ./data, agent default ./agent-data)
 /data/
+/agent-data/
 
 # Go
 /vendor/
@@ -14,8 +19,12 @@ web/dist/
 
 # Env / IDE
 .env
-.env.local
+.env.*
+!.env.example
+!deploy/.env.example
 .idea/
 .vscode/
+.cursor/
+.claude/
 *.swp
 .DS_Store
