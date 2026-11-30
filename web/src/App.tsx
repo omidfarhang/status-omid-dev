@@ -3,11 +3,8 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AdminShell } from "@/components/AdminShell";
 import { api, type MeResponse, type User } from "@/lib/api";
 import { applyTheme, loadStoredTheme } from "@/lib/theme";
-import {
-  OverviewPage,
-  PlaceholderPage,
-  SettingsPage,
-} from "@/pages/AdminPages";
+import { OverviewPage, SettingsPage } from "@/pages/AdminPages";
+import { StatusPageAdmin } from "@/pages/StatusPage";
 import {
   AgentCreatePage,
   AgentDetailPage,
@@ -108,10 +105,7 @@ export default function App() {
         <Route path="incidents" element={<IncidentsListPage />} />
         <Route path="incidents/:id" element={<IncidentDetailPage />} />
         <Route path="alerts/*" element={<AlertsRoutes />} />
-        <Route
-          path="status-page"
-          element={<PlaceholderPage title="Status page" subtitle="Configure the public page at /." />}
-        />
+        <Route path="status-page" element={<StatusPageAdmin />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
 

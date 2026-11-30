@@ -11,12 +11,47 @@ export type MeResponse = {
   authenticated: boolean;
 };
 
+export type PublicDayCell = {
+  date: string;
+  status: "operational" | "incident" | "no_data" | string;
+  uptime_pct?: number;
+  incident_count?: number;
+};
+
+export type PublicComponent = {
+  id: number;
+  name: string;
+  status: string;
+  state: string;
+  day_strip: PublicDayCell[];
+};
+
+export type PublicIncident = {
+  id: number;
+  check_id: number;
+  check_name: string;
+  status: string;
+  opened_at: string;
+  resolved_at?: string | null;
+  summary?: string;
+  updates: IncidentUpdate[];
+};
+
 export type PublicStatus = {
   title: string;
   blurb: string;
   overall: string;
+  overall_label: string;
+  components: PublicComponent[];
+  incidents: PublicIncident[];
   setup_needed?: boolean;
   message?: string;
+};
+
+export type StatusPageConfig = {
+  title: string;
+  blurb: string;
+  check_ids: number[];
 };
 
 export type HistoryBucket = {
@@ -212,6 +247,9 @@ export const api = {
     }),
   logout: () => request<{ status: string }>("/api/logout", { method: "POST" }),
   publicStatus: () => request<PublicStatus>("/api/public/status"),
+  getStatusPage: () => request<StatusPageConfig>("/api/status-page"),
+  putStatusPage: (body: StatusPageConfig) =>
+    request<StatusPageConfig>("/api/status-page", { method: "PUT", body: JSON.stringify(body) }),
   overview: (window = "7d") => request<Overview>(`/api/overview?window=${encodeURIComponent(window)}`),
   settings: () => request<Record<string, string>>("/api/settings"),
   listChecks: () => request<Check[]>("/api/checks"),

@@ -34,10 +34,10 @@ const (
 
 // Alert rule triggers.
 const (
-	TriggerDown      = "down"
-	TriggerRecovery  = "recovery"
-	TriggerSSLWarn   = "ssl_warn"
-	TriggerSSLCrit   = "ssl_crit"
+	TriggerDown     = "down"
+	TriggerRecovery = "recovery"
+	TriggerSSLWarn  = "ssl_warn"
+	TriggerSSLCrit  = "ssl_crit"
 )
 
 // User is an admin account.
@@ -113,15 +113,15 @@ type CheckRuntime struct {
 
 // Result is one probe outcome.
 type Result struct {
-	ID         string    `json:"id"`
-	CheckID    int64     `json:"check_id"`
-	AgentID    int64     `json:"agent_id"`
-	AgentName  string    `json:"agent_name,omitempty"`
-	OK         bool      `json:"ok"`
-	LatencyMs  *int      `json:"latency_ms,omitempty"`
-	Message    string    `json:"message,omitempty"`
-	CheckedAt  time.Time `json:"checked_at"`
-	CreatedAt  time.Time `json:"created_at,omitempty"`
+	ID        string    `json:"id"`
+	CheckID   int64     `json:"check_id"`
+	AgentID   int64     `json:"agent_id"`
+	AgentName string    `json:"agent_name,omitempty"`
+	OK        bool      `json:"ok"`
+	LatencyMs *int      `json:"latency_ms,omitempty"`
+	Message   string    `json:"message,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
+	CreatedAt time.Time `json:"created_at,omitempty"`
 }
 
 // Incident is an outage window for a check.
@@ -220,20 +220,76 @@ type CheckDetail struct {
 
 // HistoryBucket is one day (or hour) of overview history.
 type HistoryBucket struct {
-	Bucket         string  `json:"bucket"`
-	UptimePct      float64 `json:"uptime_pct"`
-	ResultTotal    int     `json:"result_total"`
-	ResultOK       int     `json:"result_ok"`
-	IncidentsOpened int    `json:"incidents_opened"`
+	Bucket          string  `json:"bucket"`
+	UptimePct       float64 `json:"uptime_pct"`
+	ResultTotal     int     `json:"result_total"`
+	ResultOK        int     `json:"result_ok"`
+	IncidentsOpened int     `json:"incidents_opened"`
 }
 
-// PublicStatus is a stub payload for the public status page API.
+// Public-facing component / overall statuses (GitHub Status–like).
+const (
+	PublicOperational   = "operational"
+	PublicDegraded      = "degraded"
+	PublicPartialOutage = "partial_outage"
+	PublicMajorOutage   = "major_outage"
+	PublicMaintenance   = "maintenance"
+	PublicUnknown       = "unknown"
+)
+
+// Day-strip cell statuses.
+const (
+	DayOperational = "operational"
+	DayIncident    = "incident"
+	DayNoData      = "no_data"
+)
+
+// StatusPageConfig is the admin-editable main status page settings.
+type StatusPageConfig struct {
+	Title    string  `json:"title"`
+	Blurb    string  `json:"blurb"`
+	CheckIDs []int64 `json:"check_ids"`
+}
+
+// PublicDayCell is one day in a component's ~90-day history strip.
+type PublicDayCell struct {
+	Date          string   `json:"date"`
+	Status        string   `json:"status"` // operational | incident | no_data
+	UptimePct     *float64 `json:"uptime_pct,omitempty"`
+	IncidentCount int      `json:"incident_count,omitempty"`
+}
+
+// PublicComponent is one check row on the public status page.
+type PublicComponent struct {
+	ID       int64           `json:"id"`
+	Name     string          `json:"name"`
+	Status   string          `json:"status"` // operational | degraded | major_outage | maintenance | unknown
+	State    string          `json:"state"`  // raw check state
+	DayStrip []PublicDayCell `json:"day_strip"`
+}
+
+// PublicIncident is a past/open incident for the public page.
+type PublicIncident struct {
+	ID         int64            `json:"id"`
+	CheckID    int64            `json:"check_id"`
+	CheckName  string           `json:"check_name"`
+	Status     string           `json:"status"`
+	OpenedAt   time.Time        `json:"opened_at"`
+	ResolvedAt *time.Time       `json:"resolved_at,omitempty"`
+	Summary    string           `json:"summary,omitempty"`
+	Updates    []IncidentUpdate `json:"updates"`
+}
+
+// PublicStatus is the unauthenticated public status page payload.
 type PublicStatus struct {
-	Title       string `json:"title"`
-	Blurb       string `json:"blurb"`
-	Overall     string `json:"overall"`
-	SetupNeeded bool   `json:"setup_needed,omitempty"`
-	Message     string `json:"message,omitempty"`
+	Title        string            `json:"title"`
+	Blurb        string            `json:"blurb"`
+	Overall      string            `json:"overall"`
+	OverallLabel string            `json:"overall_label"`
+	Components   []PublicComponent `json:"components"`
+	Incidents    []PublicIncident  `json:"incidents"`
+	SetupNeeded  bool              `json:"setup_needed,omitempty"`
+	Message      string            `json:"message,omitempty"`
 }
 
 // Overview is the admin overview payload.

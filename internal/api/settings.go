@@ -1,11 +1,8 @@
 package api
 
 import (
-	"database/sql"
 	"net/http"
 	"strconv"
-
-	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
 // HandleGetSettings returns key/value settings (auth required).
@@ -111,31 +108,6 @@ func (s *Server) HandlePatchSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.HandleGetSettings(w, r)
-}
-
-// HandlePublicStatus returns a stub public status payload (no auth).
-func (s *Server) HandlePublicStatus(w http.ResponseWriter, r *http.Request) {
-	var title, blurb string
-	err := s.DB.QueryRowContext(r.Context(),
-		`SELECT title, blurb FROM status_page WHERE id = 1`,
-	).Scan(&title, &blurb)
-	if err != nil && err != sql.ErrNoRows {
-		writeError(w, http.StatusInternalServerError, "failed to load status page")
-		return
-	}
-	if title == "" {
-		title = "Status"
-	}
-
-	needs, _ := s.Auth.NeedsSetup(r.Context())
-	payload := models.PublicStatus{
-		Title:       title,
-		Blurb:       blurb,
-		Overall:     "unknown",
-		SetupNeeded: needs,
-		Message:     "Monitoring is being configured.",
-	}
-	writeJSON(w, http.StatusOK, payload)
 }
 
 // HandleOverview returns dashboard counts, recent problems, and history charts (auth required).

@@ -202,15 +202,6 @@ export function OverviewPage() {
   );
 }
 
-export function PlaceholderPage({ title, subtitle }: { title: string; subtitle: string }) {
-  return (
-    <div className="space-y-6">
-      <PageHeader title={title} subtitle={subtitle} />
-      <EmptyHint>This section lands in a later milestone.</EmptyHint>
-    </div>
-  );
-}
-
 export function SettingsPage() {
   const [settings, setSettings] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState<string | null>(null);

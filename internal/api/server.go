@@ -83,6 +83,9 @@ func (s *Server) NewRouter() http.Handler {
 			r.Get("/alerts/rules/{id}", s.HandleGetAlertRule)
 			r.Put("/alerts/rules/{id}", s.HandleUpdateAlertRule)
 			r.Delete("/alerts/rules/{id}", s.HandleDeleteAlertRule)
+
+			r.Get("/status-page", s.HandleGetStatusPage)
+			r.Put("/status-page", s.HandlePutStatusPage)
 		})
 	})
 
