@@ -2,7 +2,7 @@
 
 Self-hosted uptime and network status monitoring from a single control plane, with agents on remote hosts.
 
-This document is the product baseline for the **shipped v1**. Implementation lives in this repository; see [architecture.md](architecture.md) and [deploy.md](deploy.md) for how it runs.
+This document defines **Status 1.0.0**. Implementation lives in this repository; see [architecture.md](architecture.md) and [deploy.md](deploy.md) for how it runs.
 
 ## Problem
 
@@ -16,20 +16,20 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 
 ## Goals
 
-| ID | Goal | Status |
-|----|------|--------|
-| G1 | Install main on one server; install agents on others with minimal setup | Shipped |
-| G2 | Configure checks only on main; assign each check to one or more agents; agents receive work and report results | Shipped |
-| G3 | Support HTTP(S), ICMP, TCP, DNS, and SSL expiry from agents (and from main as a built-in local checker) | Shipped |
-| G3a | Support agent-to-agent monitoring: from main, define checks where agent A probes whether it can reach agent B | Shipped |
-| G4 | Dashboard: live status, latency, uptime %, incident timeline | Shipped |
-| G5 | Alerts via email (SMTP) and generic webhook (Slack/Discord via webhook URL) | Shipped |
-| G6 | Public read-only status page on main at `/` (GitHub Status–like) for selected checks; admin under `/admin` | Shipped |
-| G6a | Optional per-agent public status page (disabled by default), served from the agent’s local database | Shipped |
-| G7 | Self-hosted; agents initiate outbound control to main (NAT/firewall friendly) | Shipped |
-| G8 | Agents keep a durable local store so hours of results survive main outages and replay on reconnect | Shipped |
+| ID | Goal |
+|----|------|
+| G1 | Install main on one server; install agents on others with minimal setup |
+| G2 | Configure checks only on main; assign each check to one or more agents; agents receive work and report results |
+| G3 | Support HTTP(S), ICMP, TCP, DNS, and SSL expiry from agents (and from main as a built-in local checker) |
+| G3a | Support agent-to-agent monitoring: from main, define checks where agent A probes whether it can reach agent B |
+| G4 | Dashboard: live status, latency, uptime %, incident timeline |
+| G5 | Alerts via email (SMTP) and generic webhook (Slack/Discord via webhook URL) |
+| G6 | Public read-only status page on main at `/` (GitHub Status–like) for selected checks; admin under `/admin` |
+| G6a | Optional per-agent public status page (disabled by default), served from the agent’s local database |
+| G7 | Self-hosted; agents initiate outbound control to main (NAT/firewall friendly) |
+| G8 | Agents keep a durable local store so hours of results survive main outages and replay on reconnect |
 
-## Non-goals (v1)
+## Non-goals (1.0.0)
 
 - Full APM, application metrics, or log aggregation (not a Datadog replacement)
 - Synthetic browser scripts / full user-journey automation (HTTP request chains are supported; browser automation is not)
@@ -80,7 +80,7 @@ Comparable products for framing: Uptime Kuma (single-node UX), Prometheus blackb
 
 ## Related docs
 
-- [Feature list](features.md) — shipped MVP vs later
+- [Feature list](features.md) — 1.0.0 vs later
 - [Architecture](architecture.md) — components and agent protocol
 - [User stories](user-stories.md) — acceptance criteria
 - [UI sitemap](ui-sitemap.md) — admin + public IA

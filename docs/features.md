@@ -1,8 +1,8 @@
 # Feature List — Status
 
-Features are split into **Shipped (v1)** and **Later**. The shipped set is implemented in this repository unless noted otherwise.
+Features are split into **1.0.0** and **Later**. The 1.0.0 set is implemented in this repository unless noted otherwise.
 
-## Shipped (v1)
+## 1.0.0
 
 ### Core and agents
 

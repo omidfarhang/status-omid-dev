@@ -18,7 +18,7 @@ import (
 )
 
 // Version is reported on hello/heartbeat (override via -ldflags).
-var Version = "0.1.0"
+var Version = "1.0.0"
 
 // parseLabelsEnv parses STATUS_LABELS JSON object into string map.
 func parseLabelsEnv(raw string) map[string]string {
