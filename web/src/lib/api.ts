@@ -42,6 +42,14 @@ export type Agent = {
   config_version: number;
   created_at: string;
   assigned_check_ids?: number[];
+  /** Plaintext enrollment token; present only on create/rotate responses. */
+  token?: string;
+};
+
+export type AgentInput = {
+  name: string;
+  labels_json: string;
+  probe_address?: string | null;
 };
 
 export type Check = {
@@ -154,4 +162,12 @@ export const api = {
     request<{ status: string }>(`/api/checks/${id}`, { method: "DELETE" }),
   listAgents: () => request<Agent[]>("/api/agents"),
   getAgent: (id: number) => request<Agent>(`/api/agents/${id}`),
+  createAgent: (body: AgentInput) =>
+    request<Agent>("/api/agents", { method: "POST", body: JSON.stringify(body) }),
+  updateAgent: (id: number, body: AgentInput) =>
+    request<Agent>(`/api/agents/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  rotateAgentToken: (id: number) =>
+    request<Agent>(`/api/agents/${id}/rotate-token`, { method: "POST" }),
+  deleteAgent: (id: number) =>
+    request<{ status: string }>(`/api/agents/${id}`, { method: "DELETE" }),
 };

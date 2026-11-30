@@ -1,6 +1,225 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { api, type Agent } from "@/lib/api";
+import { FormEvent, useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api, type Agent, type AgentInput, type Check } from "@/lib/api";
+
+function PageHeader({
+  title,
+  subtitle,
+  action,
+}: {
+  title: string;
+  subtitle: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          {title}
+        </h1>
+        <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
+          {subtitle}
+        </p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+const field = "mt-1 w-full rounded-md border px-3 py-2";
+const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+
+function installSnippet(publicURL: string, token: string): string {
+  const base = (publicURL || window.location.origin).replace(/\/$/, "");
+  return `docker pull ghcr.io/omidfarhang/status-omid-dev/agent:latest
+docker run -d --restart unless-stopped \\
+  -e STATUS_URL=${base} \\
+  -e STATUS_TOKEN=${token} \\
+  -e DATA_DIR=/data \\
+  -v status-agent-data:/data \\
+  ghcr.io/omidfarhang/status-omid-dev/agent:latest`;
+}
+
+function TokenReveal({
+  token,
+  publicURL,
+  title,
+}: {
+  token: string;
+  publicURL: string;
+  title: string;
+}) {
+  const snippet = installSnippet(publicURL, token);
+  const [copied, setCopied] = useState<"token" | "snippet" | null>(null);
+
+  async function copy(kind: "token" | "snippet", text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(kind);
+      window.setTimeout(() => setCopied(null), 2000);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return (
+    <div
+      className="space-y-4 rounded-2xl border p-6"
+      style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+    >
+      <div>
+        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          {title}
+        </h2>
+        <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+          Copy it now — it will not be shown again.
+        </p>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            STATUS_TOKEN
+          </span>
+          <button
+            type="button"
+            className="text-xs hover:underline"
+            style={{ color: "var(--accent)" }}
+            onClick={() => void copy("token", token)}
+          >
+            {copied === "token" ? "Copied" : "Copy"}
+          </button>
+        </div>
+        <code
+          className="mt-1 block break-all rounded-md border px-3 py-2 text-sm"
+          style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+        >
+          {token}
+        </code>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            Install snippet
+          </span>
+          <button
+            type="button"
+            className="text-xs hover:underline"
+            style={{ color: "var(--accent)" }}
+            onClick={() => void copy("snippet", snippet)}
+          >
+            {copied === "snippet" ? "Copied" : "Copy"}
+          </button>
+        </div>
+        <pre
+          className="mt-1 overflow-x-auto rounded-md border p-3 text-xs"
+          style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+        >
+          {snippet}
+        </pre>
+        <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+          Or run the agent binary with{" "}
+          <code>STATUS_URL</code>, <code>STATUS_TOKEN</code>, and optional{" "}
+          <code>DATA_DIR</code> (default <code>./agent-data</code>). See{" "}
+          <code>docs/deploy.md</code> for full install notes.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+type FormState = {
+  name: string;
+  labels_json: string;
+  probe_address: string;
+};
+
+function toInput(form: FormState): AgentInput {
+  const labels = form.labels_json.trim() || "{}";
+  const probe = form.probe_address.trim();
+  return {
+    name: form.name.trim(),
+    labels_json: labels,
+    probe_address: probe ? probe : null,
+  };
+}
+
+function AgentForm({
+  initial,
+  submitLabel,
+  onSubmit,
+}: {
+  initial: FormState;
+  submitLabel: string;
+  onSubmit: (input: AgentInput) => Promise<void>;
+}) {
+  const [form, setForm] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await onSubmit(toInput(form));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "save failed");
+      setSaving(false);
+      return;
+    }
+    setSaving(false);
+  }
+
+  return (
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6 max-w-2xl">
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+
+      <label className="block text-sm">
+        Name
+        <input
+          className={field}
+          style={fieldStyle}
+          value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          required
+        />
+      </label>
+
+      <label className="block text-sm">
+        Labels (JSON)
+        <input
+          className={field}
+          style={fieldStyle}
+          value={form.labels_json}
+          onChange={(e) => setForm({ ...form, labels_json: e.target.value })}
+          placeholder='{"region":"eu"}'
+        />
+      </label>
+
+      <label className="block text-sm">
+        Probe address (optional)
+        <input
+          className={field}
+          style={fieldStyle}
+          value={form.probe_address}
+          onChange={(e) => setForm({ ...form, probe_address: e.target.value })}
+          placeholder="host:port or URL for agent-to-agent checks"
+        />
+      </label>
+
+      <button
+        type="submit"
+        disabled={saving}
+        className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
+        style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+      >
+        {saving ? "Saving…" : submitLabel}
+      </button>
+    </form>
+  );
+}
 
 export function AgentsListPage() {
   const [agents, setAgents] = useState<Agent[] | null>(null);
@@ -15,17 +234,36 @@ export function AgentsListPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          Agents
-        </h1>
-        <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-          Local and remote agent inventory. Remote enrollment arrives in a later phase.
-        </p>
-      </div>
+      <PageHeader
+        title="Agents"
+        subtitle="Local and remote checkers that run assigned monitors."
+        action={
+          <Link
+            to="/admin/agents/new"
+            className="rounded-md px-3 py-2 text-sm font-medium"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+          >
+            Add agent
+          </Link>
+        }
+      />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       {!agents ? (
         <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+      ) : agents.length === 0 ? (
+        <div
+          className="rounded-2xl border border-dashed p-8 text-center"
+          style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
+        >
+          <p>No agents yet.</p>
+          <Link
+            to="/admin/agents/new"
+            className="mt-4 inline-block rounded-md px-3 py-2 text-sm font-medium"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+          >
+            Add your first agent
+          </Link>
+        </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
           <table className="w-full min-w-[560px] text-left text-sm">
@@ -69,35 +307,219 @@ export function AgentsListPage() {
   );
 }
 
-export function AgentDetailPage() {
+export function AgentCreatePage() {
+  const navigate = useNavigate();
+  const [created, setCreated] = useState<Agent | null>(null);
+  const [publicURL, setPublicURL] = useState("");
+
+  useEffect(() => {
+    api
+      .settings()
+      .then((s) => setPublicURL(s.public_url || ""))
+      .catch(() => setPublicURL(""));
+  }, []);
+
+  if (created?.token) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={created.name}
+          subtitle="Agent enrolled. Install a remote agent with the token below."
+        />
+        <TokenReveal
+          token={created.token}
+          publicURL={publicURL}
+          title="Enrollment token"
+        />
+        <div className="flex flex-wrap gap-3">
+          <Link
+            to={`/admin/agents/${created.id}`}
+            className="rounded-md px-3 py-2 text-sm font-medium"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+          >
+            View agent
+          </Link>
+          <Link
+            to="/admin/agents"
+            className="rounded-md border px-3 py-2 text-sm"
+            style={{ borderColor: "var(--border)" }}
+          >
+            Back to agents
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Add agent"
+        subtitle="Create a remote agent and get a one-time enrollment token."
+      />
+      <AgentForm
+        initial={{ name: "", labels_json: "{}", probe_address: "" }}
+        submitLabel="Create agent"
+        onSubmit={async (input) => {
+          const a = await api.createAgent(input);
+          setCreated(a);
+          if (!a.token) {
+            navigate(`/admin/agents/${a.id}`);
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+export function AgentEditPage() {
   const { id: idParam } = useParams();
+  const navigate = useNavigate();
   const id = Number(idParam);
-  const [agent, setAgent] = useState<Agent | null>(null);
+  const [initial, setInitial] = useState<FormState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
     api
       .getAgent(id)
-      .then(setAgent)
+      .then((a) => {
+        setInitial({
+          name: a.name,
+          labels_json: a.labels_json || "{}",
+          probe_address: a.probe_address ?? "",
+        });
+      })
       .catch((e: Error) => setError(e.message));
   }, [id]);
 
-  if (error) return <p style={{ color: "var(--danger)" }}>{error}</p>;
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Edit agent" subtitle="Update name, labels, and probe address." />
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {!initial ? (
+        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+      ) : (
+        <AgentForm
+          initial={initial}
+          submitLabel="Save changes"
+          onSubmit={async (input) => {
+            await api.updateAgent(id, input);
+            navigate(`/admin/agents/${id}`);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function AgentDetailPage() {
+  const { id: idParam } = useParams();
+  const navigate = useNavigate();
+  const id = Number(idParam);
+  const [agent, setAgent] = useState<Agent | null>(null);
+  const [checks, setChecks] = useState<Check[]>([]);
+  const [publicURL, setPublicURL] = useState("");
+  const [revealedToken, setRevealedToken] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [rotating, setRotating] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    Promise.all([api.getAgent(id), api.listChecks(), api.settings()])
+      .then(([a, checkList, settings]) => {
+        setAgent(a);
+        setChecks(checkList);
+        setPublicURL(settings.public_url || "");
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [id]);
+
+  async function onRotate() {
+    if (!confirm("Rotate this agent’s token? The previous token stops working immediately.")) {
+      return;
+    }
+    setRotating(true);
+    setError(null);
+    try {
+      const a = await api.rotateAgentToken(id);
+      setAgent(a);
+      setRevealedToken(a.token ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "rotate failed");
+    } finally {
+      setRotating(false);
+    }
+  }
+
+  async function onDelete() {
+    if (!confirm("Delete this agent? Assigned checks will lose this assignee.")) return;
+    await api.deleteAgent(id);
+    navigate("/admin/agents");
+  }
+
+  if (error && !agent) return <p style={{ color: "var(--danger)" }}>{error}</p>;
   if (!agent) return <p style={{ color: "var(--fg-muted)" }}>Loading…</p>;
+
+  const isLocal = agent.slug === "local";
+  const assigned = (agent.assigned_check_ids ?? []).map((cid) => ({
+    id: cid,
+    name: checks.find((c) => c.id === cid)?.name,
+  }));
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          {agent.name}
-        </h1>
-        <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-          {agent.slug === "local"
+      <PageHeader
+        title={agent.name}
+        subtitle={
+          isLocal
             ? "Built-in checker running inside the main server."
-            : "Remote agent (enrollment UI in a later phase)."}
-        </p>
-      </div>
+            : "Remote agent enrolled with a bearer token."
+        }
+        action={
+          <div className="flex flex-wrap gap-2">
+            {!isLocal ? (
+              <>
+                <Link
+                  to={`/admin/agents/${agent.id}/edit`}
+                  className="rounded-md border px-3 py-2 text-sm"
+                  style={{ borderColor: "var(--border)" }}
+                >
+                  Edit
+                </Link>
+                <button
+                  type="button"
+                  disabled={rotating}
+                  className="rounded-md border px-3 py-2 text-sm disabled:opacity-60"
+                  style={{ borderColor: "var(--border)" }}
+                  onClick={() => void onRotate()}
+                >
+                  {rotating ? "Rotating…" : "Rotate token"}
+                </button>
+                <button
+                  type="button"
+                  className="rounded-md px-3 py-2 text-sm"
+                  style={{ color: "var(--danger)" }}
+                  onClick={() => void onDelete()}
+                >
+                  Delete
+                </button>
+              </>
+            ) : null}
+          </div>
+        }
+      />
+
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+
+      {revealedToken ? (
+        <TokenReveal
+          token={revealedToken}
+          publicURL={publicURL}
+          title="New enrollment token"
+        />
+      ) : null}
+
       <dl
         className="grid gap-4 rounded-2xl border p-6 sm:grid-cols-2"
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
@@ -130,16 +552,28 @@ export function AgentDetailPage() {
           </dt>
           <dd className="mt-1 font-medium">{agent.config_version}</dd>
         </div>
+        <div>
+          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            Probe address
+          </dt>
+          <dd className="mt-1 font-medium">{agent.probe_address || "—"}</dd>
+        </div>
+        <div>
+          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            Labels
+          </dt>
+          <dd className="mt-1 font-medium font-mono text-sm">{agent.labels_json || "{}"}</dd>
+        </div>
         <div className="sm:col-span-2">
           <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
             Assigned checks
           </dt>
           <dd className="mt-1 font-medium">
-            {(agent.assigned_check_ids ?? []).length === 0
+            {assigned.length === 0
               ? "None"
-              : (agent.assigned_check_ids ?? []).map((cid) => (
-                  <Link key={cid} to={`/admin/checks/${cid}`} className="mr-3 hover:underline">
-                    #{cid}
+              : assigned.map((c) => (
+                  <Link key={c.id} to={`/admin/checks/${c.id}`} className="mr-3 hover:underline">
+                    {c.name ?? `#${c.id}`}
                   </Link>
                 ))}
           </dd>
