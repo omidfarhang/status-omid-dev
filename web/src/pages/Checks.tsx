@@ -1,7 +1,9 @@
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
+  Bar,
   CartesianGrid,
+  ComposedChart,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -54,16 +56,63 @@ function PageHeader({
   );
 }
 
+const CHECK_TYPES = [
+  { value: "", label: "All types" },
+  { value: "http", label: "HTTP" },
+  { value: "tcp", label: "TCP" },
+  { value: "icmp", label: "ICMP" },
+  { value: "dns", label: "DNS" },
+  { value: "ssl", label: "SSL" },
+  { value: "agent_reachability", label: "Reachability" },
+];
+
+const CHECK_STATES = [
+  { value: "", label: "All states" },
+  { value: "up", label: "Up" },
+  { value: "down", label: "Down" },
+  { value: "unknown", label: "Unknown" },
+  { value: "maintenance", label: "Maintenance" },
+];
+
 export function ChecksListPage() {
   const [checks, setChecks] = useState<Check[] | null>(null);
+  const [agents, setAgents] = useState<Agent[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [stateFilter, setStateFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [agentFilter, setAgentFilter] = useState("");
+
+  const hasFilters = Boolean(stateFilter || typeFilter || agentFilter);
 
   useEffect(() => {
     api
-      .listChecks()
-      .then(setChecks)
-      .catch((e: Error) => setError(e.message));
+      .listAgents()
+      .then(setAgents)
+      .catch(() => setAgents([]));
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setChecks(null);
+    api
+      .listChecks({
+        state: stateFilter || undefined,
+        type: typeFilter || undefined,
+        agent_id: agentFilter ? Number(agentFilter) : undefined,
+      })
+      .then((list) => {
+        if (!cancelled) setChecks(list);
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [stateFilter, typeFilter, agentFilter]);
+
+  const field = "rounded-md border px-3 py-1.5 text-sm";
+  const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
   return (
     <div className="space-y-6">
@@ -81,6 +130,76 @@ export function ChecksListPage() {
         }
       />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">
+          <span className="mb-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+            State
+          </span>
+          <select
+            className={field}
+            style={fieldStyle}
+            value={stateFilter}
+            onChange={(e) => setStateFilter(e.target.value)}
+          >
+            {CHECK_STATES.map((o) => (
+              <option key={o.value || "all"} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="mb-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+            Type
+          </span>
+          <select
+            className={field}
+            style={fieldStyle}
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+          >
+            {CHECK_TYPES.map((o) => (
+              <option key={o.value || "all"} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="mb-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+            Agent
+          </span>
+          <select
+            className={field}
+            style={fieldStyle}
+            value={agentFilter}
+            onChange={(e) => setAgentFilter(e.target.value)}
+          >
+            <option value="">All agents</option>
+            {agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {hasFilters ? (
+          <button
+            type="button"
+            className="text-sm underline-offset-2 hover:underline"
+            style={{ color: "var(--fg-muted)" }}
+            onClick={() => {
+              setStateFilter("");
+              setTypeFilter("");
+              setAgentFilter("");
+            }}
+          >
+            Clear filters
+          </button>
+        ) : null}
+      </div>
+
       {!checks ? (
         <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
       ) : checks.length === 0 ? (
@@ -88,14 +207,16 @@ export function ChecksListPage() {
           className="rounded-2xl border border-dashed p-8 text-center"
           style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
         >
-          <p>No checks yet.</p>
-          <Link
-            to="/admin/checks/new"
-            className="mt-4 inline-block rounded-md px-3 py-2 text-sm font-medium"
-            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-          >
-            Create your first check
-          </Link>
+          <p>{hasFilters ? "No checks match these filters." : "No checks yet."}</p>
+          {!hasFilters ? (
+            <Link
+              to="/admin/checks/new"
+              className="mt-4 inline-block rounded-md px-3 py-2 text-sm font-medium"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+            >
+              Create your first check
+            </Link>
+          ) : null}
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
@@ -832,6 +953,7 @@ export function CheckDetailPage() {
   const highlightIncident = Number(searchParams.get("incident") || 0) || null;
   const navigate = useNavigate();
   const checkId = Number(id);
+  const [histWindow, setHistWindow] = useState("7d");
   const [detail, setDetail] = useState<CheckDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [muteHours, setMuteHours] = useState(2);
@@ -841,7 +963,7 @@ export function CheckDetailPage() {
     let cancelled = false;
     const load = () =>
       api
-        .getCheck(checkId)
+        .getCheck(checkId, histWindow)
         .then((d) => {
           if (!cancelled) setDetail(d);
         })
@@ -854,7 +976,7 @@ export function CheckDetailPage() {
       cancelled = true;
       globalThis.clearInterval(t);
     };
-  }, [checkId]);
+  }, [checkId, histWindow]);
 
   async function onDelete() {
     if (!confirm("Delete this check?")) return;
@@ -866,8 +988,8 @@ export function CheckDetailPage() {
     setMuteBusy(true);
     try {
       const until = new Date(Date.now() + muteHours * 3600 * 1000).toISOString();
-      const d = await api.muteCheck(checkId, until);
-      setDetail(d);
+      await api.muteCheck(checkId, until);
+      setDetail(await api.getCheck(checkId, histWindow));
     } catch (e) {
       setError(e instanceof Error ? e.message : "mute failed");
     } finally {
@@ -878,8 +1000,8 @@ export function CheckDetailPage() {
   async function onUnmute() {
     setMuteBusy(true);
     try {
-      const d = await api.unmuteCheck(checkId);
-      setDetail(d);
+      await api.unmuteCheck(checkId);
+      setDetail(await api.getCheck(checkId, histWindow));
     } catch (e) {
       setError(e instanceof Error ? e.message : "unmute failed");
     } finally {
@@ -903,13 +1025,18 @@ export function CheckDetailPage() {
   }
 
   const latencyData = (stats?.latency ?? []).map((p) => ({
-    t: new Date(p.checked_at).toLocaleTimeString(),
+    t:
+      histWindow === "24h"
+        ? new Date(p.checked_at).toLocaleTimeString()
+        : new Date(p.checked_at).toLocaleString(),
     ms: p.latency_ms,
     ok: p.ok,
   }));
 
   const muted =
     check.mute_until != null && new Date(check.mute_until).getTime() > Date.now();
+
+  const activeUptime = (stats?.uptime ?? []).find((u) => u.window === histWindow);
 
   return (
     <div className="space-y-8">
@@ -962,7 +1089,10 @@ export function CheckDetailPage() {
           <div
             key={u.window}
             className="rounded-2xl border px-4 py-3"
-            style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+            style={{
+              borderColor: histWindow === u.window ? "var(--accent)" : "var(--border)",
+              background: "var(--bg-elevated)",
+            }}
           >
             <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
               Uptime {u.window}
@@ -973,6 +1103,89 @@ export function CheckDetailPage() {
           </div>
         ))}
       </div>
+
+      <section>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              Uptime history
+            </h2>
+            <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+              {activeUptime && activeUptime.total > 0
+                ? `${activeUptime.uptime_pct.toFixed(1)}% over ${histWindow}`
+                : `No samples in ${histWindow}`}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {["24h", "7d", "30d"].map((w) => (
+              <button
+                key={w}
+                type="button"
+                className="rounded-md border px-2.5 py-1 text-xs"
+                style={{
+                  borderColor: "var(--border)",
+                  background: histWindow === w ? "var(--accent)" : "var(--bg-elevated)",
+                  color: histWindow === w ? "var(--accent-fg)" : "inherit",
+                }}
+                onClick={() => setHistWindow(w)}
+              >
+                {w}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div
+          className="mt-3 h-56 rounded-2xl border p-3"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          {(stats?.history?.length ?? 0) === 0 ? (
+            <p
+              className="flex h-full items-center justify-center text-sm"
+              style={{ color: "var(--fg-muted)" }}
+            >
+              No history yet.
+            </p>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={stats?.history ?? []}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
+                <YAxis
+                  yAxisId="left"
+                  domain={[0, 100]}
+                  tick={{ fontSize: 11 }}
+                  stroke="var(--fg-muted)"
+                  unit="%"
+                />
+                <YAxis
+                  yAxisId="right"
+                  orientation="right"
+                  allowDecimals={false}
+                  tick={{ fontSize: 11 }}
+                  stroke="var(--fg-muted)"
+                />
+                <Tooltip />
+                <Line
+                  yAxisId="left"
+                  type="monotone"
+                  dataKey="uptime_pct"
+                  name="Uptime %"
+                  stroke="var(--ok)"
+                  strokeWidth={2}
+                  dot={false}
+                />
+                <Bar
+                  yAxisId="right"
+                  dataKey="incidents_opened"
+                  name="Incidents"
+                  fill="var(--danger)"
+                  opacity={0.55}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </section>
 
       <section
         className="rounded-2xl border p-4"
@@ -1028,7 +1241,7 @@ export function CheckDetailPage() {
 
       <section>
         <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          Latency
+          Latency ({histWindow})
         </h2>
         <div
           className="mt-3 h-48 rounded-2xl border p-3"

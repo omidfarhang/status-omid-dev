@@ -58,13 +58,52 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &created)
 	checkID := int64(created["id"].(float64))
 
-	// Detail
+	// Detail with history window
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/api/checks/"+strconv.FormatInt(checkID, 10), nil)
+	req = httptest.NewRequest(http.MethodGet, "/api/checks/"+strconv.FormatInt(checkID, 10)+"?window=24h", nil)
 	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get check: %d %s", rec.Code, rec.Body.String())
+	}
+	var detail map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &detail)
+	stats, _ := detail["stats"].(map[string]any)
+	if stats == nil {
+		t.Fatalf("expected stats on check detail")
+	}
+	if stats["history_window"] != "24h" {
+		t.Fatalf("expected history_window=24h, got %#v", stats["history_window"])
+	}
+	if _, ok := stats["history"]; !ok {
+		t.Fatalf("expected history buckets on check stats")
+	}
+
+	// List filters: type=http + agent_id
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(
+		http.MethodGet,
+		"/api/checks?type=http&agent_id="+strconv.FormatInt(agentID, 10)+"&state=unknown",
+		nil,
+	)
+	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list filtered: %d %s", rec.Code, rec.Body.String())
+	}
+	var filtered []map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &filtered)
+	if len(filtered) != 1 {
+		t.Fatalf("expected 1 filtered check, got %d", len(filtered))
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/checks?type=tcp", nil)
+	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	h.ServeHTTP(rec, req)
+	_ = json.Unmarshal(rec.Body.Bytes(), &filtered)
+	if len(filtered) != 0 {
+		t.Fatalf("expected no tcp checks, got %d", len(filtered))
 	}
 
 	// Overview has unknown check.

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, type Incident, type IncidentDetail } from "@/lib/api";
+import { api, type Agent, type Check, type Incident, type IncidentDetail } from "@/lib/api";
 
 function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
   return (
@@ -26,13 +26,32 @@ function formatDuration(sec?: number): string {
 
 export function IncidentsListPage() {
   const [status, setStatus] = useState("");
+  const [checkId, setCheckId] = useState("");
+  const [agentId, setAgentId] = useState("");
+  const [checks, setChecks] = useState<Check[]>([]);
+  const [agents, setAgents] = useState<Agent[]>([]);
   const [incidents, setIncidents] = useState<Incident[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    Promise.all([api.listChecks(), api.listAgents()])
+      .then(([c, a]) => {
+        setChecks(c);
+        setAgents(a);
+      })
+      .catch(() => {
+        /* filters optional */
+      });
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     api
-      .listIncidents(status ? { status } : undefined)
+      .listIncidents({
+        status: status || undefined,
+        check_id: checkId ? Number(checkId) : undefined,
+        agent_id: agentId ? Number(agentId) : undefined,
+      })
       .then((list) => {
         if (!cancelled) setIncidents(list);
       })
@@ -42,7 +61,11 @@ export function IncidentsListPage() {
     return () => {
       cancelled = true;
     };
-  }, [status]);
+  }, [status, checkId, agentId]);
+
+  const field = "rounded-md border px-3 py-1.5 text-sm";
+  const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+  const hasExtraFilters = Boolean(checkId || agentId);
 
   return (
     <div className="space-y-6">
@@ -71,10 +94,64 @@ export function IncidentsListPage() {
         ))}
       </div>
 
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">
+          <span className="mb-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+            Check
+          </span>
+          <select
+            className={field}
+            style={fieldStyle}
+            value={checkId}
+            onChange={(e) => setCheckId(e.target.value)}
+          >
+            <option value="">All checks</option>
+            {checks.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="mb-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+            Agent
+          </span>
+          <select
+            className={field}
+            style={fieldStyle}
+            value={agentId}
+            onChange={(e) => setAgentId(e.target.value)}
+          >
+            <option value="">All agents</option>
+            {agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {hasExtraFilters ? (
+          <button
+            type="button"
+            className="text-sm underline-offset-2 hover:underline"
+            style={{ color: "var(--fg-muted)" }}
+            onClick={() => {
+              setCheckId("");
+              setAgentId("");
+            }}
+          >
+            Clear filters
+          </button>
+        ) : null}
+      </div>
+
       {!incidents ? (
         <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
       ) : incidents.length === 0 ? (
-        <Empty>No incidents yet.</Empty>
+        <Empty>
+          {status || hasExtraFilters ? "No incidents match these filters." : "No incidents yet."}
+        </Empty>
       ) : (
         <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
           <table className="w-full min-w-[720px] text-left text-sm">

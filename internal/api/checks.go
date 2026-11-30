@@ -45,9 +45,21 @@ func (req *checkWriteRequest) defaults() {
 	req.Type = strings.ToLower(strings.TrimSpace(req.Type))
 }
 
-// HandleListChecks lists all checks.
+// HandleListChecks lists checks, optionally filtered by state/type/agent_id.
 func (s *Server) HandleListChecks(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.ListChecks(r.Context())
+	f := store.ListChecksFilter{
+		State: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("state"))),
+		Type:  strings.ToLower(strings.TrimSpace(r.URL.Query().Get("type"))),
+	}
+	if v := r.URL.Query().Get("agent_id"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid agent_id")
+			return
+		}
+		f.AgentID = &id
+	}
+	list, err := s.Store.ListChecks(r.Context(), f)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list checks")
 		return
@@ -94,7 +106,8 @@ func (s *Server) HandleGetCheck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
-	detail, err := s.Store.GetCheckDetail(r.Context(), id)
+	window := r.URL.Query().Get("window")
+	detail, err := s.Store.GetCheckDetail(r.Context(), id, window)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "check not found")
 		return

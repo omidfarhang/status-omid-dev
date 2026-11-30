@@ -12,6 +12,7 @@ import (
 // ListIncidentsFilter filters the global incident list.
 type ListIncidentsFilter struct {
 	CheckID *int64
+	AgentID *int64
 	Status  string // open | resolved | empty=all
 	Limit   int
 	Offset  int
@@ -36,6 +37,24 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 	if f.CheckID != nil {
 		q += ` AND i.check_id = ?`
 		args = append(args, *f.CheckID)
+	}
+	if f.AgentID != nil {
+		// Incidents involving this agent: assigned to the check, or reported a failure during the window.
+		q += ` AND (
+			EXISTS (
+				SELECT 1 FROM check_assignments ca
+				WHERE ca.check_id = i.check_id AND ca.agent_id = ?
+			)
+			OR EXISTS (
+				SELECT 1 FROM results r
+				WHERE r.check_id = i.check_id
+				  AND r.agent_id = ?
+				  AND r.ok = 0
+				  AND r.checked_at >= i.opened_at
+				  AND r.checked_at <= COALESCE(i.resolved_at, r.checked_at)
+			)
+		)`
+		args = append(args, *f.AgentID, *f.AgentID)
 	}
 	if f.Status != "" {
 		q += ` AND i.status = ?`

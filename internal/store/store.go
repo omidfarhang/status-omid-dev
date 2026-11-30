@@ -605,13 +605,37 @@ func (s *Store) agentAssignedCheckIDs(ctx context.Context, agentID int64) ([]int
 	return ids, rows.Err()
 }
 
-// ListChecks returns all checks with agent ids.
-func (s *Store) ListChecks(ctx context.Context) ([]models.Check, error) {
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold,
-		       mute_until, state, created_at
-		FROM checks ORDER BY name
-	`)
+// ListChecksFilter filters the checks list.
+type ListChecksFilter struct {
+	State   string // up | down | unknown | maintenance | empty=all
+	Type    string // http | tcp | ... | empty=all
+	AgentID *int64
+}
+
+// ListChecks returns checks with agent ids, optionally filtered.
+func (s *Store) ListChecks(ctx context.Context, f ListChecksFilter) ([]models.Check, error) {
+	q := `
+		SELECT DISTINCT c.id, c.name, c.type, c.config_json, c.interval_sec, c.timeout_ms, c.retries, c.fail_threshold,
+		       c.mute_until, c.state, c.created_at
+		FROM checks c
+	`
+	args := []any{}
+	if f.AgentID != nil {
+		q += ` INNER JOIN check_assignments ca ON ca.check_id = c.id AND ca.agent_id = ?`
+		args = append(args, *f.AgentID)
+	}
+	q += ` WHERE 1=1`
+	if f.State != "" {
+		q += ` AND c.state = ?`
+		args = append(args, f.State)
+	}
+	if f.Type != "" {
+		q += ` AND c.type = ?`
+		args = append(args, f.Type)
+	}
+	q += ` ORDER BY c.name`
+
+	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}

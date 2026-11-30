@@ -228,8 +228,10 @@ type LatencyPoint struct {
 
 // CheckStats is uptime + latency history for check detail.
 type CheckStats struct {
-	Uptime  []UptimeWindow `json:"uptime"`
-	Latency []LatencyPoint `json:"latency"`
+	Uptime        []UptimeWindow  `json:"uptime"`
+	Latency       []LatencyPoint  `json:"latency"`
+	History       []HistoryBucket `json:"history,omitempty"`
+	HistoryWindow string          `json:"history_window,omitempty"`
 }
 
 // CheckDetail is check + per-agent runtime + recent results/incidents.

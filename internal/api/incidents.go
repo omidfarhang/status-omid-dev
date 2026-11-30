@@ -33,6 +33,14 @@ func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 		}
 		f.CheckID = &id
 	}
+	if v := r.URL.Query().Get("agent_id"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid agent_id")
+			return
+		}
+		f.AgentID = &id
+	}
 	list, err := s.Store.ListIncidents(r.Context(), f)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list incidents")

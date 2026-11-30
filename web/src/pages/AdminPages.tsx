@@ -56,13 +56,43 @@ export function OverviewPage() {
     (data?.checks_unknown ?? 0) +
     (data?.checks_maintenance ?? 0);
 
+  const health = overviewHealth(data);
+
   return (
     <div className="space-y-6">
       <PageHeader title="Overview" subtitle="Calm summary of checks, agents, and incidents." />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+
+      <div
+        className="flex flex-wrap items-center gap-4 rounded-2xl border px-5 py-4"
+        style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+      >
+        <div
+          className="h-3 w-3 rounded-full"
+          style={{ background: health.color }}
+          aria-hidden
+        />
+        <div>
+          <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            Overall health
+          </div>
+          <div className="mt-0.5 text-xl font-semibold" style={{ color: health.color }}>
+            {health.label}
+          </div>
+        </div>
+        {data ? (
+          <p className="ml-auto text-sm" style={{ color: "var(--fg-muted)" }}>
+            {data.checks_up} up · {data.checks_down} down · {data.checks_unknown} unknown ·{" "}
+            {data.checks_maintenance} maintenance
+          </p>
+        ) : null}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <Stat label="Checks up" value={data?.checks_up} />
         <Stat label="Checks down" value={data?.checks_down} />
+        <Stat label="Unknown" value={data?.checks_unknown} />
+        <Stat label="Maintenance" value={data?.checks_maintenance} />
         <Stat label="Agents online" value={data?.agents_online} />
         <Stat label="Agents offline" value={data?.agents_offline} />
       </div>
@@ -462,6 +492,30 @@ export function SettingsPage() {
       </form>
     </div>
   );
+}
+
+function overviewHealth(data: Overview | null): { label: string; color: string } {
+  if (!data) {
+    return { label: "Loading…", color: "var(--fg-muted)" };
+  }
+  const total =
+    data.checks_up + data.checks_down + data.checks_unknown + data.checks_maintenance;
+  if (total === 0) {
+    return { label: "No checks configured", color: "var(--fg-muted)" };
+  }
+  if (data.checks_down === total) {
+    return { label: "Major outage", color: "var(--danger)" };
+  }
+  if (data.checks_down > 0) {
+    return { label: "Partial outage", color: "var(--danger)" };
+  }
+  if (data.checks_unknown > 0) {
+    return { label: "Degraded", color: "var(--warn)" };
+  }
+  if (data.checks_maintenance === total) {
+    return { label: "Under maintenance", color: "var(--warn)" };
+  }
+  return { label: "All systems operational", color: "var(--ok)" };
 }
 
 function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {

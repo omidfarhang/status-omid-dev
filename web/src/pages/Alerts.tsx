@@ -71,7 +71,7 @@ export function AlertsRoutes() {
 function ChannelsPage() {
   const [channels, setChannels] = useState<AlertChannel[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<AlertChannel | "new" | null>(null);
 
   const reload = () =>
     api
@@ -93,20 +93,33 @@ function ChannelsPage() {
             type="button"
             className="rounded-md px-3 py-2 text-sm font-medium"
             style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-            onClick={() => setShowForm((v) => !v)}
+            onClick={() => setEditing((v) => (v === "new" ? null : "new"))}
           >
-            {showForm ? "Cancel" : "Add channel"}
+            {editing === "new" ? "Cancel" : "Add channel"}
           </button>
         }
       />
       <AlertsNav />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-      {showForm ? (
+      {editing === "new" ? (
         <ChannelForm
+          key="new"
           onSaved={async () => {
-            setShowForm(false);
+            setEditing(null);
             await reload();
           }}
+          onCancel={() => setEditing(null)}
+        />
+      ) : null}
+      {editing && editing !== "new" ? (
+        <ChannelForm
+          key={editing.id}
+          initial={editing}
+          onSaved={async () => {
+            setEditing(null);
+            await reload();
+          }}
+          onCancel={() => setEditing(null)}
         />
       ) : null}
       {!channels ? (
@@ -132,17 +145,25 @@ function ChannelsPage() {
                   {summarizeConfig(ch)}
                 </div>
               </div>
-              <button
-                type="button"
-                className="text-sm"
-                style={{ color: "var(--danger)" }}
-                onClick={() => {
-                  if (!confirm("Delete this channel?")) return;
-                  void api.deleteAlertChannel(ch.id).then(reload);
-                }}
-              >
-                Delete
-              </button>
+              <div className="flex gap-3 text-sm">
+                <button
+                  type="button"
+                  onClick={() => setEditing(ch)}
+                  className="underline-offset-2 hover:underline"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  style={{ color: "var(--danger)" }}
+                  onClick={() => {
+                    if (!confirm("Delete this channel?")) return;
+                    void api.deleteAlertChannel(ch.id).then(reload);
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -163,16 +184,39 @@ function summarizeConfig(ch: AlertChannel): string {
   }
 }
 
-function ChannelForm({ onSaved }: { onSaved: () => Promise<void> }) {
-  const [type, setType] = useState<"smtp" | "webhook">("webhook");
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [host, setHost] = useState("");
-  const [port, setPort] = useState(587);
-  const [username, setUsername] = useState("");
+function ChannelForm({
+  initial,
+  onSaved,
+  onCancel,
+}: {
+  initial?: AlertChannel;
+  onSaved: () => Promise<void>;
+  onCancel: () => void;
+}) {
+  const editing = Boolean(initial);
+  let initialCfg: Record<string, unknown> = {};
+  if (initial) {
+    try {
+      initialCfg = JSON.parse(initial.config_json || "{}") as Record<string, unknown>;
+    } catch {
+      initialCfg = {};
+    }
+  }
+
+  const [type, setType] = useState<"smtp" | "webhook">(
+    initial?.type === "smtp" ? "smtp" : "webhook",
+  );
+  const [name, setName] = useState(initial?.name ?? "");
+  const [url, setUrl] = useState(String(initialCfg.url ?? ""));
+  const [host, setHost] = useState(String(initialCfg.host ?? ""));
+  const [port, setPort] = useState(Number(initialCfg.port ?? 587));
+  const [username, setUsername] = useState(String(initialCfg.username ?? ""));
   const [password, setPassword] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [passwordSet] = useState(Boolean(initialCfg.password_set));
+  const [from, setFrom] = useState(String(initialCfg.from ?? ""));
+  const [to, setTo] = useState(
+    Array.isArray(initialCfg.to) ? (initialCfg.to as string[]).join(", ") : "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -195,7 +239,11 @@ function ChannelForm({ onSaved }: { onSaved: () => Promise<void> }) {
                 .map((s) => s.trim())
                 .filter(Boolean),
             };
-      await api.createAlertChannel({ type, name, config });
+      if (editing && initial) {
+        await api.updateAlertChannel(initial.id, { type, name, config });
+      } else {
+        await api.createAlertChannel({ type, name, config });
+      }
       await onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "save failed");
@@ -210,6 +258,7 @@ function ChannelForm({ onSaved }: { onSaved: () => Promise<void> }) {
       className="max-w-xl space-y-4 rounded-2xl border p-6"
       style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
     >
+      <h3 className="text-sm font-medium">{editing ? "Edit channel" : "New channel"}</h3>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       <label className="block text-sm">
         Name
@@ -221,6 +270,7 @@ function ChannelForm({ onSaved }: { onSaved: () => Promise<void> }) {
           className={field}
           style={fieldStyle}
           value={type}
+          disabled={editing}
           onChange={(e) => setType(e.target.value as "smtp" | "webhook")}
         >
           <option value="webhook">Webhook</option>
@@ -275,18 +325,29 @@ function ChannelForm({ onSaved }: { onSaved: () => Promise<void> }) {
               style={fieldStyle}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              placeholder={editing && passwordSet ? "Leave blank to keep" : undefined}
             />
           </label>
         </div>
       )}
-      <button
-        type="submit"
-        disabled={saving}
-        className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
-        style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-      >
-        {saving ? "Saving…" : "Create channel"}
-      </button>
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
+          style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+        >
+          {saving ? "Saving…" : editing ? "Save changes" : "Create channel"}
+        </button>
+        <button
+          type="button"
+          className="rounded-md border px-4 py-2 text-sm"
+          style={{ borderColor: "var(--border)" }}
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+      </div>
     </form>
   );
 }
@@ -295,7 +356,7 @@ function RulesPage() {
   const [rules, setRules] = useState<AlertRule[] | null>(null);
   const [channels, setChannels] = useState<AlertChannel[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<AlertRule | "new" | null>(null);
 
   const reload = () =>
     Promise.all([api.listAlertRules(), api.listAlertChannels()])
@@ -319,21 +380,35 @@ function RulesPage() {
             type="button"
             className="rounded-md px-3 py-2 text-sm font-medium"
             style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-            onClick={() => setShowForm((v) => !v)}
+            onClick={() => setEditing((v) => (v === "new" ? null : "new"))}
           >
-            {showForm ? "Cancel" : "Add rule"}
+            {editing === "new" ? "Cancel" : "Add rule"}
           </button>
         }
       />
       <AlertsNav />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-      {showForm ? (
+      {editing === "new" ? (
         <RuleForm
+          key="new"
           channels={channels}
           onSaved={async () => {
-            setShowForm(false);
+            setEditing(null);
             await reload();
           }}
+          onCancel={() => setEditing(null)}
+        />
+      ) : null}
+      {editing && editing !== "new" ? (
+        <RuleForm
+          key={editing.id}
+          channels={channels}
+          initial={editing}
+          onSaved={async () => {
+            setEditing(null);
+            await reload();
+          }}
+          onCancel={() => setEditing(null)}
         />
       ) : null}
       {!rules ? (
@@ -362,17 +437,25 @@ function RulesPage() {
                   {(rule.channel_ids ?? []).join(", ") || "none"}
                 </div>
               </div>
-              <button
-                type="button"
-                className="text-sm"
-                style={{ color: "var(--danger)" }}
-                onClick={() => {
-                  if (!confirm("Delete this rule?")) return;
-                  void api.deleteAlertRule(rule.id).then(reload);
-                }}
-              >
-                Delete
-              </button>
+              <div className="flex gap-3 text-sm">
+                <button
+                  type="button"
+                  onClick={() => setEditing(rule)}
+                  className="underline-offset-2 hover:underline"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  style={{ color: "var(--danger)" }}
+                  onClick={() => {
+                    if (!confirm("Delete this rule?")) return;
+                    void api.deleteAlertRule(rule.id).then(reload);
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -383,16 +466,21 @@ function RulesPage() {
 
 function RuleForm({
   channels,
+  initial,
   onSaved,
+  onCancel,
 }: {
   channels: AlertChannel[];
+  initial?: AlertRule;
   onSaved: () => Promise<void>;
+  onCancel: () => void;
 }) {
-  const [name, setName] = useState("");
-  const [triggers, setTriggers] = useState<string[]>(["down", "recovery"]);
-  const [channelIds, setChannelIds] = useState<number[]>([]);
-  const [cooldown, setCooldown] = useState(300);
-  const [enabled, setEnabled] = useState(true);
+  const editing = Boolean(initial);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [triggers, setTriggers] = useState<string[]>(initial?.triggers ?? ["down", "recovery"]);
+  const [channelIds, setChannelIds] = useState<number[]>(initial?.channel_ids ?? []);
+  const [cooldown, setCooldown] = useState(initial?.cooldown_sec ?? 300);
+  const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -408,13 +496,18 @@ function RuleForm({
     setSaving(true);
     setError(null);
     try {
-      await api.createAlertRule({
+      const body = {
         name,
         triggers,
         channel_ids: channelIds,
         cooldown_sec: cooldown,
         enabled,
-      });
+      };
+      if (editing && initial) {
+        await api.updateAlertRule(initial.id, body);
+      } else {
+        await api.createAlertRule(body);
+      }
       await onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "save failed");
@@ -429,6 +522,7 @@ function RuleForm({
       className="max-w-xl space-y-4 rounded-2xl border p-6"
       style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
     >
+      <h3 className="text-sm font-medium">{editing ? "Edit rule" : "New rule"}</h3>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       <label className="block text-sm">
         Name
@@ -485,14 +579,24 @@ function RuleForm({
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         Enabled
       </label>
-      <button
-        type="submit"
-        disabled={saving}
-        className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
-        style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-      >
-        {saving ? "Saving…" : "Create rule"}
-      </button>
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
+          style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+        >
+          {saving ? "Saving…" : editing ? "Save changes" : "Create rule"}
+        </button>
+        <button
+          type="button"
+          className="rounded-md border px-4 py-2 text-sm"
+          style={{ borderColor: "var(--border)" }}
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+      </div>
     </form>
   );
 }

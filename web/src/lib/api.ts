@@ -184,6 +184,8 @@ export type LatencyPoint = {
 export type CheckStats = {
   uptime: UptimeWindow[];
   latency: LatencyPoint[];
+  history?: HistoryBucket[];
+  history_window?: string;
 };
 
 export type CheckDetail = {
@@ -270,10 +272,18 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
-  listChecks: () => request<Check[]>("/api/checks"),
+  listChecks: (params?: { state?: string; type?: string; agent_id?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.state) q.set("state", params.state);
+    if (params?.type) q.set("type", params.type);
+    if (params?.agent_id) q.set("agent_id", String(params.agent_id));
+    const qs = q.toString();
+    return request<Check[]>(`/api/checks${qs ? `?${qs}` : ""}`);
+  },
   createCheck: (body: CheckInput) =>
     request<Check>("/api/checks", { method: "POST", body: JSON.stringify(body) }),
-  getCheck: (id: number) => request<CheckDetail>(`/api/checks/${id}`),
+  getCheck: (id: number, window = "7d") =>
+    request<CheckDetail>(`/api/checks/${id}?window=${encodeURIComponent(window)}`),
   updateCheck: (id: number, body: CheckInput) =>
     request<Check>(`/api/checks/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteCheck: (id: number) =>
@@ -302,10 +312,11 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
-  listIncidents: (params?: { status?: string; check_id?: number }) => {
+  listIncidents: (params?: { status?: string; check_id?: number; agent_id?: number }) => {
     const q = new URLSearchParams();
     if (params?.status) q.set("status", params.status);
     if (params?.check_id) q.set("check_id", String(params.check_id));
+    if (params?.agent_id) q.set("agent_id", String(params.agent_id));
     const qs = q.toString();
     return request<Incident[]>(`/api/incidents${qs ? `?${qs}` : ""}`);
   },
