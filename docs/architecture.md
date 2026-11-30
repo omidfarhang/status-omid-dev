@@ -1,6 +1,20 @@
 # Architecture — Status
 
-High-level system design for the control plane, agents, hybrid protocol, and data model. This is a requirements-level outline for a later implementation plan—not an API or schema migration spec.
+High-level system design for the control plane, agents, hybrid protocol, and data model. This describes the **running system** in this repository—not a speculative design sketch.
+
+Code map:
+
+| Area | Location |
+|------|----------|
+| Main entry | `cmd/server` |
+| Agent entry | `cmd/agent` |
+| HTTP API, auth, UI routes | `internal/api`, `internal/auth`, `internal/ui` |
+| Store + migrations | `internal/store`, `internal/db/migrations` |
+| Probes | `internal/probes` |
+| Scheduler / incidents / offline / retention | `internal/scheduler` |
+| Alerts | `internal/alerts` |
+| Agent WS hub + local checker | `internal/agentws`, `internal/localagent` |
+| Remote agent | `agent/client`, `agent/runner`, `agent/store`, `agent/statuspage` |
 
 ## System overview
 
@@ -11,7 +25,7 @@ flowchart TB
     API[Control API]
     Scheduler[Scheduler / state machine]
     LocalAgent[Local checker]
-    DB[(SQLite or Postgres)]
+    DB[(SQLite)]
     MainStatus[Main status page]
     UI --> API
     API --> Scheduler
@@ -49,7 +63,7 @@ flowchart TB
 | **Scheduler / state machine** | Evaluates results, opens/closes incidents, triggers alerts, tracks agent liveness |
 | **Local checker** | Built-in agent on main; runs assigned checks without a separate process |
 | **Remote agent** | Outbound client on other hosts; executes probes; durable local DB; optional local status page |
-| **Main database** | Source of truth for config; results, incidents, alert history |
+| **Main database** | Source of truth for config; results, incidents, alert history (SQLite) |
 | **Agent local database** | Minimal durable store: cached assigned config, pending/sent results, local view for optional status page |
 
 ## Trust and network model
@@ -92,12 +106,12 @@ Used when WebSocket cannot be established or is unstable (proxy issues, reconnec
 | Durable result store | Agent writes every result to a local minimal DB (not only memory); default retention ≥ 24h (configurable, enough for multi-hour main outages) |
 | Result replay | While main is unreachable, agent keeps scheduling checks; on reconnect, uploads unsent results in chronological batches with idempotent IDs |
 
-### Message kinds (conceptual)
+### Message kinds
 
 **Main → agent**
 
 - `config_snapshot` — full assigned check set + version
-- `config_updated` — hint to apply new snapshot (or embed delta if implemented later)
+- `config_updated` — hint to apply new snapshot
 - `ping` / keepalive
 
 **Agent → main**
@@ -105,7 +119,7 @@ Used when WebSocket cannot be established or is unstable (proxy issues, reconnec
 - `hello` — agent id, version, labels/capabilities
 - `heartbeat` — liveness timestamp
 - `result` — check outcome (success/fail, latency, message, checked_at)
-- `ack` — optional confirmation of applied config version
+- `ack` — confirmation of applied config version
 
 ## Check execution model
 
@@ -131,11 +145,11 @@ This does not require agents to open a control API to each other—only the same
 
 ### Agent local database
 
-| Concern | Requirement |
-|---------|-------------|
-| Technology | Minimal embedded store (SQLite recommended) beside the agent process |
-| Contents | Assigned config snapshot/version, result rows (sent + pending), optional local incident/status cache for the agent status page |
-| Retention | Default ≥ 24 hours of results; configurable; prune after successful ack from main and/or by age |
+| Concern | Behavior |
+|---------|----------|
+| Technology | SQLite beside the agent process (`agent/store`) |
+| Contents | Assigned config snapshot/version, result rows (sent + pending), optional local status settings |
+| Retention | Default ≥ 24 hours (`STATUS_RETENTION`); prune after successful ack from main and/or by age |
 | Disconnect behavior | Keep running checks for the full retention window; do not drop in-memory-only |
 | Reconnect | Batch upload pending results; main dedupes by result id |
 
@@ -149,7 +163,9 @@ This does not require agents to open a control API to each other—only the same
 
 Main public page is GitHub Status–like (components, day history, past incidents)—see [ui-sitemap.md](ui-sitemap.md). Enabling an agent status page is an admin opt-in pushed in config: listen address/port, title, which of *this agent’s* checks to show.
 
-## Logical data model
+## Data model
+
+Logical entities (see `internal/db/migrations` for schema):
 
 | Entity | Purpose |
 |--------|---------|
@@ -157,20 +173,18 @@ Main public page is GitHub Status–like (components, day history, past incident
 | `agents` | id, name, token_hash, labels, last_seen, version, online state, probe_address |
 | `checks` | type, config JSON, interval, timeout, retries, thresholds; agent-reachability stores target_agent_id + probe method |
 | `check_assignments` | check_id ↔ agent_id (source agents for execution) |
-| `results` | Time-series outcomes; retain raw for N days, rollups longer |
+| `results` | Time-series outcomes; retain raw for N days (`RETENTION_DAYS`) |
 | `incidents` | check_id, opened_at, resolved_at, status, summary |
 | `alert_channels` | SMTP, webhook endpoints |
 | `alert_rules` | What triggers which channel |
 | `alert_events` | Sent/attempted notifications for audit and dedupe |
 | `status_page` | Main public page settings |
 | `status_page_checks` | Which checks appear on main’s public page |
-| `agent_status_page` (config) | Per-agent: enabled (default false), bind, title, visible check ids—pushed in agent config snapshot |
+| Agent status-page config | Per-agent: enabled (default false), bind, title, visible check ids—pushed in agent config snapshot |
 
-**On each agent (local DB, conceptual):** `config_meta`, `assigned_checks`, `results` (with `acked`/`pending`), optional `local_status_settings`.
+**On each agent (local DB):** config meta, assigned checks, results (with acked/pending), optional local status settings.
 
-Exact column types and migrations are left to the implementation plan.
-
-## Deployment sketch
+## Deployment
 
 Full detail: [deploy.md](deploy.md).
 
@@ -180,7 +194,7 @@ Full detail: [deploy.md](deploy.md).
 | **Agent** | Separate hosts: same GHCR `agent` image or static binary + systemd; env `STATUS_URL` + `STATUS_TOKEN`; local data dir for SQLite; optional status-page listen when enabled |
 | **CI** | GitHub Actions builds/pushes `ghcr.io/omidfarhang/status-omid-dev/server` and `.../agent`; server deploy is `git pull && docker compose pull && docker compose up -d` (no on-server `--build`) |
 
-SQLite volume (or optional Postgres service) for main; agent volume for the minimal local DB.
+SQLite volume for main; agent volume for the minimal local DB. Postgres is reserved for a later release (`internal/db` rejects `postgres://` today).
 
 ### ICMP note
 
@@ -190,7 +204,7 @@ Remote (and local) ICMP checks may require:
 sudo setcap cap_net_raw+ep /usr/local/bin/status-agent
 ```
 
-HTTP, TCP, and DNS must work without this capability.
+HTTP, TCP, DNS, and SSL must work without this capability.
 
 ## Security considerations
 

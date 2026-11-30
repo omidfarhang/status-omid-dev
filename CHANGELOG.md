@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Docs index (`docs/README.md`) reflects implemented codebase rather than pre-implementation baseline
+- Product docs under `docs/` (PRD, features, architecture, user stories, UI sitemap, deploy, index) describe the shipped system instead of a pre-implementation baseline
 
 ## Earlier history
 

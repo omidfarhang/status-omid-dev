@@ -2,6 +2,8 @@
 
 Self-hosted uptime and network status monitoring from a single control plane, with agents on remote hosts.
 
+This document is the product baseline for the **shipped v1**. Implementation lives in this repository; see [architecture.md](architecture.md) and [deploy.md](deploy.md) for how it runs.
+
 ## Problem
 
 Operators need one place to see whether hosts and services across a private or public network are up. Checks must run from multiple vantage points (the main server and remote agents), with history and alerts—not only local checks from a single node.
@@ -14,18 +16,18 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 
 ## Goals
 
-| ID | Goal |
-|----|------|
-| G1 | Install main on one server; install agents on others with minimal setup |
-| G2 | Configure checks only on main; assign each check to one or more agents; agents receive work and report results |
-| G3 | Support HTTP(S), ICMP, TCP, DNS, and SSL expiry from agents (and from main as a built-in local checker) |
-| G3a | Support agent-to-agent monitoring: from main, define checks where agent A probes whether it can reach agent B |
-| G4 | Dashboard: live status, latency, uptime %, incident timeline |
-| G5 | Alerts via email (SMTP) and generic webhook (Slack/Discord via webhook URL) |
-| G6 | Public read-only status page on main at `/` (GitHub Status–like) for selected checks; admin under `/admin` |
-| G6a | Optional per-agent public status page (disabled by default), served from the agent’s local database |
-| G7 | Self-hosted; agents initiate outbound control to main (NAT/firewall friendly) |
-| G8 | Agents keep a durable local store so hours of results survive main outages and replay on reconnect |
+| ID | Goal | Status |
+|----|------|--------|
+| G1 | Install main on one server; install agents on others with minimal setup | Shipped |
+| G2 | Configure checks only on main; assign each check to one or more agents; agents receive work and report results | Shipped |
+| G3 | Support HTTP(S), ICMP, TCP, DNS, and SSL expiry from agents (and from main as a built-in local checker) | Shipped |
+| G3a | Support agent-to-agent monitoring: from main, define checks where agent A probes whether it can reach agent B | Shipped |
+| G4 | Dashboard: live status, latency, uptime %, incident timeline | Shipped |
+| G5 | Alerts via email (SMTP) and generic webhook (Slack/Discord via webhook URL) | Shipped |
+| G6 | Public read-only status page on main at `/` (GitHub Status–like) for selected checks; admin under `/admin` | Shipped |
+| G6a | Optional per-agent public status page (disabled by default), served from the agent’s local database | Shipped |
+| G7 | Self-hosted; agents initiate outbound control to main (NAT/firewall friendly) | Shipped |
+| G8 | Agents keep a durable local store so hours of results survive main outages and replay on reconnect | Shipped |
 
 ## Non-goals (v1)
 
@@ -44,15 +46,15 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 | **Public visitor** | Main status page and/or an agent’s optional local status page; no admin chrome or login |
 | **Agent process** | Machine identity via enrollment token; pull/receive config; run checks; durable local store; push/replay results |
 
-## Recommended stack (documented for implementation)
+## Stack
 
-| Piece | Choice | Rationale |
-|-------|--------|-----------|
-| Main server | Go | Single static binary, low RAM, easy on a Linux “main” host |
-| Agent | Go | Same binary family; ICMP via capabilities; trivial install |
-| UI | Vite + React SPA embedded/served by Go | Charts and history UX; one deployable artifact |
-| Database | SQLite by default; Postgres optional | Zero-ops single-node; Postgres when scaling |
-| Auth (v1) | Single admin + session cookie; agents use enrollment tokens | Multi-user/teams deferred as an MVP blocker |
+| Piece | Choice | Notes |
+|-------|--------|-------|
+| Main server | Go (`cmd/server`, `internal/`) | Single binary; SPA embedded from `web/` |
+| Agent | Go (`cmd/agent`, `agent/`) | Same probe library; ICMP via capabilities |
+| UI | Vite + React SPA | Served by Go under `/` and `/admin` |
+| Database | SQLite | Default and only supported store in v1; Postgres DSN reserved for a later release |
+| Auth (v1) | Single admin + session cookie; agents use enrollment tokens | Multi-user/teams deferred |
 
 Comparable products for framing: Uptime Kuma (single-node UX), Prometheus blackbox + Alertmanager (ops-heavy), HetrixTools (agent model).
 
@@ -76,13 +78,9 @@ Comparable products for framing: Uptime Kuma (single-node UX), Prometheus blackb
 - Main is the source of truth for check definitions; agents cache assigned config and store results locally
 - An agent may optionally listen for an inbound **status page** only; that listener is off by default and is not a control channel from main
 
-## Out of scope for this document phase
-
-Application code, schemas as migrations, and API OpenAPI specs belong to a later implementation plan. This PRD defines *what* to build and *why*.
-
 ## Related docs
 
-- [Feature list](features.md) — MVP vs later
+- [Feature list](features.md) — shipped MVP vs later
 - [Architecture](architecture.md) — components and agent protocol
 - [User stories](user-stories.md) — acceptance criteria
 - [UI sitemap](ui-sitemap.md) — admin + public IA

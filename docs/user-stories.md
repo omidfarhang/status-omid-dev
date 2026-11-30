@@ -1,6 +1,6 @@
 # User Stories — Status
 
-Acceptance criteria use Given / When / Then. Stories map to MVP features unless marked **Later**.
+Acceptance criteria use Given / When / Then. Stories describe **shipped v1** behavior and are useful for regression / QA unless marked **Later**.
 
 ## Agents and enrollment
 
@@ -106,7 +106,7 @@ Acceptance criteria use Given / When / Then. Stories map to MVP features unless 
 
 - **Given** an SSL check with warning threshold of N days  
 - **When** the certificate’s remaining lifetime is below N days  
-- **Then** the check shows a warning (or critical if below the critical threshold)  
+- **Then** the check shows a warning / degraded state (or critical if below the critical threshold)  
 - **And** configured alert rules for SSL can fire
 
 ### US-08 — Local checker without remote agents
@@ -230,7 +230,7 @@ Acceptance criteria use Given / When / Then. Stories map to MVP features unless 
 - **Then** an admin account exists  
 - **And** subsequent access to the admin UI requires login
 
-## Later (not MVP acceptance)
+## Later (not v1 acceptance)
 
 | ID | Story | Notes |
 |----|--------|--------|

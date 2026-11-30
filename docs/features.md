@@ -1,8 +1,8 @@
 # Feature List — Status
 
-Features are split into **MVP (v1)** and **Later**. MVP ships unless a item is explicitly marked as deferred to avoid blockers.
+Features are split into **Shipped (v1)** and **Later**. The shipped set is implemented in this repository unless noted otherwise.
 
-## MVP (v1)
+## Shipped (v1)
 
 ### Core and agents
 
@@ -11,7 +11,7 @@ Features are split into **MVP (v1)** and **Later**. MVP ships unless a item is e
 | Main control plane | HTTP API + web UI for configuration and monitoring |
 | Define then assign | Create a monitor/check on main, then assign it to one or more agents (including local) |
 | Agent binary | Enroll, heartbeat, run assigned checks, report results |
-| Agent local database | Durable minimal store (e.g. SQLite) for assigned config cache + results; survives main outages for hours |
+| Agent local database | Durable SQLite store for assigned config cache + results; survives main outages for hours |
 | Result replay | When disconnected, keep running checks; on reconnect, upload queued results in order |
 | Hybrid protocol | WebSocket preferred; HTTP poll/push fallback |
 | Local checker | Main runs checks locally as a built-in agent |
@@ -25,7 +25,7 @@ Features are split into **MVP (v1)** and **Later**. MVP ships unless a item is e
 | **ICMP ping** | Host, packet count, timeout (may need `setcap` / `CAP_NET_RAW` on Linux) |
 | **TCP** | Host:port connect success/failure and latency |
 | **DNS** | Resolve name; optional expected record value |
-| **SSL expiry** | Days until certificate expiry; warning and critical thresholds |
+| **SSL expiry** | Days until certificate expiry; warning and critical thresholds (warn surfaces as degraded) |
 | **Agent reachability** | Source agent(s) probe a **target agent** (ICMP, TCP, or HTTP to the target’s registered probe address); reports whether agent A can see agent B |
 
 ### Scheduling and evaluation
@@ -34,7 +34,7 @@ Features are split into **MVP (v1)** and **Later**. MVP ships unless a item is e
 - Fail threshold: N consecutive failures → DOWN
 - Assign a check to one or more agents (multi-location)
 - Agent-to-agent checks: pick source agent(s) and target agent on main; sources execute and report
-- Regions/labels for grouping agents and checks
+- Labels for grouping agents (reported on hello/heartbeat)
 
 ### Dashboard and history
 
@@ -43,8 +43,8 @@ Features are split into **MVP (v1)** and **Later**. MVP ships unless a item is e
 - Uptime % for 24h / 7d / 30d on check detail
 - Incident list + dedicated incident detail routes
 - Agent health view (connectivity and version)
-- Per-check **mute** with end time (suppresses alert paging while muted)
-- Light / dark theme preference in admin
+- Per-check **mute** with end time (suppresses alert paging while muted; UI can show maintenance-style state)
+- Light / dark theme preference in admin (synced with account settings)
 
 ### Alerts
 
@@ -78,25 +78,28 @@ Rules:
 
 ### Auth and security
 
-- Single admin account, bootstrapped on first run
-- Agent enrollment tokens (one-time or reusable, with rotation)
+- Single admin account, bootstrapped on first run (`/admin/setup`)
+- Password change from Settings; session cookies; login and agent rate limits
+- Agent enrollment tokens (shown at create/rotate; hashed at rest)
 - TLS at **host nginx** (see [deploy.md](deploy.md))
 - Secrets never written to application logs
 
-### Build and deploy (MVP ops)
+### Build and deploy (ops)
 
-- GitHub Actions builds `server` and `agent` images to GHCR on `master`
+- GitHub Actions builds `server` and `agent` images to GHCR on `master` / `v*` tags
 - Main: Docker Compose pulls images; binds `127.0.0.1:${APP_PORT:-8080}`; no production `--build` on the VPS
 - Host nginx terminates HTTPS for `status.omid.dev` (WebSocket-capable)
 - Agents: GHCR image or binary on remote hosts with persistent local DB volume
+- Main retention prune job (`RETENTION_DAYS`); agent retention via `STATUS_RETENTION`
 
 ## Later (deferred)
 
-These are intentionally out of v1 to keep the first release shippable:
+These remain intentionally out of v1:
 
 | Feature | Reason deferred |
 |---------|-----------------|
 | Multi-user, roles, teams, SSO | Auth/RBAC scope bloating MVP |
+| Postgres as main store | SQLite is the supported path; DSN reserved for later |
 | First-class Slack/Discord apps | Webhooks cover v1 |
 | Rich maintenance windows calendar | Simple per-check mute with end time is in MVP; full calendar UI later |
 | Scripted / multi-step HTTP chains | Complexity and runner sandboxing |
@@ -104,22 +107,10 @@ These are intentionally out of v1 to keep the first release shippable:
 | Mobile push notifications | Extra mobile/infra surface |
 | Billing / multi-tenant | Product is self-hosted single deployment |
 
-## Known risks (document, do not block)
+## Known operator caveats
 
-- **ICMP privileges:** Often needs `CAP_NET_RAW` or root. Install docs must cover `setcap`. HTTP, TCP, and DNS remain fully usable without elevated privileges.
-- **WebSocket proxies:** Some reverse proxies need explicit WS support; HTTP fallback must keep agents functional.
-
-## Priority guide for implementation
-
-Suggested build order after docs:
-
-1. Main API + DB + admin auth bootstrap  
-2. Local checker (HTTP, TCP) + dashboard basics + assign to one/more agents  
-3. Agent enrollment + local DB + hybrid protocol + result replay  
-4. Remaining check types (ICMP, DNS, SSL) + agent-to-agent reachability  
-5. Incidents, history rollups, alerts  
-6. Main public status page (GitHub Status–like at `/`)  
-7. Optional agent-local status page (off by default)  
+- **ICMP privileges:** Often needs `CAP_NET_RAW` or root. Install docs cover `setcap` / Docker `--cap-add=NET_RAW`. HTTP, TCP, DNS, and SSL remain usable without elevated privileges.
+- **WebSocket proxies:** Reverse proxies need explicit WS support for `/agent/ws`; HTTP fallback keeps agents functional when WS is unavailable.
 
 ## Related docs
 

@@ -1,6 +1,8 @@
 # Build and deploy — Status
 
-**GitHub Actions builds images → GHCR → server `docker compose pull && up -d` → host nginx terminates TLS.**
+Operations guide for the shipped control plane and agents.
+
+**Pipeline:** GitHub Actions builds images → GHCR → server `docker compose pull && up -d` → host nginx terminates TLS.
 
 ## Goals
 
@@ -15,7 +17,7 @@
 
 ## Public hostname
 
-Intended production origin: **`https://status.omid.dev`**. Override via `PUBLIC_URL` in `.env`.
+Production origin: **`https://status.omid.dev`**. Override via `PUBLIC_URL` in `.env`.
 
 ## Main server (control plane)
 
@@ -82,7 +84,7 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | `PUBLIC_URL` | `https://status.omid.dev` |
 | `COOKIE_SECURE` | `true` behind HTTPS |
 | `RETENTION_DAYS` | Raw results retention (default `30`) |
-| `DATA_DIR` / `DATABASE_URL` | Inside container: `/data` volume (SQLite) |
+| `DATA_DIR` / `DATABASE_URL` | Inside container: `/data` volume (SQLite only in v1) |
 
 Admin bootstrap happens on first visit to `/admin/setup` (no pre-seeded password in Compose).
 
@@ -127,7 +129,6 @@ docker run -d --restart unless-stopped \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
 
-
 If the agent status page is enabled and bound to e.g. `0.0.0.0:8090`, also publish the port:
 
 ```bash
@@ -164,7 +165,7 @@ Re-run `setcap` after replacing the binary.
 - When enabled, the agent serves a **read-only** HTML page at `/` and JSON at `/api/status` from its local DB only — no enrollment tokens or control APIs.
 - Not a substitute for the main public page at `/` on the control plane.
 
-## Local development (not production deploy)
+## Local development
 
 ```bash
 make build          # SPA + server + agent
@@ -180,9 +181,10 @@ Optional: build images locally with `docker build -f deploy/Dockerfile.server .`
 - TLS certificates managed inside this app’s Compose
 - Building production images on the application server
 - Bundling remote agents into the main host’s Compose file
+- Postgres as the main store (SQLite only; reserved for a later release)
 
-## Relation to other docs
+## Related docs
 
 - [Architecture](architecture.md) — runtime components and agent protocol
-- [PRD](prd.md) — self-hosted constraints
-- [Features](features.md) — US-14a agent status page
+- [PRD](prd.md) — product goals and constraints
+- [Features](features.md) — shipped vs deferred capabilities

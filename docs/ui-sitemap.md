@@ -1,6 +1,6 @@
 # UI sitemap — Status
 
-Locked product IA for the web UI. Decisions below supersede earlier sketch routes that put the public page under `/status` and admin at site root.
+Admin and public IA for the shipped web UI (`web/`). Public status is at `/`; admin lives under `/admin`.
 
 ## Routing model
 
@@ -22,7 +22,7 @@ Top-level (7 items):
 
 Responsive layout: usable tables and stacked panels on small screens; no separate mobile IA.
 
-Theme: **light / dark preference** in Settings (and a quick toggle in the admin chrome). Persist preference (local and/or account setting).
+Theme: **light / dark preference** in Settings (and a quick toggle in the admin chrome). Preference syncs with the account setting.
 
 ---
 
@@ -40,11 +40,11 @@ Theme: **light / dark preference** in Settings (and a quick toggle in the admin 
 
 Calm summary home (not an ops-dense wall):
 
-- Overall health badge / counts (up, down, degraded, unknown)
+- Overall health badge / counts (up, down, degraded, unknown, maintenance)
 - Offline agent count
 - Top problems (e.g. up to 5 failing or warned checks) with links
 - Recent incidents (short list)
-- **History charts** on this page (uptime / incident trend for a selectable window)—not sparklines-only
+- **History charts** on this page (uptime / incident trend for a selectable window)
 - Empty state CTA when no checks/agents yet
 
 ### Checks
@@ -56,7 +56,7 @@ Calm summary home (not an ops-dense wall):
 | `/admin/checks/:id` | Detail: rolled-up state, **per-agent results** when multi-assigned, latency/uptime history charts, incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
 | `/admin/checks/:id/edit` | Edit config and assignments |
 
-**Mute (v1):** on check detail, set a mute with an end time; muted checks do not page alerts (product rule to refine in implementation; UI must expose start/clear/end).
+**Mute:** on check detail, set a mute with an end time; muted checks do not page alerts and can show a maintenance-style state until the mute ends or is cleared.
 
 ### Agents
 
@@ -80,7 +80,7 @@ Calm summary home (not an ops-dense wall):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/alerts` | Landing or redirect to channels |
+| `/admin/alerts` | Redirects to channels |
 | `/admin/alerts/channels` | SMTP, webhook endpoints |
 | `/admin/alerts/rules` | On down / recovery / SSL; channel mapping; cooldown |
 
@@ -112,7 +112,7 @@ Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state,
 2. **Current overall status** — single summary (e.g. all operational / degraded / major outage style wording mapped to our states)  
 3. **Component list** — each selected check as a row: name, current status indicator (operational / degraded / partial / major / maintenance when muted)  
 4. **Uptime history** — per-component (or shared) **~90-day day strip** (or similar window): green / incident / no-data cells; click or hover for that day  
-5. **Past incidents** — reverse-chronological, grouped by day, with status updates (investigating → monitoring → resolved) when we store them; otherwise open/resolved with timestamps  
+5. **Past incidents** — reverse-chronological, grouped by day, with status updates (investigating → monitoring → resolved) when stored; otherwise open/resolved with timestamps  
 
 No admin chrome. No login. Charts here are status-history strips + incident narrative, not admin analytics.
 
@@ -136,7 +136,9 @@ Same general idea, **scaled down**: overall summary, component rows for checks t
 
 ---
 
-## Decisions log (accepted)
+## Decisions log
+
+Accepted IA decisions that the current UI follows:
 
 | ID | Decision |
 |----|----------|
@@ -146,19 +148,19 @@ Same general idea, **scaled down**: overall summary, component rows for checks t
 | S4 | Incidents top-level; also surface on check |
 | S5 | Alerts = Channels + Rules |
 | S6 | One Status page nav (main); agent page under agent |
-| S7 | **Theme toggle / light-dark supported** |
+| S7 | Theme toggle / light-dark supported |
 | S8 | Responsive admin, not a separate mobile product |
 | S9 | Nav: Overview · Checks · Agents · Incidents · Alerts · Status page · Settings |
 | S10 | Empty states with primary CTA |
 | S11 | Per-agent results on multi-assigned check detail |
-| S12 | Public page **GitHub Status–like** (components, day history, past incidents) |
-| Q1 | Overview = calm summary (B) |
-| Q2 | Incident detail = **both** `/admin/incidents/:id` and highlight on check (C) |
-| Q3 | Assignment on same create form (A) |
-| Q4 | Enrollment snippet **plus** docs link |
-| Q5 | Public at `/`, admin under `/admin` (B) |
-| Q6 | Simple per-check mute with end time (B) |
-| Q7 | Fuller history charts on overview too (B) |
+| S12 | Public page GitHub Status–like (components, day history, past incidents) |
+| Q1 | Overview = calm summary |
+| Q2 | Incident detail = both `/admin/incidents/:id` and highlight on check |
+| Q3 | Assignment on same create form |
+| Q4 | Enrollment snippet plus docs link |
+| Q5 | Public at `/`, admin under `/admin` |
+| Q6 | Simple per-check mute with end time |
+| Q7 | Fuller history charts on overview too |
 
 ---
 
