@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
@@ -38,4 +39,128 @@ func (s *Server) HandleGetAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, a)
+}
+
+type agentWriteRequest struct {
+	Name         string  `json:"name"`
+	LabelsJSON   string  `json:"labels_json"`
+	ProbeAddress *string `json:"probe_address"`
+}
+
+func (req *agentWriteRequest) normalize() {
+	req.Name = strings.TrimSpace(req.Name)
+	req.LabelsJSON = strings.TrimSpace(req.LabelsJSON)
+	if req.ProbeAddress != nil {
+		p := strings.TrimSpace(*req.ProbeAddress)
+		req.ProbeAddress = &p
+	}
+}
+
+// HandleCreateAgent enrolls a remote agent and returns a one-time plaintext token.
+func (s *Server) HandleCreateAgent(w http.ResponseWriter, r *http.Request) {
+	var req agentWriteRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	req.normalize()
+
+	a, err := s.Store.CreateAgent(r.Context(), store.CreateAgentInput{
+		Name:         req.Name,
+		LabelsJSON:   req.LabelsJSON,
+		ProbeAddress: req.ProbeAddress,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if s.Scheduler != nil {
+		s.Scheduler.NotifyChange()
+	}
+	writeJSON(w, http.StatusCreated, a)
+}
+
+// HandleUpdateAgent patches agent metadata.
+func (s *Server) HandleUpdateAgent(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	var req agentWriteRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	req.normalize()
+
+	a, err := s.Store.UpdateAgent(r.Context(), id, store.UpdateAgentInput{
+		Name:         req.Name,
+		LabelsJSON:   req.LabelsJSON,
+		ProbeAddress: req.ProbeAddress,
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "agent not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if s.Scheduler != nil {
+		s.Scheduler.NotifyChange()
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+// HandleRotateAgentToken issues a new enrollment token (plaintext returned once).
+func (s *Server) HandleRotateAgentToken(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	a, err := s.Store.RotateAgentToken(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "agent not found")
+		return
+	}
+	if errors.Is(err, store.ErrLocalAgent) {
+		writeError(w, http.StatusBadRequest, "cannot rotate token for built-in local agent")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to rotate token")
+		return
+	}
+	if s.Scheduler != nil {
+		s.Scheduler.NotifyChange()
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+// HandleDeleteAgent removes a remote agent (local agent is protected).
+func (s *Server) HandleDeleteAgent(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	err = s.Store.DeleteAgent(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "agent not found")
+		return
+	}
+	if errors.Is(err, store.ErrLocalAgent) {
+		writeError(w, http.StatusBadRequest, "cannot delete built-in local agent")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to delete agent")
+		return
+	}
+	if s.Scheduler != nil {
+		s.Scheduler.NotifyChange()
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

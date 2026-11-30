@@ -2,13 +2,16 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
@@ -17,8 +20,10 @@ type Store struct {
 	DB *sql.DB
 }
 
-var ErrNotFound = errors.New("not found")
-
+var (
+	ErrNotFound   = errors.New("not found")
+	ErrLocalAgent = errors.New("cannot modify built-in local agent")
+)
 func parseTime(s string) (time.Time, error) {
 	if s == "" {
 		return time.Time{}, nil
@@ -140,6 +145,333 @@ func (s *Store) GetAgent(ctx context.Context, id int64) (*models.Agent, error) {
 	}
 	a.AssignedCheckIDs = ids
 	return &a, nil
+}
+
+// CreateAgentInput creates a remote agent.
+type CreateAgentInput struct {
+	Name         string
+	LabelsJSON   string
+	ProbeAddress *string
+}
+
+// CreateAgent inserts a remote agent and returns it with a plaintext enrollment token.
+func (s *Store) CreateAgent(ctx context.Context, in CreateAgentInput) (*models.Agent, error) {
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		return nil, fmt.Errorf("name is required")
+	}
+	labels := strings.TrimSpace(in.LabelsJSON)
+	if labels == "" {
+		labels = "{}"
+	}
+	if !json.Valid([]byte(labels)) {
+		return nil, fmt.Errorf("labels_json must be valid json")
+	}
+	var probe any
+	if in.ProbeAddress != nil {
+		p := strings.TrimSpace(*in.ProbeAddress)
+		if p != "" {
+			probe = p
+		}
+	}
+
+	token, hash, err := newAgentToken()
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := s.DB.ExecContext(ctx, `
+		INSERT INTO agents (name, labels_json, probe_address, token_hash, online)
+		VALUES (?, ?, ?, ?, 0)
+	`, name, labels, probe, hash)
+	if err != nil {
+		return nil, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.GetAgent(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	a.Token = token
+	return a, nil
+}
+
+// UpdateAgentInput patches agent metadata.
+type UpdateAgentInput struct {
+	Name         string
+	LabelsJSON   string
+	ProbeAddress *string
+}
+
+// UpdateAgent updates name, labels, and probe address.
+func (s *Store) UpdateAgent(ctx context.Context, id int64, in UpdateAgentInput) (*models.Agent, error) {
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		return nil, fmt.Errorf("name is required")
+	}
+	labels := strings.TrimSpace(in.LabelsJSON)
+	if labels == "" {
+		labels = "{}"
+	}
+	if !json.Valid([]byte(labels)) {
+		return nil, fmt.Errorf("labels_json must be valid json")
+	}
+	var probe any
+	if in.ProbeAddress != nil {
+		p := strings.TrimSpace(*in.ProbeAddress)
+		if p != "" {
+			probe = p
+		}
+	}
+
+	res, err := s.DB.ExecContext(ctx, `
+		UPDATE agents SET name = ?, labels_json = ?, probe_address = ?
+		WHERE id = ?
+	`, name, labels, probe, id)
+	if err != nil {
+		return nil, err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return nil, ErrNotFound
+	}
+	return s.GetAgent(ctx, id)
+}
+
+// DeleteAgent removes a remote agent. The built-in local agent cannot be deleted.
+func (s *Store) DeleteAgent(ctx context.Context, id int64) error {
+	a, err := s.GetAgent(ctx, id)
+	if err != nil {
+		return err
+	}
+	if a.Slug != nil && *a.Slug == "local" {
+		return ErrLocalAgent
+	}
+
+	checkIDs, err := s.agentAssignedCheckIDs(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx, `DELETE FROM agents WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+
+	// Bump config_version for remaining assignees of checks this agent left.
+	var remaining []int64
+	for _, checkID := range checkIDs {
+		rows, err := tx.QueryContext(ctx, `SELECT agent_id FROM check_assignments WHERE check_id = ?`, checkID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var aid int64
+			if err := rows.Scan(&aid); err != nil {
+				rows.Close()
+				return err
+			}
+			remaining = append(remaining, aid)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+	}
+	if err := bumpConfigVersionsTx(ctx, tx, remaining); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// RotateAgentToken issues a new enrollment token for a remote agent.
+func (s *Store) RotateAgentToken(ctx context.Context, id int64) (*models.Agent, error) {
+	a, err := s.GetAgent(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if a.Slug != nil && *a.Slug == "local" {
+		return nil, ErrLocalAgent
+	}
+
+	token, hash, err := newAgentToken()
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE agents SET token_hash = ? WHERE id = ?`, hash, id)
+	if err != nil {
+		return nil, err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return nil, ErrNotFound
+	}
+	a, err = s.GetAgent(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	a.Token = token
+	return a, nil
+}
+
+// GetAgentByTokenHash resolves an agent by its hashed enrollment token.
+func (s *Store) GetAgentByTokenHash(ctx context.Context, tokenHash string) (*models.Agent, error) {
+	if tokenHash == "" {
+		return nil, ErrNotFound
+	}
+	row := s.DB.QueryRowContext(ctx, `
+		SELECT id, name, slug, labels_json, version, last_seen, online, probe_address, config_version, created_at
+		FROM agents WHERE token_hash = ?
+	`, tokenHash)
+	a, err := scanAgent(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+// TouchAgentHeartbeat marks an agent online and updates last_seen / version.
+func (s *Store) TouchAgentHeartbeat(ctx context.Context, id int64, version string) error {
+	now := formatTime(time.Now().UTC())
+	var ver any
+	if strings.TrimSpace(version) != "" {
+		ver = strings.TrimSpace(version)
+	}
+	res, err := s.DB.ExecContext(ctx, `
+		UPDATE agents SET online = 1, last_seen = ?, version = COALESCE(?, version) WHERE id = ?
+	`, now, ver, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// MarkAgentsOffline sets online=0 for non-local agents whose last_seen is before `before`
+// (or never seen). Returns the agent IDs that transitioned to offline.
+func (s *Store) MarkAgentsOffline(ctx context.Context, before time.Time) ([]int64, error) {
+	cutoff := formatTime(before.UTC())
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT id FROM agents
+		WHERE online = 1
+		  AND (slug IS NULL OR slug != 'local')
+		  AND (last_seen IS NULL OR last_seen < ?)
+	`, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	for _, id := range ids {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE agents SET online = 0 WHERE id = ?`, id); err != nil {
+			return nil, err
+		}
+	}
+	return ids, nil
+}
+
+// AgentConfigSnapshot is the full config view an agent should cache.
+type AgentConfigSnapshot struct {
+	ConfigVersion int64          `json:"config_version"`
+	Checks        []models.Check `json:"checks"`
+}
+
+// AgentConfigSnapshot returns config_version plus assigned checks for an agent.
+func (s *Store) AgentConfigSnapshot(ctx context.Context, agentID int64) (*AgentConfigSnapshot, error) {
+	a, err := s.GetAgent(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	checks, err := s.ListAssignedChecksForAgent(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	if checks == nil {
+		checks = []models.Check{}
+	}
+	return &AgentConfigSnapshot{
+		ConfigVersion: a.ConfigVersion,
+		Checks:        checks,
+	}, nil
+}
+
+// ListCheckIDsAssignedToAgents returns distinct check IDs assigned to any of the given agents.
+// Used by the offline sweeper to re-rollup affected checks to unknown when assignees go offline.
+func (s *Store) ListCheckIDsAssignedToAgents(ctx context.Context, agentIDs []int64) ([]int64, error) {
+	agentIDs = uniqueIDs(agentIDs)
+	if len(agentIDs) == 0 {
+		return nil, nil
+	}
+	placeholders := make([]string, len(agentIDs))
+	args := make([]any, len(agentIDs))
+	for i, id := range agentIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	q := fmt.Sprintf(`
+		SELECT DISTINCT check_id FROM check_assignments
+		WHERE agent_id IN (%s)
+		ORDER BY check_id
+	`, strings.Join(placeholders, ","))
+	rows, err := s.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+func newAgentToken() (plaintext, hash string, err error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", "", err
+	}
+	plaintext = hex.EncodeToString(raw)
+	return plaintext, auth.HashToken(plaintext), nil
 }
 
 func (s *Store) agentAssignedCheckIDs(ctx context.Context, agentID int64) ([]int64, error) {

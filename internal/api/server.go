@@ -59,7 +59,11 @@ func (s *Server) NewRouter() http.Handler {
 			r.Get("/checks/{id}/results", s.HandleListCheckResults)
 
 			r.Get("/agents", s.HandleListAgents)
+			r.Post("/agents", s.HandleCreateAgent)
 			r.Get("/agents/{id}", s.HandleGetAgent)
+			r.Patch("/agents/{id}", s.HandleUpdateAgent)
+			r.Post("/agents/{id}/rotate-token", s.HandleRotateAgentToken)
+			r.Delete("/agents/{id}", s.HandleDeleteAgent)
 		})
 	})
 

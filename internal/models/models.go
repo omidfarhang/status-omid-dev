@@ -59,6 +59,8 @@ type Agent struct {
 	ConfigVersion    int64      `json:"config_version"`
 	CreatedAt        time.Time  `json:"created_at"`
 	AssignedCheckIDs []int64    `json:"assigned_check_ids,omitempty"`
+	// Token is the plaintext enrollment token; set only on create/rotate responses, never persisted.
+	Token string `json:"token,omitempty"`
 }
 
 // Check is a monitor definition.

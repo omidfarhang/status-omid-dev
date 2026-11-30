@@ -18,6 +18,12 @@ import (
 
 func newTestServer(t *testing.T) http.Handler {
 	t.Helper()
+	h, _ := newTestServerWithStore(t)
+	return h
+}
+
+func newTestServerWithStore(t *testing.T) (http.Handler, *store.Store) {
+	t.Helper()
 	sqlDB, err := db.Open("sqlite://" + filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
@@ -37,7 +43,7 @@ func newTestServer(t *testing.T) http.Handler {
 		Auth:  authStore,
 		Store: dataStore,
 	}
-	return srv.NewRouter()
+	return srv.NewRouter(), dataStore
 }
 
 func TestSetupLoginMeFlow(t *testing.T) {
