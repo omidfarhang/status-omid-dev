@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useOutletContext } from "react-router-dom";
 import {
   Bar,
   CartesianGrid,
@@ -10,7 +10,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { api, type Overview } from "@/lib/api";
+import { api, type Overview, type User } from "@/lib/api";
+import { normalizeTheme, persistTheme } from "@/lib/theme";
 
 function stateColor(state: string): string {
   switch (state) {
@@ -202,46 +203,263 @@ export function OverviewPage() {
   );
 }
 
+const fieldClass = "mt-1 w-full rounded-md border px-3 py-2";
+const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)", color: "var(--fg)" };
+
 export function SettingsPage() {
+  const { onUserPatch } = useOutletContext<{ onUserPatch: (patch: Partial<User>) => void }>();
   const [settings, setSettings] = useState<Record<string, string> | null>(null);
+  const [publicURL, setPublicURL] = useState("");
+  const [retentionDays, setRetentionDays] = useState("30");
+  const [theme, setTheme] = useState("system");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwSaved, setPwSaved] = useState(false);
 
   useEffect(() => {
     api
       .settings()
-      .then(setSettings)
+      .then((s) => {
+        setSettings(s);
+        setPublicURL(s.public_url ?? "");
+        setRetentionDays(s.retention_days ?? "30");
+        setTheme(s.theme ?? "system");
+      })
       .catch((e: Error) => setError(e.message));
   }, []);
+
+  async function onSaveSettings(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+    const days = Number.parseInt(retentionDays, 10);
+    if (!Number.isFinite(days) || days < 1) {
+      setError("retention_days must be >= 1");
+      setSaving(false);
+      return;
+    }
+    try {
+      const next = await api.patchSettings({
+        public_url: publicURL,
+        retention_days: days,
+        theme,
+      });
+      setSettings(next);
+      setPublicURL(next.public_url ?? publicURL);
+      setRetentionDays(next.retention_days ?? String(days));
+      setTheme(next.theme ?? theme);
+      const t = normalizeTheme(next.theme ?? theme);
+      if (t) {
+        persistTheme(t);
+        onUserPatch?.({ theme: t });
+      }
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onChangePassword(e: FormEvent) {
+    e.preventDefault();
+    setPwError(null);
+    setPwSaved(false);
+    if (newPassword !== confirmPassword) {
+      setPwError("New passwords do not match");
+      return;
+    }
+    setPwSaving(true);
+    try {
+      await api.changePassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPwSaved(true);
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : "password change failed");
+    } finally {
+      setPwSaving(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader title="Settings" subtitle="Public URL, retention, and theme preference." />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-      <div
-        className="rounded-2xl border p-6"
+
+      <form
+        className="space-y-4 rounded-2xl border p-6"
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        onSubmit={(e) => void onSaveSettings(e)}
       >
-        {settings ? (
-          <dl className="grid gap-4 sm:grid-cols-2">
-            {Object.entries(settings).map(([k, v]) => (
-              <div key={k}>
-                <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-                  {k}
-                </dt>
-                <dd className="mt-1 font-medium">{v || "—"}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
+        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          General
+        </h2>
+        {!settings ? (
           <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        ) : (
+          <>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Public URL</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                value={publicURL}
+                onChange={(e) => {
+                  setSaved(false);
+                  setPublicURL(e.target.value);
+                }}
+                placeholder="https://status.example.com"
+              />
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Main retention (days)</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                type="number"
+                min={1}
+                value={retentionDays}
+                onChange={(e) => {
+                  setSaved(false);
+                  setRetentionDays(e.target.value);
+                }}
+              />
+              <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+                Raw probe results older than this are pruned on main.
+              </span>
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Theme</span>
+              <select
+                className={fieldClass}
+                style={fieldStyle}
+                value={theme}
+                onChange={(e) => {
+                  setSaved(false);
+                  setTheme(e.target.value);
+                }}
+              >
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
+            <div className="rounded-xl border border-dashed px-4 py-3 text-sm" style={{ borderColor: "var(--border)" }}>
+              <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+                Agent retention (documented)
+              </div>
+              <div className="mt-1 font-medium">{settings.agent_retention || "24h"}</div>
+              <p className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
+                Agent-local default for acked results. Configure on each agent process; not edited from main.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={saving}
+                className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
+                style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+              >
+                {saving ? "Saving…" : "Save settings"}
+              </button>
+              {saved ? (
+                <span className="text-sm" style={{ color: "var(--ok)" }}>
+                  Saved
+                </span>
+              ) : null}
+              <Link to="/" className="text-sm underline-offset-2 hover:underline" style={{ color: "var(--fg-muted)" }}>
+                View public page
+              </Link>
+            </div>
+          </>
         )}
-      </div>
-      <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
-        Password change and editable forms arrive with later phases.{" "}
-        <Link to="/" className="underline-offset-2 hover:underline">
-          View public page
-        </Link>
-      </p>
+      </form>
+
+      <form
+        className="space-y-4 rounded-2xl border p-6"
+        style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        onSubmit={(e) => void onChangePassword(e)}
+      >
+        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          Change password
+        </h2>
+        <label className="block text-sm">
+          <span style={{ color: "var(--fg-muted)" }}>Current password</span>
+          <input
+            className={fieldClass}
+            style={fieldStyle}
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => {
+              setPwSaved(false);
+              setCurrentPassword(e.target.value);
+            }}
+            required
+          />
+        </label>
+        <label className="block text-sm">
+          <span style={{ color: "var(--fg-muted)" }}>New password</span>
+          <input
+            className={fieldClass}
+            style={fieldStyle}
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => {
+              setPwSaved(false);
+              setNewPassword(e.target.value);
+            }}
+            required
+            minLength={8}
+          />
+          <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+            At least 8 characters
+          </span>
+        </label>
+        <label className="block text-sm">
+          <span style={{ color: "var(--fg-muted)" }}>Confirm new password</span>
+          <input
+            className={fieldClass}
+            style={fieldStyle}
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => {
+              setPwSaved(false);
+              setConfirmPassword(e.target.value);
+            }}
+            required
+            minLength={8}
+          />
+        </label>
+        {pwError ? <p style={{ color: "var(--danger)" }}>{pwError}</p> : null}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            disabled={pwSaving}
+            className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+          >
+            {pwSaving ? "Updating…" : "Update password"}
+          </button>
+          {pwSaved ? (
+            <span className="text-sm" style={{ color: "var(--ok)" }}>
+              Password updated
+            </span>
+          ) : null}
+        </div>
+      </form>
     </div>
   );
 }

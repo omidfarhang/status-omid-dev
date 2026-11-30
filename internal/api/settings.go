@@ -29,6 +29,8 @@ func (s *Server) HandleGetSettings(w http.ResponseWriter, r *http.Request) {
 	if _, ok := out["retention_days"]; !ok {
 		out["retention_days"] = strconv.Itoa(s.Cfg.RetentionDays)
 	}
+	// Documented agent-local default (configurable on the agent process; not editable here).
+	out["agent_retention"] = "24h"
 
 	// Also include theme from current user for convenience.
 	if u, ok := UserFromContext(r.Context()); ok {
@@ -105,6 +107,13 @@ func (s *Server) HandlePatchSettings(w http.ResponseWriter, r *http.Request) {
 	if err := tx.Commit(); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to commit settings")
 		return
+	}
+
+	// Keep context user theme in sync so the GET response reflects the patch.
+	if req.Theme != nil {
+		if u, ok := UserFromContext(r.Context()); ok {
+			u.Theme = *req.Theme
+		}
 	}
 
 	s.HandleGetSettings(w, r)

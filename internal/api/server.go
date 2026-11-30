@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -40,9 +41,11 @@ func (s *Server) NewRouter() http.Handler {
 	r.Use(s.CORS)
 
 	r.Route("/api", func(r chi.Router) {
-		r.Get("/setup", s.HandleSetupStatus)
-		r.Post("/setup", s.HandleSetup)
-		r.Post("/login", s.HandleLogin)
+		// Auth bootstrap/login share one per-IP limiter (architecture security requirement).
+		authLimit := RateLimit(20, time.Minute)
+		r.With(authLimit).Get("/setup", s.HandleSetupStatus)
+		r.With(authLimit).Post("/setup", s.HandleSetup)
+		r.With(authLimit).Post("/login", s.HandleLogin)
 		r.Post("/logout", s.HandleLogout)
 		r.Get("/me", s.HandleMe)
 		r.Get("/public/status", s.HandlePublicStatus)
@@ -52,6 +55,7 @@ func (s *Server) NewRouter() http.Handler {
 			r.Get("/overview", s.HandleOverview)
 			r.Get("/settings", s.HandleGetSettings)
 			r.Patch("/settings", s.HandlePatchSettings)
+			r.Post("/me/password", s.HandleChangePassword)
 
 			r.Get("/checks", s.HandleListChecks)
 			r.Post("/checks", s.HandleCreateCheck)
@@ -91,8 +95,9 @@ func (s *Server) NewRouter() http.Handler {
 		})
 	})
 
-	// Agent control plane (Bearer token; no session cookie).
+	// Agent control plane (Bearer token; no session cookie). Rate-limited per IP.
 	r.Route("/agent", func(r chi.Router) {
+		r.Use(RateLimit(300, time.Minute))
 		r.Group(func(r chi.Router) {
 			r.Use(s.RequireAgentAuth)
 			r.Get("/config", s.HandleAgentConfig)

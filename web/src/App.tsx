@@ -90,7 +90,15 @@ export default function App() {
           ) : !authed || !user ? (
             <Navigate to="/admin/login" replace state={{ from: location }} />
           ) : (
-            <AdminShell user={user} onLogout={() => setMe({ needs_setup: false, authenticated: false })} />
+            <AdminShell
+              user={user}
+              onLogout={() => setMe({ needs_setup: false, authenticated: false })}
+              onUserPatch={(patch) =>
+                setMe((prev) =>
+                  prev?.user ? { ...prev, user: { ...prev.user, ...patch } } : prev,
+                )
+              }
+            />
           )
         }
       >

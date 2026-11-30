@@ -1,6 +1,11 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { api, type User } from "@/lib/api";
-import { applyTheme, loadStoredTheme, toggleThemeQuick, type Theme } from "@/lib/theme";
+import {
+  normalizeTheme,
+  persistTheme,
+  toggleThemeQuick,
+  type Theme,
+} from "@/lib/theme";
 import { useEffect, useState } from "react";
 
 const nav = [
@@ -16,15 +21,31 @@ const nav = [
 type Props = {
   user: User;
   onLogout: () => void;
+  onUserPatch: (patch: Partial<User>) => void;
 };
 
-export function AdminShell({ user, onLogout }: Props) {
+export function AdminShell({ user, onLogout, onUserPatch }: Props) {
   const navigate = useNavigate();
-  const [theme, setTheme] = useState<Theme>(loadStoredTheme);
+  const [theme, setTheme] = useState<Theme>(() => normalizeTheme(user.theme) ?? "system");
 
   useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+    const next = normalizeTheme(user.theme);
+    if (next) {
+      setTheme(next);
+      persistTheme(next);
+    }
+  }, [user.theme]);
+
+  async function onThemeClick() {
+    const next = toggleThemeQuick(theme);
+    setTheme(next);
+    onUserPatch({ theme: next });
+    try {
+      await api.patchSettings({ theme: next });
+    } catch {
+      // Optimistic UI; next refresh will reconcile.
+    }
+  }
 
   async function logout() {
     await api.logout();
@@ -72,7 +93,7 @@ export function AdminShell({ user, onLogout }: Props) {
               type="button"
               className="rounded-md border px-2 py-1"
               style={{ borderColor: "var(--border)" }}
-              onClick={() => setTheme(toggleThemeQuick(theme))}
+              onClick={() => void onThemeClick()}
             >
               Theme
             </button>
@@ -88,7 +109,7 @@ export function AdminShell({ user, onLogout }: Props) {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <Outlet />
+        <Outlet context={{ onUserPatch }} />
       </main>
     </div>
   );

@@ -254,12 +254,22 @@ export const api = {
       body: JSON.stringify({ username, password }),
     }),
   logout: () => request<{ status: string }>("/api/logout", { method: "POST" }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ status: string }>("/api/me/password", {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
   publicStatus: () => request<PublicStatus>("/api/public/status"),
   getStatusPage: () => request<StatusPageConfig>("/api/status-page"),
   putStatusPage: (body: StatusPageConfig) =>
     request<StatusPageConfig>("/api/status-page", { method: "PUT", body: JSON.stringify(body) }),
   overview: (window = "7d") => request<Overview>(`/api/overview?window=${encodeURIComponent(window)}`),
   settings: () => request<Record<string, string>>("/api/settings"),
+  patchSettings: (body: { public_url?: string; retention_days?: number; theme?: string }) =>
+    request<Record<string, string>>("/api/settings", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
   listChecks: () => request<Check[]>("/api/checks"),
   createCheck: (body: CheckInput) =>
     request<Check>("/api/checks", { method: "POST", body: JSON.stringify(body) }),

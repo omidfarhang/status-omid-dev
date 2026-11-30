@@ -55,6 +55,7 @@ func main() {
 	local := localagent.New(dataStore, eng)
 	go local.Start(ctx)
 	go scheduler.StartOfflineSweeper(ctx, dataStore, eng)
+	go scheduler.StartRetentionPruner(ctx, dataStore, cfg.RetentionDays)
 
 	srv := &api.Server{
 		Cfg:       cfg,
