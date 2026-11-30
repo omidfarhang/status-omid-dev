@@ -1,0 +1,248 @@
+# User Stories — Status
+
+Acceptance criteria use Given / When / Then. Stories map to MVP features unless marked **Later**.
+
+## Agents and enrollment
+
+### US-01 — Enroll an agent
+
+**As** an admin, **I want** to enroll an agent with a token **so that** remote hosts can report into main without opening inbound ports on the agent.
+
+**Acceptance**
+
+- **Given** I have generated an enrollment token on main  
+- **When** I start the agent with `STATUS_URL` and `STATUS_TOKEN`  
+- **Then** the agent appears in the agent list as online within one heartbeat interval  
+- **And** last seen and agent version are visible
+
+### US-02 — Define a monitor and assign to one or more agents
+
+**As** an admin, **I want** to define a monitoring check on main and assign it to one or more agents **so that** those agents execute it without anyone SSHing to them.
+
+**Acceptance**
+
+- **Given** agents A and/or B are online (or the local agent)  
+- **When** I create a check on main and assign it to one agent, or to multiple agents, and save  
+- **Then** each assigned agent receives the check via WebSocket (&lt; 5s) or HTTP poll (≤ 60s)  
+- **And** results from each assigned agent appear on the check detail view  
+- **And** unassigned agents do not run that check
+
+### US-02a — Agent-to-agent monitoring
+
+**As** an admin, **I want** to define agent-to-agent monitoring on main **so that** agent-1 can report whether it can see/ping agent-2.
+
+**Acceptance**
+
+- **Given** agents A and B are enrolled and B has a probe address configured  
+- **When** I create an agent-reachability check with source A and target B (ICMP, TCP, or HTTP)  
+- **Then** A receives the check and probes B’s probe address  
+- **And** main shows whether A can reach B, with the same UP/DOWN and incident behavior as other checks  
+- **And** I can assign multiple source agents to probe the same target agent
+
+### US-03 — Config change propagation
+
+**As** an admin, **I want** interval and threshold edits on main to reach agents quickly **so that** I do not reinstall or restart agents by hand.
+
+**Acceptance**
+
+- **Given** a check is already running on an agent  
+- **When** I change the check interval on main  
+- **Then** the agent applies the new config within &lt; 5s on WebSocket or ≤ 60s on poll fallback  
+- **And** subsequent results reflect the new interval
+
+### US-04 — WebSocket fallback
+
+**As** an operator, **I want** the agent to keep working if WebSocket fails **so that** proxies or unstable WS do not stop monitoring.
+
+**Acceptance**
+
+- **Given** the agent cannot maintain a WebSocket to main  
+- **When** it falls back to HTTP poll and POST  
+- **Then** heartbeats and results continue to be accepted  
+- **And** pending results from the local database are delivered with backoff without permanent loss under normal reconnect
+
+### US-04a — Durable local DB and multi-hour replay
+
+**As** an operator, **I want** each agent to keep a minimal local database **so that** if it cannot reach main for a few hours it still records checks and reports everything once connected again.
+
+**Acceptance**
+
+- **Given** an agent is running with a local data directory  
+- **When** main is unreachable for several hours (within the configured retention, default ≥ 24h)  
+- **Then** the agent continues executing assigned checks and persists results locally  
+- **And** when connectivity returns, the agent uploads all unsent results in chronological batches  
+- **And** main accepts them idempotently (no duplicate incidents solely from replay)  
+- **And** results older than retention may be pruned per policy
+
+## Checks and state
+
+### US-05 — Sustained failure becomes DOWN
+
+**As** an admin, **I want** a check to flip to DOWN after N failures **so that** transient blips do not page me.
+
+**Acceptance**
+
+- **Given** a check with fail threshold N  
+- **When** the assigned agent(s) report N consecutive failures  
+- **Then** the check state becomes DOWN  
+- **And** an incident is opened with a start time
+
+### US-06 — Recovery closes the incident
+
+**As** an admin, **I want** recovery to clear the incident **so that** the timeline shows outage duration accurately.
+
+**Acceptance**
+
+- **Given** a check is DOWN with an open incident  
+- **When** results meet the recovery condition  
+- **Then** the check becomes UP  
+- **And** the incident is resolved with an end time and duration
+
+### US-07 — SSL expiry warning
+
+**As** an admin, **I want** SSL expiry monitoring **so that** I renew certificates before outages.
+
+**Acceptance**
+
+- **Given** an SSL check with warning threshold of N days  
+- **When** the certificate’s remaining lifetime is below N days  
+- **Then** the check shows a warning (or critical if below the critical threshold)  
+- **And** configured alert rules for SSL can fire
+
+### US-08 — Local checker without remote agents
+
+**As** an admin, **I want** main’s local checker to run checks **so that** I can monitor without deploying agents yet.
+
+**Acceptance**
+
+- **Given** no remote agents are enrolled  
+- **When** I create a check assigned to the local agent  
+- **Then** main executes the check and stores results  
+- **And** the dashboard shows status the same way as for remote agents
+
+### US-09 — Multi-agent assignment
+
+**As** an admin, **I want** to assign one check to multiple agents **so that** I can see reachability from more than one location.
+
+**Acceptance**
+
+- **Given** agents A and B are online  
+- **When** I assign the same check to both  
+- **Then** both report results  
+- **And** the UI can show per-agent outcome  
+- **And** if A goes offline, B’s results still update overall state per product rules
+
+### US-10 — Offline agent yields unknown
+
+**As** an admin, **I want** checks that only run on an offline agent to become unknown **so that** I do not confuse “agent dead” with “target down.”
+
+**Acceptance**
+
+- **Given** a check assigned only to agent A  
+- **When** A misses heartbeats beyond the grace period  
+- **Then** A is marked offline  
+- **And** the check state becomes unknown (not DOWN solely due to silence)
+
+## Dashboard and history
+
+### US-11 — Overview and uptime
+
+**As** an admin, **I want** uptime % and latency history **so that** I can see reliability over 24h / 7d / 30d.
+
+**Acceptance**
+
+- **Given** a check has been collecting results for at least the selected window  
+- **When** I open the check detail  
+- **Then** I see current state, a latency sparkline or chart, and uptime % for 24h, 7d, and 30d
+
+### US-12 — Incident timeline
+
+**As** an admin, **I want** an incident timeline **so that** I can review past outages.
+
+**Acceptance**
+
+- **Given** one or more incidents exist for a check  
+- **When** I view the check or global incidents view  
+- **Then** I see start, end (if resolved), duration, and which agents confirmed failure where applicable
+
+## Alerts
+
+### US-13 — Email and webhook on DOWN and recovery
+
+**As** an admin, **I want** email and webhook alerts on DOWN and recovery **so that** the team is notified without watching the dashboard.
+
+**Acceptance**
+
+- **Given** SMTP and webhook channels are configured and linked to a rule  
+- **When** a check enters DOWN after its threshold  
+- **Then** email and webhook are attempted  
+- **And** when the check recovers, recovery notifications are attempted  
+- **And** cooldown/dedupe prevents duplicate storms for the same open incident
+
+## Status pages
+
+### US-14 — Main public status page
+
+**As** a public visitor, **I want** to open the main status page at the site root **so that** I can see selected service health without logging in (GitHub Status–like).
+
+**Acceptance**
+
+- **Given** the admin configured the status page and selected checks  
+- **When** I open `/` (not `/admin`)  
+- **Then** I see an overall summary, per-check component rows with status, a day-level uptime/history strip, and past incidents  
+- **And** I cannot access admin configuration from that page  
+
+### US-14b — Per-check mute
+
+**As** an admin, **I want** to mute a check until a chosen end time **so that** maintenance does not page alerts.
+
+**Acceptance**
+
+- **Given** I am on a check detail in `/admin`  
+- **When** I set a mute with an end time  
+- **Then** alert rules do not fire for that check until the mute ends or is cleared  
+- **And** the public/admin UI can show a maintenance-style state for that check while muted
+
+### US-14a — Optional agent-local status page
+
+**As** an admin, **I want** an agent to optionally serve its own public status page from its local database **so that** a site can show local status even when main is down—and I want that off by default.
+
+**Acceptance**
+
+- **Given** an agent’s local status page setting is disabled (the default)  
+- **When** someone tries to open a status URL on that agent  
+- **Then** no status page is served (listener not running or not exposing status)  
+- **Given** I enable the agent status page (from main config pushed to the agent) and select which of that agent’s checks to show  
+- **When** a visitor opens the agent’s status URL  
+- **Then** they see a read-only view based on the agent’s local database  
+- **And** they cannot change configuration or obtain enrollment secrets through that page
+
+## Auth
+
+### US-15 — First-run admin bootstrap
+
+**As** an admin, **I want** to create the first admin account on first run **so that** the UI is not left open.
+
+**Acceptance**
+
+- **Given** a fresh install with no users  
+- **When** I complete the bootstrap flow  
+- **Then** an admin account exists  
+- **And** subsequent access to the admin UI requires login
+
+## Later (not MVP acceptance)
+
+| ID | Story | Notes |
+|----|--------|--------|
+| US-L1 | Multi-user roles and SSO | Deferred with teams/RBAC |
+| US-L2 | Native Slack app | Webhooks suffice for v1 |
+| US-L3 | Maintenance windows calendar | Simple per-check mute is MVP; full calendar later |
+| US-L4 | Multi-step scripted checks | Out of v1 scope |
+
+## Related docs
+
+- [PRD](prd.md)
+- [Feature list](features.md)
+- [Architecture](architecture.md)
+- [UI sitemap](ui-sitemap.md)
+- [Build and deploy](deploy.md)

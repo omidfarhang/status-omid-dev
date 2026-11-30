@@ -1,0 +1,170 @@
+# UI sitemap — Status
+
+Locked product IA for the web UI. Decisions below supersede earlier sketch routes that put the public page under `/status` and admin at site root.
+
+## Routing model
+
+| Surface | Base path | Auth |
+|---------|-----------|------|
+| **Public status** | `/` (site root) | None |
+| **Admin app** | `/admin/*` | Session (after bootstrap) |
+| **First-run setup** | `/admin/setup` | None until first admin exists |
+| **Login** | `/admin/login` | None |
+| **Agent-local status** | Agent listen URL (optional, off by default) | None; not on main |
+
+Public visitors hitting `/` see the status page. Admins use `/admin`. Unauthenticated requests to `/admin/*` (except setup/login) redirect to login.
+
+## Admin navigation
+
+Top-level (7 items):
+
+**Overview · Checks · Agents · Incidents · Alerts · Status page · Settings**
+
+Responsive layout: usable tables and stacked panels on small screens; no separate mobile IA.
+
+Theme: **light / dark preference** in Settings (and a quick toggle in the admin chrome). Persist preference (local and/or account setting).
+
+---
+
+## Route map
+
+### Auth / bootstrap
+
+| Route | Purpose |
+|-------|---------|
+| `/admin/setup` | Create first admin (only when no users exist) |
+| `/admin/login` | Admin sign-in |
+| `/admin/logout` | End session |
+
+### Overview — `/admin`
+
+Calm summary home (not an ops-dense wall):
+
+- Overall health badge / counts (up, down, degraded, unknown)
+- Offline agent count
+- Top problems (e.g. up to 5 failing or warned checks) with links
+- Recent incidents (short list)
+- **History charts** on this page (uptime / incident trend for a selectable window)—not sparklines-only
+- Empty state CTA when no checks/agents yet
+
+### Checks
+
+| Route | Purpose |
+|-------|---------|
+| `/admin/checks` | List all monitors; filters by state/type/agent; empty CTA “Create check” |
+| `/admin/checks/new` | Create check: type, config, interval/thresholds, **multi-select agent assignment on the same form**; agent-to-agent is a check type here (not its own nav item) |
+| `/admin/checks/:id` | Detail: rolled-up state, **per-agent results** when multi-assigned, latency/uptime history charts, incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
+| `/admin/checks/:id/edit` | Edit config and assignments |
+
+**Mute (v1):** on check detail, set a mute with an end time; muted checks do not page alerts (product rule to refine in implementation; UI must expose start/clear/end).
+
+### Agents
+
+| Route | Purpose |
+|-------|---------|
+| `/admin/agents` | Inventory: online/offline, last seen, version; empty CTA “Add agent” |
+| `/admin/agents/new` | Name/labels + **enrollment token** + copy-paste install snippet (`docker run` / env) **and** link to full install docs |
+| `/admin/agents/:id` | Health, probe address, labels, assigned checks (reverse list), link to agent status-page settings |
+| `/admin/agents/:id/edit` | Edit metadata / probe address / rotate token |
+| `/admin/agents/:id/status-page` | Optional agent-local status page: enable (default off), bind, title, which of this agent’s checks to show |
+
+### Incidents
+
+| Route | Purpose |
+|-------|---------|
+| `/admin/incidents` | Global timeline; filter by check/agent/state |
+| `/admin/incidents/:id` | Incident detail (timeline updates, affected check/agents, duration) |
+| Deep link | From incident → check detail with that incident **highlighted**; from check → incident route also valid (**both**) |
+
+### Alerts
+
+| Route | Purpose |
+|-------|---------|
+| `/admin/alerts` | Landing or redirect to channels |
+| `/admin/alerts/channels` | SMTP, webhook endpoints |
+| `/admin/alerts/rules` | On down / recovery / SSL; channel mapping; cooldown |
+
+### Main status page config
+
+| Route | Purpose |
+|-------|---------|
+| `/admin/status-page` | Title, which checks appear, optional blurb; preview link to `/` |
+
+Not a second top-level “agent status” nav item—agent page config stays under the agent.
+
+### Settings — `/admin/settings`
+
+- Admin password change
+- Theme preference (light / dark)
+- Public URL / app URL
+- Retention defaults (main + documented agent retention)
+- Other global defaults as needed
+
+---
+
+## Public status page — `/` (GitHub Status–like)
+
+Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state, per-component rows, day-level history, past incidents—not a bare badge list.
+
+### Layout (main)
+
+1. **Header** — product/title from config  
+2. **Current overall status** — single summary (e.g. all operational / degraded / major outage style wording mapped to our states)  
+3. **Component list** — each selected check as a row: name, current status indicator (operational / degraded / partial / major / maintenance when muted)  
+4. **Uptime history** — per-component (or shared) **~90-day day strip** (or similar window): green / incident / no-data cells; click or hover for that day  
+5. **Past incidents** — reverse-chronological, grouped by day, with status updates (investigating → monitoring → resolved) when we store them; otherwise open/resolved with timestamps  
+
+No admin chrome. No login. Charts here are status-history strips + incident narrative, not admin analytics.
+
+### Agent-local public page
+
+Same general idea, **scaled down**: overall summary, component rows for checks that agent runs, recent local incidents/history from the agent DB. Enablement and content configured under `/admin/agents/:id/status-page`.
+
+---
+
+## Cross-cutting UX
+
+| Topic | Decision |
+|-------|----------|
+| Primary object | **Checks**; agents are inventory; assign on check create/edit; agent detail shows reverse assignments |
+| Agent-to-agent | Check type inside New check—no top-level nav |
+| Overview density | Calm summary + charts + top problems |
+| Enrollment | Token + install snippet **and** link to full docs |
+| Lists | Empty states with one primary CTA |
+| Multi-agent checks | Per-agent outcomes on check detail |
+| Responsive | Tables/panels adapt; no separate mobile app IA |
+
+---
+
+## Decisions log (accepted)
+
+| ID | Decision |
+|----|----------|
+| S1 | Overview home = summary health, not redirect-only to checks |
+| S2 | Checks primary; agents inventory |
+| S3 | Agent-to-agent as check type |
+| S4 | Incidents top-level; also surface on check |
+| S5 | Alerts = Channels + Rules |
+| S6 | One Status page nav (main); agent page under agent |
+| S7 | **Theme toggle / light-dark supported** |
+| S8 | Responsive admin, not a separate mobile product |
+| S9 | Nav: Overview · Checks · Agents · Incidents · Alerts · Status page · Settings |
+| S10 | Empty states with primary CTA |
+| S11 | Per-agent results on multi-assigned check detail |
+| S12 | Public page **GitHub Status–like** (components, day history, past incidents) |
+| Q1 | Overview = calm summary (B) |
+| Q2 | Incident detail = **both** `/admin/incidents/:id` and highlight on check (C) |
+| Q3 | Assignment on same create form (A) |
+| Q4 | Enrollment snippet **plus** docs link |
+| Q5 | Public at `/`, admin under `/admin` (B) |
+| Q6 | Simple per-check mute with end time (B) |
+| Q7 | Fuller history charts on overview too (B) |
+
+---
+
+## Related docs
+
+- [Feature list](features.md)
+- [User stories](user-stories.md)
+- [Architecture](architecture.md)
+- [PRD](prd.md)
