@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 import { AdminShell } from "@/components/AdminShell";
 import { api, type MeResponse, type User } from "@/lib/api";
 import { applyTheme, loadStoredTheme } from "@/lib/theme";
-import { OverviewPage, SettingsPage } from "@/pages/AdminPages";
+import { AccountPage, OverviewPage, SettingsPage } from "@/pages/AdminPages";
 import { TeamsPage, UsersPage } from "@/pages/UsersTeams";
 import { StatusPageAdmin } from "@/pages/StatusPage";
 import {
@@ -152,6 +152,7 @@ export default function App() {
         <Route path="status-page" element={<StatusPageAdmin />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="teams" element={<TeamsPage />} />
+        <Route path="account" element={<AccountPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
 

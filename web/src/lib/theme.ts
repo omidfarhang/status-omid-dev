@@ -7,8 +7,8 @@ export function applyTheme(theme: Theme) {
   root.classList.toggle("dark", dark);
 }
 
-export function toggleThemeQuick(current: Theme): Theme {
-  const next = current === "dark" ? "light" : "dark";
+export function cycleTheme(current: Theme): Theme {
+  const next: Theme = current === "light" ? "dark" : current === "dark" ? "system" : "light";
   persistTheme(next);
   return next;
 }
@@ -27,4 +27,15 @@ export function loadStoredTheme(): Theme {
 export function normalizeTheme(value: string | undefined | null): Theme | null {
   if (value === "light" || value === "dark" || value === "system") return value;
   return null;
+}
+
+export function themeLabel(theme: Theme): string {
+  switch (theme) {
+    case "light":
+      return "Light";
+    case "dark":
+      return "Dark";
+    case "system":
+      return "System";
+  }
 }
