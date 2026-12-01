@@ -66,14 +66,19 @@ Rules:
 
 **Main (control plane)** — served at site root `/` (admin is `/admin`)
 
-- Custom title; admin selects which checks appear
-- **GitHub Status–like:** overall summary, per-check component rows, ~90-day day-history strip, past incidents with updates
+- Custom title, blurb; admin selects which checks appear
+- **GitHub Status–like:** overall summary, per-check component rows, history strip, past incidents with updates
+- Admin controls **refresh interval**, **default + allowed** history intervals (`realtime` / `1m` / `1h` / `1d`) and windows (`6h` / `24h` / `7d` / `30d` / `90d`)
+- Admin-defined **component groups** (optional); per-group **compare agents** expands multi-assigned checks into per-agent strips
+- Visitors get a quiet toolbar (only when more than one option exists): filter by group, switch interval/window within the allowlist, seek earlier/later, sync to URL query
+- Defaults remain daily / 90 days / 30s refresh so existing pages stay uncluttered
 - No admin chrome; no login required
 
 **Per-agent (optional)**
 
 - Disabled by default; configured under agent settings in admin
 - When enabled, agent serves a read-only status page from its local database (same general pattern, scaled down)
+- Supports the same refresh + interval/window defaults/allowlist (no groups / agent compare)
 - Not a substitute for main’s global view; useful when main is unreachable or for site-local visibility
 - Does not accept configuration or control from the network—status read-only only
 - Bind address/port configurable; document exposing it only where intended

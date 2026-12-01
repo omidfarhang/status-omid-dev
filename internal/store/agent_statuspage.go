@@ -129,6 +129,14 @@ func normalizeAgentStatusPage(cfg models.AgentStatusPageConfig) (models.AgentSta
 			out.CheckIDs = append(out.CheckIDs, id)
 		}
 	}
+	out.RefreshIntervalSec = cfg.RefreshIntervalSec
+	out.DefaultInterval = cfg.DefaultInterval
+	out.AllowedIntervals = cfg.AllowedIntervals
+	out.DefaultWindow = cfg.DefaultWindow
+	out.AllowedWindows = cfg.AllowedWindows
+	if err := NormalizeAgentHistorySettings(&out); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 

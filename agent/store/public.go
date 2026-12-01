@@ -8,9 +8,15 @@ import (
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
+	mainstore "github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
-const publicDayStripDays = 90
+// PublicStatusOpts mirrors main public history query options.
+type PublicStatusOpts struct {
+	Interval string
+	Window   string
+	End      time.Time
+}
 
 // LatestResult returns the most recent result for a check, if any.
 func (s *Store) LatestResult(ctx context.Context, checkID int64) (*Result, error) {
@@ -33,10 +39,39 @@ func (s *Store) LatestResult(ctx context.Context, checkID int64) (*Result, error
 
 // PublicStatus builds a scaled-down public status payload from the agent-local database.
 func (s *Store) PublicStatus(ctx context.Context, now time.Time) (*models.PublicStatus, error) {
+	return s.PublicStatusWithOpts(ctx, now, PublicStatusOpts{})
+}
+
+// PublicStatusWithOpts builds the agent public payload for a specific history view.
+func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts PublicStatusOpts) (*models.PublicStatus, error) {
+	now = now.UTC()
 	cfg, err := s.StatusPageConfig(ctx)
 	if err != nil {
 		return nil, err
 	}
+	_ = mainstore.NormalizeAgentHistorySettings(&cfg)
+
+	settings := models.StatusPageSettings{
+		RefreshIntervalSec: cfg.RefreshIntervalSec,
+		DefaultInterval:    cfg.DefaultInterval,
+		AllowedIntervals:   cfg.AllowedIntervals,
+		DefaultWindow:      cfg.DefaultWindow,
+		AllowedWindows:     cfg.AllowedWindows,
+		Groups:             []models.StatusPageGroup{},
+	}
+	settings, err = mainstore.NormalizeStatusPageSettings(settings, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	retentionDays := 30
+	interval, window, rangeStart, rangeEnd, err := mainstore.ResolvePublicHistory(
+		settings, opts.Interval, opts.Window, opts.End, now, retentionDays,
+	)
+	if err != nil {
+		return nil, err
+	}
+
 	checks, err := s.ListChecks(ctx)
 	if err != nil {
 		return nil, err
@@ -48,7 +83,6 @@ func (s *Store) PublicStatus(ctx context.Context, now time.Time) (*models.Public
 
 	visibleIDs := cfg.CheckIDs
 	if len(visibleIDs) == 0 {
-		// No selection → show all assigned checks.
 		visibleIDs = make([]int64, 0, len(checks))
 		for _, c := range checks {
 			visibleIDs = append(visibleIDs, c.ID)
@@ -61,7 +95,7 @@ func (s *Store) PublicStatus(ctx context.Context, now time.Time) (*models.Public
 		if !ok {
 			continue
 		}
-		comp, err := s.publicComponent(ctx, c, now)
+		comp, err := s.publicComponent(ctx, c, now, interval, rangeStart, rangeEnd)
 		if err != nil {
 			return nil, err
 		}
@@ -84,16 +118,34 @@ func (s *Store) PublicStatus(ctx context.Context, now time.Time) (*models.Public
 		Components:   components,
 		Incidents:    []models.PublicIncident{},
 		Message:      message,
+		Settings: models.PublicStatusViewSettings{
+			RefreshIntervalSec: settings.RefreshIntervalSec,
+			DefaultInterval:    settings.DefaultInterval,
+			AllowedIntervals:   settings.AllowedIntervals,
+			DefaultWindow:      settings.DefaultWindow,
+			AllowedWindows:     settings.AllowedWindows,
+			Groups:             []models.StatusPageGroup{},
+		},
+		Interval:    interval,
+		Window:      window,
+		End:         rangeEnd,
+		GeneratedAt: now,
 	}, nil
 }
 
-func (s *Store) publicComponent(ctx context.Context, c models.Check, now time.Time) (models.PublicComponent, error) {
+func (s *Store) publicComponent(
+	ctx context.Context,
+	c models.Check,
+	now time.Time,
+	interval string,
+	rangeStart, rangeEnd time.Time,
+) (models.PublicComponent, error) {
 	latest, err := s.LatestResult(ctx, c.ID)
 	if err != nil {
 		return models.PublicComponent{}, err
 	}
 	status, state := localComponentStatus(latest, c)
-	strip, err := s.dayStrip(ctx, c.ID, now)
+	strip, err := s.historyStrip(ctx, c.ID, interval, rangeStart, rangeEnd)
 	if err != nil {
 		return models.PublicComponent{}, err
 	}
@@ -122,25 +174,59 @@ func localComponentStatus(latest *Result, c models.Check) (status, state string)
 	return models.PublicMajorOutage, models.StateDown
 }
 
-func (s *Store) dayStrip(ctx context.Context, checkID int64, now time.Time) ([]models.PublicDayCell, error) {
-	now = now.UTC()
-	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, -(publicDayStripDays - 1))
+func historyBucketDuration(interval string) time.Duration {
+	switch interval {
+	case models.StatusInterval1m, models.StatusIntervalRealtime:
+		return time.Minute
+	case models.StatusInterval1h:
+		return time.Hour
+	default:
+		return 24 * time.Hour
+	}
+}
+
+func truncateBucket(t time.Time, interval string) time.Time {
+	t = t.UTC()
+	switch interval {
+	case models.StatusInterval1m, models.StatusIntervalRealtime:
+		return t.Truncate(time.Minute)
+	case models.StatusInterval1h:
+		return t.Truncate(time.Hour)
+	default:
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	}
+}
+
+func bucketKey(t time.Time, interval string) string {
+	t = truncateBucket(t, interval)
+	if interval == models.StatusInterval1d {
+		return t.Format("2006-01-02")
+	}
+	return t.Format(time.RFC3339)
+}
+
+func (s *Store) historyStrip(
+	ctx context.Context,
+	checkID int64,
+	interval string,
+	rangeStart, rangeEnd time.Time,
+) ([]models.PublicDayCell, error) {
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT checked_at, ok FROM results
-		WHERE check_id = ? AND checked_at >= ?
+		WHERE check_id = ? AND checked_at >= ? AND checked_at < ?
 		ORDER BY checked_at ASC
-	`, checkID, start.Format(time.RFC3339Nano))
+	`, checkID, rangeStart.Format(time.RFC3339Nano), rangeEnd.Format(time.RFC3339Nano))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	type dayAgg struct {
+	type agg struct {
 		total int
 		ok    int
 		fail  int
 	}
-	byDay := map[string]*dayAgg{}
+	byBucket := map[string]*agg{}
 	for rows.Next() {
 		var checked string
 		var okInt int
@@ -154,39 +240,43 @@ func (s *Store) dayStrip(ctx context.Context, checkID int64, now time.Time) ([]m
 				continue
 			}
 		}
-		day := t.UTC().Format("2006-01-02")
-		agg := byDay[day]
-		if agg == nil {
-			agg = &dayAgg{}
-			byDay[day] = agg
+		key := bucketKey(t, interval)
+		a := byBucket[key]
+		if a == nil {
+			a = &agg{}
+			byBucket[key] = a
 		}
-		agg.total++
+		a.total++
 		if okInt == 1 {
-			agg.ok++
+			a.ok++
 		} else {
-			agg.fail++
+			a.fail++
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	out := make([]models.PublicDayCell, 0, publicDayStripDays)
-	for i := 0; i < publicDayStripDays; i++ {
-		d := start.AddDate(0, 0, i)
-		key := d.Format("2006-01-02")
+	dur := historyBucketDuration(interval)
+	start := truncateBucket(rangeStart, interval)
+	out := make([]models.PublicDayCell, 0, 128)
+	for t := start; t.Before(rangeEnd); t = t.Add(dur) {
+		key := bucketKey(t, interval)
 		cell := models.PublicDayCell{Date: key, Status: models.DayNoData}
-		if agg := byDay[key]; agg != nil && agg.total > 0 {
-			pct := float64(agg.ok) / float64(agg.total) * 100
+		if a := byBucket[key]; a != nil && a.total > 0 {
+			pct := float64(a.ok) / float64(a.total) * 100
 			cell.UptimePct = &pct
-			if agg.fail > 0 {
+			if a.fail > 0 {
 				cell.Status = models.DayIncident
-				cell.IncidentCount = agg.fail
+				cell.IncidentCount = a.fail
 			} else {
 				cell.Status = models.DayOperational
 			}
 		}
 		out = append(out, cell)
+		if len(out) >= 1000 {
+			break
+		}
 	}
 	return out, nil
 }

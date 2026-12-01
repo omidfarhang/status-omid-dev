@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   api,
   type PublicComponent,
   type PublicDayCell,
   type PublicIncident,
   type PublicStatus as PublicStatusData,
+  type StatusPageGroup,
 } from "@/lib/api";
 
 function overallColor(overall: string): string {
@@ -53,9 +54,36 @@ function dayColor(status: string): string {
   }
 }
 
-function formatDay(date: string): string {
-  const d = new Date(date + "T12:00:00Z");
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+function formatBucket(date: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const d = new Date(date + "T12:00:00Z");
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return date;
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function parseWindowMs(window: string): number {
+  switch (window) {
+    case "6h":
+      return 6 * 3600_000;
+    case "24h":
+      return 24 * 3600_000;
+    case "7d":
+      return 7 * 24 * 3600_000;
+    case "30d":
+      return 30 * 24 * 3600_000;
+    case "90d":
+      return 90 * 24 * 3600_000;
+    default:
+      return 24 * 3600_000;
+  }
 }
 
 function groupIncidentsByDay(incidents: PublicIncident[]): { day: string; items: PublicIncident[] }[] {
@@ -69,19 +97,25 @@ function groupIncidentsByDay(incidents: PublicIncident[]): { day: string; items:
   return [...map.entries()].map(([day, items]) => ({ day, items }));
 }
 
-function DayStrip({ cells }: { cells: PublicDayCell[] }) {
+function HistoryStrip({
+  cells,
+  rangeLabel,
+}: {
+  cells: PublicDayCell[];
+  rangeLabel: { start: string; end: string };
+}) {
   const [hover, setHover] = useState<PublicDayCell | null>(null);
 
   return (
     <div className="relative">
-      <div className="flex gap-px overflow-x-auto" aria-label="90-day history">
+      <div className="flex gap-px overflow-x-auto" aria-label="Uptime history">
         {cells.map((cell) => (
           <button
             key={cell.date}
             type="button"
             className="h-8 w-[5px] shrink-0 rounded-[1px] transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1"
             style={{ background: dayColor(cell.status) }}
-            title={`${formatDay(cell.date)} — ${cell.status}${
+            title={`${formatBucket(cell.date)} — ${cell.status}${
               cell.uptime_pct != null ? ` (${cell.uptime_pct.toFixed(1)}%)` : ""
             }`}
             onMouseEnter={() => setHover(cell)}
@@ -91,12 +125,16 @@ function DayStrip({ cells }: { cells: PublicDayCell[] }) {
           />
         ))}
       </div>
+      <div className="mt-1 flex justify-between text-[10px]" style={{ color: "var(--fg-muted)" }}>
+        <span>{rangeLabel.start}</span>
+        <span>{rangeLabel.end}</span>
+      </div>
       {hover ? (
         <div
           className="pointer-events-none absolute left-0 top-full z-10 mt-1 rounded-md border px-2 py-1 text-xs shadow-sm"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)", color: "var(--fg)" }}
         >
-          <div className="font-medium">{formatDay(hover.date)}</div>
+          <div className="font-medium">{formatBucket(hover.date)}</div>
           <div style={{ color: "var(--fg-muted)" }}>
             {hover.status === "no_data"
               ? "No data"
@@ -111,7 +149,13 @@ function DayStrip({ cells }: { cells: PublicDayCell[] }) {
   );
 }
 
-function ComponentRow({ component }: { component: PublicComponent }) {
+function ComponentRow({
+  component,
+  rangeLabel,
+}: {
+  component: PublicComponent;
+  rangeLabel: { start: string; end: string };
+}) {
   return (
     <div
       className="border-b px-4 py-4 last:border-b-0 sm:px-5"
@@ -124,12 +168,24 @@ function ComponentRow({ component }: { component: PublicComponent }) {
         </div>
       </div>
       <div className="mt-3">
-        <DayStrip cells={component.day_strip ?? []} />
-        <div className="mt-1 flex justify-between text-[10px]" style={{ color: "var(--fg-muted)" }}>
-          <span>90 days ago</span>
-          <span>Today</span>
-        </div>
+        <HistoryStrip cells={component.day_strip ?? []} rangeLabel={rangeLabel} />
       </div>
+      {(component.agents?.length ?? 0) >= 2 ? (
+        <div className="mt-4 space-y-3 border-t pt-3" style={{ borderColor: "var(--border)" }}>
+          <div className="text-xs font-medium uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            By agent
+          </div>
+          {component.agents!.map((a) => (
+            <div key={a.id}>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span style={{ color: "var(--fg-muted)" }}>{a.name}</span>
+                <span style={{ color: overallColor(a.status) }}>{componentLabel(a.status)}</span>
+              </div>
+              <HistoryStrip cells={a.day_strip ?? []} rangeLabel={rangeLabel} />
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -170,33 +226,138 @@ function IncidentBlock({ incident }: { incident: PublicIncident }) {
   );
 }
 
+const selectClass = "rounded-md border px-2 py-1 text-sm";
+const selectStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+
 export function PublicStatusPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<PublicStatusData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const interval = searchParams.get("interval") ?? undefined;
+  const window = searchParams.get("window") ?? undefined;
+  const end = searchParams.get("end") ?? undefined;
+  const groupFilter = searchParams.get("group") ?? "";
+
   useEffect(() => {
     let cancelled = false;
+    let timer: number | undefined;
+
     const load = () =>
       api
-        .publicStatus()
+        .publicStatus({ interval, window, end })
         .then((d) => {
-          if (!cancelled) setData(d);
+          if (cancelled) return;
+          setData(d);
+          setError(null);
+          const ms = Math.max(10, d.settings?.refresh_interval_sec ?? 30) * 1000;
+          if (timer) globalThis.clearInterval(timer);
+          timer = globalThis.setInterval(() => void load(), ms);
         })
         .catch((e: Error) => {
           if (!cancelled) setError(e.message);
         });
+
     void load();
-    const t = globalThis.setInterval(() => void load(), 30000);
     return () => {
       cancelled = true;
-      globalThis.clearInterval(t);
+      if (timer) globalThis.clearInterval(timer);
     };
-  }, []);
+  }, [interval, window, end]);
 
-  const grouped = useMemo(
-    () => groupIncidentsByDay(data?.incidents ?? []),
-    [data?.incidents],
-  );
+  const groups: StatusPageGroup[] = data?.settings?.groups ?? [];
+  const showGroupFilter = groups.length > 1;
+  const showInterval = (data?.settings?.allowed_intervals?.length ?? 0) > 1;
+  const showWindow = (data?.settings?.allowed_windows?.length ?? 0) > 1;
+  const canSeek = Boolean(end) || (data?.window != null && data.window !== "90d");
+  const showToolbar = showGroupFilter || showInterval || showWindow || canSeek;
+
+  const activeCheckIds = useMemo(() => {
+    if (!groupFilter) return null;
+    const g = groups.find((x) => x.id === groupFilter);
+    return g ? new Set(g.check_ids) : null;
+  }, [groupFilter, groups]);
+
+  const visibleComponents = useMemo(() => {
+    const comps = data?.components ?? [];
+    if (!activeCheckIds) return comps;
+    return comps.filter((c) => activeCheckIds.has(c.id));
+  }, [data?.components, activeCheckIds]);
+
+  const componentsBySection = useMemo(() => {
+    if (!data) return [] as { title: string; items: PublicComponent[] }[];
+    if (groupFilter) {
+      const g = groups.find((x) => x.id === groupFilter);
+      return [{ title: g?.name ?? "Components", items: visibleComponents }];
+    }
+    if (groups.length === 0) {
+      return [{ title: "Components", items: visibleComponents }];
+    }
+    const used = new Set<number>();
+    const sections: { title: string; items: PublicComponent[] }[] = [];
+    for (const g of groups) {
+      const items = visibleComponents.filter((c) => g.check_ids.includes(c.id));
+      for (const c of items) used.add(c.id);
+      if (items.length) sections.push({ title: g.name, items });
+    }
+    const other = visibleComponents.filter((c) => !used.has(c.id));
+    if (other.length) sections.push({ title: "Other", items: other });
+    return sections;
+  }, [data, groups, groupFilter, visibleComponents]);
+
+  const filteredIncidents = useMemo(() => {
+    const incs = data?.incidents ?? [];
+    if (!activeCheckIds) return incs;
+    return incs.filter((i) => activeCheckIds.has(i.check_id));
+  }, [data?.incidents, activeCheckIds]);
+
+  const grouped = useMemo(() => groupIncidentsByDay(filteredIncidents), [filteredIncidents]);
+
+  const rangeLabel = useMemo(() => {
+    const endAt = data?.end ? new Date(data.end) : new Date();
+    const win = data?.window ?? "90d";
+    const startAt = new Date(endAt.getTime() - parseWindowMs(win));
+    const daily = (data?.interval ?? "1d") === "1d";
+    if (daily) {
+      return {
+        start: startAt.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+        end: "Today",
+      };
+    }
+    return {
+      start: startAt.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit" }),
+      end: end ? endAt.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit" }) : "Now",
+    };
+  }, [data?.end, data?.window, data?.interval, end]);
+
+  const patchParams = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v == null || v === "") next.delete(k);
+      else next.set(k, v);
+    }
+    // Drop defaults to keep URLs quiet.
+    if (data?.settings) {
+      if (next.get("interval") === data.settings.default_interval) next.delete("interval");
+      if (next.get("window") === data.settings.default_window) next.delete("window");
+    }
+    setSearchParams(next, { replace: true });
+  };
+
+  const seek = (dir: -1 | 0 | 1) => {
+    if (dir === 0) {
+      patchParams({ end: null });
+      return;
+    }
+    const base = end ? new Date(end) : data?.end ? new Date(data.end) : new Date();
+    const ms = parseWindowMs(data?.window ?? window ?? "24h");
+    const next = new Date(base.getTime() + dir * ms);
+    if (next.getTime() >= Date.now() - 60_000) {
+      patchParams({ end: null });
+      return;
+    }
+    patchParams({ end: next.toISOString() });
+  };
 
   return (
     <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-12 sm:py-16">
@@ -220,6 +381,88 @@ export function PublicStatusPage() {
         <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
       ) : (
         <>
+          {showToolbar ? (
+            <div
+              className="mb-6 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm"
+              style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+            >
+              {showGroupFilter ? (
+                <select
+                  className={selectClass}
+                  style={selectStyle}
+                  value={groupFilter}
+                  aria-label="Filter by group"
+                  onChange={(e) => patchParams({ group: e.target.value || null })}
+                >
+                  <option value="">All groups</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              {showInterval ? (
+                <select
+                  className={selectClass}
+                  style={selectStyle}
+                  value={interval ?? data.interval}
+                  aria-label="Data interval"
+                  onChange={(e) => patchParams({ interval: e.target.value })}
+                >
+                  {data.settings.allowed_intervals.map((iv) => (
+                    <option key={iv} value={iv}>
+                      {iv}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              {showWindow ? (
+                <select
+                  className={selectClass}
+                  style={selectStyle}
+                  value={window ?? data.window}
+                  aria-label="Time window"
+                  onChange={(e) => patchParams({ window: e.target.value })}
+                >
+                  {data.settings.allowed_windows.map((w) => (
+                    <option key={w} value={w}>
+                      {w}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <div className="ml-auto flex items-center gap-1">
+                <button
+                  type="button"
+                  className="rounded border px-2 py-1 text-xs"
+                  style={{ borderColor: "var(--border)" }}
+                  onClick={() => seek(-1)}
+                >
+                  Earlier
+                </button>
+                <button
+                  type="button"
+                  className="rounded border px-2 py-1 text-xs"
+                  style={{ borderColor: "var(--border)" }}
+                  onClick={() => seek(1)}
+                  disabled={!end}
+                >
+                  Later
+                </button>
+                <button
+                  type="button"
+                  className="rounded border px-2 py-1 text-xs"
+                  style={{ borderColor: "var(--border)" }}
+                  onClick={() => seek(0)}
+                  disabled={!end}
+                >
+                  Live
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           <section
             className="mb-8 rounded-2xl border px-5 py-6"
             style={{
@@ -238,6 +481,12 @@ export function PublicStatusPage() {
             {data.message ? (
               <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
                 {data.message}
+              </p>
+            ) : null}
+            {data.generated_at ? (
+              <p className="mt-2 text-xs" style={{ color: "var(--fg-muted)" }}>
+                As of {new Date(data.generated_at).toLocaleString()}
+                {end ? " · historical view" : ""}
               </p>
             ) : null}
           </section>
@@ -266,9 +515,7 @@ export function PublicStatusPage() {
                     ) : null}
                     <p className="mt-0.5 text-xs" style={{ color: "var(--fg-muted)" }}>
                       {new Date(m.starts_at).toLocaleString()} → {new Date(m.ends_at).toLocaleString()}
-                      {m.check_names?.length
-                        ? ` · ${m.check_names.join(", ")}`
-                        : ""}
+                      {m.check_names?.length ? ` · ${m.check_names.join(", ")}` : ""}
                     </p>
                   </li>
                 ))}
@@ -276,24 +523,29 @@ export function PublicStatusPage() {
             </section>
           ) : null}
 
-          <section
-            className="mb-10 overflow-hidden rounded-2xl border"
-            style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-          >
-            <div
-              className="border-b px-5 py-3 text-sm font-medium"
-              style={{ borderColor: "var(--border)" }}
+          {componentsBySection.map((section) => (
+            <section
+              key={section.title}
+              className="mb-10 overflow-hidden rounded-2xl border"
+              style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
             >
-              Components
-            </div>
-            {(data.components?.length ?? 0) === 0 ? (
-              <p className="px-5 py-8 text-sm" style={{ color: "var(--fg-muted)" }}>
-                No components are published on this status page yet.
-              </p>
-            ) : (
-              data.components.map((c) => <ComponentRow key={c.id} component={c} />)
-            )}
-          </section>
+              <div
+                className="border-b px-5 py-3 text-sm font-medium"
+                style={{ borderColor: "var(--border)" }}
+              >
+                {section.title}
+              </div>
+              {section.items.length === 0 ? (
+                <p className="px-5 py-8 text-sm" style={{ color: "var(--fg-muted)" }}>
+                  No components in this section.
+                </p>
+              ) : (
+                section.items.map((c) => (
+                  <ComponentRow key={c.id} component={c} rangeLabel={rangeLabel} />
+                ))
+              )}
+            </section>
+          ))}
 
           <section>
             <h2 className="mb-3 text-xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
@@ -317,7 +569,7 @@ export function PublicStatusPage() {
                       className="pt-4 text-xs font-medium uppercase tracking-wide"
                       style={{ color: "var(--fg-muted)" }}
                     >
-                      {formatDay(day)}
+                      {formatBucket(day)}
                     </div>
                     {items.map((inc) => (
                       <IncidentBlock key={inc.id} incident={inc} />

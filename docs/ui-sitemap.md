@@ -72,7 +72,7 @@ Calm summary home (not an ops-dense wall):
 | `/admin/agents/new` | Name/labels + **enrollment token** + copy-paste install snippet (`docker run` / optional Compose / env) **and** link to full install docs |
 | `/admin/agents/:id` | Health, probe address, labels, assigned checks (reverse list), link to agent status-page settings |
 | `/admin/agents/:id/edit` | Edit metadata / probe address / rotate token |
-| `/admin/agents/:id/status-page` | Optional agent-local status page: enable (default off), bind, title, which of this agent’s checks to show |
+| `/admin/agents/:id/status-page` | Optional agent-local status page: enable (default off), bind, title, refresh/history allowlist, which of this agent’s checks to show |
 
 ### Incidents
 
@@ -94,7 +94,7 @@ Calm summary home (not an ops-dense wall):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/status-page` | Title, which checks appear, optional blurb; preview link to `/` |
+| `/admin/status-page` | Title, blurb, published checks + order; refresh interval; default/allowed history intervals & windows; component groups (optional compare-agents); preview link to `/` |
 
 Not a second top-level “agent status” nav item—agent page config stays under the agent.
 
@@ -123,17 +123,18 @@ Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state,
 ### Layout (main)
 
 1. **Header** — product/title from config  
-2. **Current overall status** — single summary (e.g. all operational / degraded / major outage style wording mapped to our states)  
-3. **Scheduled maintenance** — active and upcoming windows that affect published components (when any exist)  
-4. **Component list** — each selected check as a row: name, current status indicator (operational / degraded / partial / major / maintenance when muted or in a window)  
-5. **Uptime history** — per-component (or shared) **~90-day day strip** (or similar window): green / incident / no-data cells; click or hover for that day  
-6. **Past incidents** — reverse-chronological, grouped by day, with status updates (investigating → monitoring → resolved) when stored; otherwise open/resolved with timestamps  
+2. **Quiet toolbar** (only when useful) — group filter, allowed interval/window selects, earlier/later/live seek; URL query sync (`interval`, `window`, `end`, `group`)  
+3. **Current overall status** — single summary (e.g. all operational / degraded / major outage style wording mapped to our states) plus subtle “as of” timestamp  
+4. **Scheduled maintenance** — active and upcoming windows that affect published components (when any exist)  
+5. **Component list** — grouped by admin sections when configured; each check as a row: name, current status, history strip for the active interval/window; optional nested **by agent** strips when the group has compare-agents  
+6. **Uptime history** — green / incident / no-data cells at the chosen resolution; hover for bucket detail  
+7. **Past incidents** — reverse-chronological, grouped by day (filtered to the selected group when active), with status updates when stored  
 
 No admin chrome. No login. Charts here are status-history strips + incident narrative, not admin analytics.
 
 ### Agent-local public page
 
-Same general idea, **scaled down**: overall summary, component rows for checks that agent runs, recent local incidents/history from the agent DB. Enablement and content configured under `/admin/agents/:id/status-page`.
+Same general idea, **scaled down**: overall summary, component rows for checks that agent runs, history from the agent DB with admin-configured refresh/interval/window. Enablement and content configured under `/admin/agents/:id/status-page`.
 
 ---
 

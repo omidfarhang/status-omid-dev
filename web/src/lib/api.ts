@@ -61,12 +61,22 @@ export type PublicDayCell = {
   incident_count?: number;
 };
 
-export type PublicComponent = {
+export type PublicAgentView = {
   id: number;
   name: string;
   status: string;
   state: string;
   day_strip: PublicDayCell[];
+};
+
+export type PublicComponent = {
+  id: number;
+  name: string;
+  status: string;
+  state: string;
+  group_id?: string;
+  day_strip: PublicDayCell[];
+  agents?: PublicAgentView[];
 };
 
 export type PublicIncident = {
@@ -93,6 +103,31 @@ export type PublicMaintenanceWindow = {
   check_names?: string[];
 };
 
+export type StatusPageGroup = {
+  id: string;
+  name: string;
+  check_ids: number[];
+  compare_agents: boolean;
+};
+
+export type StatusPageSettings = {
+  refresh_interval_sec: number;
+  default_interval: string;
+  allowed_intervals: string[];
+  default_window: string;
+  allowed_windows: string[];
+  groups: StatusPageGroup[];
+};
+
+export type PublicStatusViewSettings = {
+  refresh_interval_sec: number;
+  default_interval: string;
+  allowed_intervals: string[];
+  default_window: string;
+  allowed_windows: string[];
+  groups: StatusPageGroup[];
+};
+
 export type PublicStatus = {
   title: string;
   blurb: string;
@@ -103,6 +138,11 @@ export type PublicStatus = {
   scheduled_maintenance?: PublicMaintenanceWindow[];
   setup_needed?: boolean;
   message?: string;
+  settings: PublicStatusViewSettings;
+  interval: string;
+  window: string;
+  end: string;
+  generated_at: string;
 };
 
 export type MaintenanceWindow = {
@@ -136,6 +176,7 @@ export type StatusPageConfig = {
   title: string;
   blurb: string;
   check_ids: number[];
+  settings: StatusPageSettings;
 };
 
 export type AgentStatusPageConfig = {
@@ -144,7 +185,26 @@ export type AgentStatusPageConfig = {
   title: string;
   blurb: string;
   check_ids: number[];
+  refresh_interval_sec: number;
+  default_interval: string;
+  allowed_intervals: string[];
+  default_window: string;
+  allowed_windows: string[];
 };
+
+export const STATUS_INTERVALS = ["realtime", "1m", "1h", "1d"] as const;
+export const STATUS_WINDOWS = ["6h", "24h", "7d", "30d", "90d"] as const;
+
+export function defaultStatusPageSettings(): StatusPageSettings {
+  return {
+    refresh_interval_sec: 30,
+    default_interval: "1d",
+    allowed_intervals: ["1d"],
+    default_window: "90d",
+    allowed_windows: ["90d"],
+    groups: [],
+  };
+}
 
 export type HistoryBucket = {
   bucket: string;
@@ -386,7 +446,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
     }),
-  publicStatus: () => request<PublicStatus>("/api/public/status"),
+  publicStatus: (params?: { interval?: string; window?: string; end?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.interval) q.set("interval", params.interval);
+    if (params?.window) q.set("window", params.window);
+    if (params?.end) q.set("end", params.end);
+    const qs = q.toString();
+    return request<PublicStatus>(`/api/public/status${qs ? `?${qs}` : ""}`);
+  },
   getStatusPage: () => request<StatusPageConfig>("/api/status-page"),
   putStatusPage: (body: StatusPageConfig) =>
     request<StatusPageConfig>("/api/status-page", { method: "PUT", body: JSON.stringify(body) }),

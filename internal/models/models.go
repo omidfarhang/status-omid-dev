@@ -178,21 +178,32 @@ type Agent struct {
 // AgentStatusPageConfig controls the optional read-only status page served by a remote agent.
 // Disabled by default; when enabled the agent listens on ListenAddr and exposes only status.
 type AgentStatusPageConfig struct {
-	Enabled    bool    `json:"enabled"`
-	ListenAddr string  `json:"listen_addr"`
-	Title      string  `json:"title"`
-	Blurb      string  `json:"blurb"`
-	CheckIDs   []int64 `json:"check_ids"`
+	Enabled            bool     `json:"enabled"`
+	ListenAddr         string   `json:"listen_addr"`
+	Title              string   `json:"title"`
+	Blurb              string   `json:"blurb"`
+	CheckIDs           []int64  `json:"check_ids"`
+	RefreshIntervalSec int      `json:"refresh_interval_sec"`
+	DefaultInterval    string   `json:"default_interval"`
+	AllowedIntervals   []string `json:"allowed_intervals"`
+	DefaultWindow      string   `json:"default_window"`
+	AllowedWindows     []string `json:"allowed_windows"`
 }
 
 // DefaultAgentStatusPageConfig returns disabled settings with a sensible bind address.
 func DefaultAgentStatusPageConfig() AgentStatusPageConfig {
+	def := DefaultStatusPageSettings()
 	return AgentStatusPageConfig{
-		Enabled:    false,
-		ListenAddr: "127.0.0.1:8090",
-		Title:      "Status",
-		Blurb:      "",
-		CheckIDs:   []int64{},
+		Enabled:            false,
+		ListenAddr:         "127.0.0.1:8090",
+		Title:              "Status",
+		Blurb:              "",
+		CheckIDs:           []int64{},
+		RefreshIntervalSec: def.RefreshIntervalSec,
+		DefaultInterval:    def.DefaultInterval,
+		AllowedIntervals:   append([]string(nil), def.AllowedIntervals...),
+		DefaultWindow:      def.DefaultWindow,
+		AllowedWindows:     append([]string(nil), def.AllowedWindows...),
 	}
 }
 
@@ -402,14 +413,60 @@ const (
 	DayNoData      = "no_data"
 )
 
-// StatusPageConfig is the admin-editable main status page settings.
-type StatusPageConfig struct {
-	Title    string  `json:"title"`
-	Blurb    string  `json:"blurb"`
-	CheckIDs []int64 `json:"check_ids"`
+// Status page history intervals and windows.
+const (
+	StatusIntervalRealtime = "realtime"
+	StatusInterval1m       = "1m"
+	StatusInterval1h       = "1h"
+	StatusInterval1d       = "1d"
+
+	StatusWindow6h  = "6h"
+	StatusWindow24h = "24h"
+	StatusWindow7d  = "7d"
+	StatusWindow30d = "30d"
+	StatusWindow90d = "90d"
+)
+
+// StatusPageGroup is an admin-defined section of published checks.
+type StatusPageGroup struct {
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	CheckIDs      []int64 `json:"check_ids"`
+	CompareAgents bool    `json:"compare_agents"`
 }
 
-// PublicDayCell is one day in a component's ~90-day history strip.
+// StatusPageSettings controls refresh and history exposure for the public page.
+type StatusPageSettings struct {
+	RefreshIntervalSec int               `json:"refresh_interval_sec"`
+	DefaultInterval    string            `json:"default_interval"`
+	AllowedIntervals   []string          `json:"allowed_intervals"`
+	DefaultWindow      string            `json:"default_window"`
+	AllowedWindows     []string          `json:"allowed_windows"`
+	Groups             []StatusPageGroup `json:"groups"`
+}
+
+// DefaultStatusPageSettings returns GitHub-like defaults (daily / 90d / 30s).
+func DefaultStatusPageSettings() StatusPageSettings {
+	return StatusPageSettings{
+		RefreshIntervalSec: 30,
+		DefaultInterval:    StatusInterval1d,
+		AllowedIntervals:   []string{StatusInterval1d},
+		DefaultWindow:      StatusWindow90d,
+		AllowedWindows:     []string{StatusWindow90d},
+		Groups:             []StatusPageGroup{},
+	}
+}
+
+// StatusPageConfig is the admin-editable main status page settings.
+type StatusPageConfig struct {
+	Title    string             `json:"title"`
+	Blurb    string             `json:"blurb"`
+	CheckIDs []int64            `json:"check_ids"`
+	Settings StatusPageSettings `json:"settings"`
+}
+
+// PublicDayCell is one bucket in a component's history strip.
+// Date is the bucket start (YYYY-MM-DD for daily; RFC3339 for finer intervals).
 type PublicDayCell struct {
 	Date          string   `json:"date"`
 	Status        string   `json:"status"` // operational | incident | no_data
@@ -417,13 +474,24 @@ type PublicDayCell struct {
 	IncidentCount int      `json:"incident_count,omitempty"`
 }
 
-// PublicComponent is one check row on the public status page.
-type PublicComponent struct {
+// PublicAgentView is a per-agent breakdown under a multi-assigned public component.
+type PublicAgentView struct {
 	ID       int64           `json:"id"`
 	Name     string          `json:"name"`
-	Status   string          `json:"status"` // operational | degraded | major_outage | maintenance | unknown
-	State    string          `json:"state"`  // raw check state
+	Status   string          `json:"status"`
+	State    string          `json:"state"`
 	DayStrip []PublicDayCell `json:"day_strip"`
+}
+
+// PublicComponent is one check row on the public status page.
+type PublicComponent struct {
+	ID       int64             `json:"id"`
+	Name     string            `json:"name"`
+	Status   string            `json:"status"` // operational | degraded | major_outage | maintenance | unknown
+	State    string            `json:"state"`  // raw check state
+	GroupID  string            `json:"group_id,omitempty"`
+	DayStrip []PublicDayCell   `json:"day_strip"`
+	Agents   []PublicAgentView `json:"agents,omitempty"`
 }
 
 // PublicIncident is a past/open incident for the public page.
@@ -438,17 +506,32 @@ type PublicIncident struct {
 	Updates    []IncidentUpdate `json:"updates"`
 }
 
+// PublicStatusViewSettings is the visitor-facing subset of admin settings.
+type PublicStatusViewSettings struct {
+	RefreshIntervalSec int               `json:"refresh_interval_sec"`
+	DefaultInterval    string            `json:"default_interval"`
+	AllowedIntervals   []string          `json:"allowed_intervals"`
+	DefaultWindow      string            `json:"default_window"`
+	AllowedWindows     []string          `json:"allowed_windows"`
+	Groups             []StatusPageGroup `json:"groups"`
+}
+
 // PublicStatus is the unauthenticated public status page payload.
 type PublicStatus struct {
-	Title                 string                    `json:"title"`
-	Blurb                 string                    `json:"blurb"`
-	Overall               string                    `json:"overall"`
-	OverallLabel          string                    `json:"overall_label"`
-	Components            []PublicComponent         `json:"components"`
-	Incidents             []PublicIncident          `json:"incidents"`
-	ScheduledMaintenance  []PublicMaintenanceWindow `json:"scheduled_maintenance,omitempty"`
-	SetupNeeded           bool                      `json:"setup_needed,omitempty"`
-	Message               string                    `json:"message,omitempty"`
+	Title                string                    `json:"title"`
+	Blurb                string                    `json:"blurb"`
+	Overall              string                    `json:"overall"`
+	OverallLabel         string                    `json:"overall_label"`
+	Components           []PublicComponent         `json:"components"`
+	Incidents            []PublicIncident          `json:"incidents"`
+	ScheduledMaintenance []PublicMaintenanceWindow `json:"scheduled_maintenance,omitempty"`
+	SetupNeeded          bool                      `json:"setup_needed,omitempty"`
+	Message              string                    `json:"message,omitempty"`
+	Settings             PublicStatusViewSettings  `json:"settings"`
+	Interval             string                    `json:"interval"`
+	Window               string                    `json:"window"`
+	End                  time.Time                 `json:"end"`
+	GeneratedAt          time.Time                 `json:"generated_at"`
 }
 
 // Overview is the admin overview payload.

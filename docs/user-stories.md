@@ -189,8 +189,21 @@ Acceptance criteria use Given / When / Then. Stories describe **1.0.0** behavior
 
 - **Given** the admin configured the status page and selected checks  
 - **When** I open `/` (not `/admin`)  
-- **Then** I see an overall summary, per-check component rows with status, a day-level uptime/history strip, and past incidents  
+- **Then** I see an overall summary, per-check component rows with status, a history strip, and past incidents  
 - **And** I cannot access admin configuration from that page  
+
+### US-14d — Status page history controls and groups
+
+**As** an admin, **I want** to choose refresh rate, which history intervals/windows visitors may use, and named component groups (with optional multi-agent compare) **so that** the public page exposes the right detail without clutter.
+
+**Acceptance**
+
+- **Given** I am on `/admin/status-page`  
+- **When** I set refresh interval, default/allowed intervals and windows, and groups  
+- **Then** those settings persist and appear on `GET /api/public/status`  
+- **And** visitors may only select intervals/windows from the allowlist (disallowed query params fall back to defaults)  
+- **And** visitors can seek the active window earlier/later and reset to live  
+- **And** when a group has compare-agents enabled, multi-assigned checks show per-agent history strips  
 
 ### US-14b — Per-check mute
 
@@ -228,6 +241,7 @@ Acceptance criteria use Given / When / Then. Stories describe **1.0.0** behavior
 - **Given** I enable the agent status page (from main config pushed to the agent) and select which of that agent’s checks to show  
 - **When** a visitor opens the agent’s status URL  
 - **Then** they see a read-only view based on the agent’s local database  
+- **And** refresh / history interval / window settings from admin apply to that page  
 - **And** they cannot change configuration or obtain enrollment secrets through that page
 
 ## Auth

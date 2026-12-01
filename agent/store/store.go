@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
+	mainstore "github.com/omidfarhang/status-omid-dev/internal/store"
 
 	_ "github.com/ncruces/go-sqlite3/driver"
 )
@@ -197,6 +198,7 @@ func (s *Store) StatusPageConfig(ctx context.Context) (models.AgentStatusPageCon
 	if strings.TrimSpace(cfg.Title) == "" {
 		cfg.Title = "Status"
 	}
+	_ = mainstore.NormalizeAgentHistorySettings(&cfg)
 	return cfg, nil
 }
 

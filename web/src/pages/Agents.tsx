@@ -2,6 +2,8 @@ import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import {
   api,
+  STATUS_INTERVALS,
+  STATUS_WINDOWS,
   type Agent,
   type AgentInput,
   type AgentStatusPageConfig,
@@ -620,6 +622,11 @@ export function AgentDetailPage() {
   );
 }
 
+function toggleAllowed(list: string[], value: string, on: boolean): string[] {
+  if (on) return list.includes(value) ? list : [...list, value];
+  return list.filter((x) => x !== value);
+}
+
 export function AgentStatusPageSettings() {
   const { id: idParam } = useParams();
   const id = Number(idParam);
@@ -630,6 +637,11 @@ export function AgentStatusPageSettings() {
   const [title, setTitle] = useState("Status");
   const [blurb, setBlurb] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
+  const [refreshSec, setRefreshSec] = useState(30);
+  const [defaultInterval, setDefaultInterval] = useState("1d");
+  const [allowedIntervals, setAllowedIntervals] = useState<string[]>(["1d"]);
+  const [defaultWindow, setDefaultWindow] = useState("90d");
+  const [allowedWindows, setAllowedWindows] = useState<string[]>(["90d"]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -648,6 +660,11 @@ export function AgentStatusPageSettings() {
         setTitle(cfg.title || "Status");
         setBlurb(cfg.blurb || "");
         setSelected(cfg.check_ids ?? []);
+        setRefreshSec(cfg.refresh_interval_sec || 30);
+        setDefaultInterval(cfg.default_interval || "1d");
+        setAllowedIntervals(cfg.allowed_intervals?.length ? cfg.allowed_intervals : ["1d"]);
+        setDefaultWindow(cfg.default_window || "90d");
+        setAllowedWindows(cfg.allowed_windows?.length ? cfg.allowed_windows : ["90d"]);
         setLoaded(true);
       })
       .catch((e: Error) => {
@@ -678,12 +695,23 @@ export function AgentStatusPageSettings() {
     setError(null);
     setSaved(false);
     try {
+      const intervals = allowedIntervals.includes(defaultInterval)
+        ? allowedIntervals
+        : [defaultInterval, ...allowedIntervals];
+      const windows = allowedWindows.includes(defaultWindow)
+        ? allowedWindows
+        : [defaultWindow, ...allowedWindows];
       const body: AgentStatusPageConfig = {
         enabled,
         listen_addr: listenAddr.trim(),
         title: title.trim() || "Status",
         blurb: blurb.trim(),
         check_ids: selected,
+        refresh_interval_sec: refreshSec,
+        default_interval: defaultInterval,
+        allowed_intervals: intervals,
+        default_window: defaultWindow,
+        allowed_windows: windows,
       };
       const next = await api.putAgentStatusPage(id, body);
       setEnabled(next.enabled);
@@ -691,6 +719,11 @@ export function AgentStatusPageSettings() {
       setTitle(next.title);
       setBlurb(next.blurb);
       setSelected(next.check_ids ?? []);
+      setRefreshSec(next.refresh_interval_sec || 30);
+      setDefaultInterval(next.default_interval || "1d");
+      setAllowedIntervals(next.allowed_intervals?.length ? next.allowed_intervals : ["1d"]);
+      setDefaultWindow(next.default_window || "90d");
+      setAllowedWindows(next.allowed_windows?.length ? next.allowed_windows : ["90d"]);
       setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "save failed");
@@ -784,6 +817,106 @@ export function AgentStatusPageSettings() {
               disabled={!enabled}
             />
           </label>
+
+          <label className="block text-sm max-w-xs">
+            Refresh interval (seconds)
+            <input
+              type="number"
+              min={10}
+              max={3600}
+              className={field}
+              style={fieldStyle}
+              value={refreshSec}
+              onChange={(e) => {
+                setSaved(false);
+                setRefreshSec(Number(e.target.value) || 30);
+              }}
+              disabled={!enabled}
+            />
+          </label>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <div className="text-sm" style={{ color: "var(--fg-muted)" }}>
+                Allowed data intervals
+              </div>
+              <div className="mt-2 flex flex-wrap gap-3">
+                {STATUS_INTERVALS.map((iv) => (
+                  <label key={iv} className="flex items-center gap-1.5 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={allowedIntervals.includes(iv)}
+                      disabled={!enabled}
+                      onChange={(e) => {
+                        setSaved(false);
+                        setAllowedIntervals(toggleAllowed(allowedIntervals, iv, e.target.checked));
+                      }}
+                    />
+                    {iv}
+                  </label>
+                ))}
+              </div>
+              <label className="mt-3 block text-sm">
+                Default interval
+                <select
+                  className={field}
+                  style={fieldStyle}
+                  value={defaultInterval}
+                  disabled={!enabled}
+                  onChange={(e) => {
+                    setSaved(false);
+                    setDefaultInterval(e.target.value);
+                  }}
+                >
+                  {(allowedIntervals.length ? allowedIntervals : [...STATUS_INTERVALS]).map((iv) => (
+                    <option key={iv} value={iv}>
+                      {iv}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div>
+              <div className="text-sm" style={{ color: "var(--fg-muted)" }}>
+                Allowed windows
+              </div>
+              <div className="mt-2 flex flex-wrap gap-3">
+                {STATUS_WINDOWS.map((w) => (
+                  <label key={w} className="flex items-center gap-1.5 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={allowedWindows.includes(w)}
+                      disabled={!enabled}
+                      onChange={(e) => {
+                        setSaved(false);
+                        setAllowedWindows(toggleAllowed(allowedWindows, w, e.target.checked));
+                      }}
+                    />
+                    {w}
+                  </label>
+                ))}
+              </div>
+              <label className="mt-3 block text-sm">
+                Default window
+                <select
+                  className={field}
+                  style={fieldStyle}
+                  value={defaultWindow}
+                  disabled={!enabled}
+                  onChange={(e) => {
+                    setSaved(false);
+                    setDefaultWindow(e.target.value);
+                  }}
+                >
+                  {(allowedWindows.length ? allowedWindows : [...STATUS_WINDOWS]).map((w) => (
+                    <option key={w} value={w}>
+                      {w}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
         </div>
 
         <div

@@ -53,17 +53,25 @@ func TestAgentStatusPageConfigRoundTrip(t *testing.T) {
 	}
 
 	updated, err := st.UpdateAgentStatusPageConfig(ctx, localID, models.AgentStatusPageConfig{
-		Enabled:    true,
-		ListenAddr: "0.0.0.0:8090",
-		Title:      "Site A",
-		Blurb:      "local",
-		CheckIDs:   []int64{check.ID},
+		Enabled:            true,
+		ListenAddr:         "0.0.0.0:8090",
+		Title:              "Site A",
+		Blurb:              "local",
+		CheckIDs:           []int64{check.ID},
+		RefreshIntervalSec: 45,
+		DefaultInterval:    models.StatusInterval1h,
+		AllowedIntervals:   []string{models.StatusInterval1h, models.StatusInterval1d},
+		DefaultWindow:      models.StatusWindow24h,
+		AllowedWindows:     []string{models.StatusWindow24h, models.StatusWindow7d},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !updated.Enabled || updated.Title != "Site A" || len(updated.CheckIDs) != 1 {
 		t.Fatalf("updated=%#v", updated)
+	}
+	if updated.RefreshIntervalSec != 45 || updated.DefaultInterval != models.StatusInterval1h {
+		t.Fatalf("history settings=%#v", updated)
 	}
 
 	after, err := st.GetAgent(ctx, localID)

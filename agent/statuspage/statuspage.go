@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -127,7 +128,23 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	payload, err := s.Store.PublicStatus(r.Context(), time.Now().UTC())
+	opts := store.PublicStatusOpts{
+		Interval: r.URL.Query().Get("interval"),
+		Window:   r.URL.Query().Get("window"),
+	}
+	if endRaw := r.URL.Query().Get("end"); endRaw != "" {
+		if unix, err := strconv.ParseInt(endRaw, 10, 64); err == nil {
+			opts.End = time.Unix(unix, 0).UTC()
+		} else if t, err := time.Parse(time.RFC3339Nano, endRaw); err == nil {
+			opts.End = t.UTC()
+		} else if t, err := time.Parse(time.RFC3339, endRaw); err == nil {
+			opts.End = t.UTC()
+		} else {
+			http.Error(w, "invalid end time", http.StatusBadRequest)
+			return
+		}
+	}
+	payload, err := s.Store.PublicStatusWithOpts(r.Context(), time.Now().UTC(), opts)
 	if err != nil {
 		http.Error(w, "failed to load status", http.StatusInternalServerError)
 		return
@@ -206,13 +223,30 @@ const label = (s) => ({
   operational: "Operational", degraded: "Degraded", maintenance: "Maintenance",
   partial_outage: "Partial outage", major_outage: "Major outage", unknown: "Unknown"
 }[s] || s);
+let pollMs = 30000;
+let pollTimer = null;
+function apiURL() {
+  const q = new URLSearchParams(location.search);
+  const out = new URLSearchParams();
+  if (q.get("interval")) out.set("interval", q.get("interval"));
+  if (q.get("window")) out.set("window", q.get("window"));
+  if (q.get("end")) out.set("end", q.get("end"));
+  const qs = out.toString();
+  return "/api/status" + (qs ? "?" + qs : "");
+}
 async function load() {
   const root = document.getElementById("root");
   try {
-    const res = await fetch("/api/status", { cache: "no-store" });
+    const res = await fetch(apiURL(), { cache: "no-store" });
     if (!res.ok) throw new Error("status " + res.status);
     const data = await res.json();
     document.title = data.title || "Status";
+    const refresh = (data.settings && data.settings.refresh_interval_sec) || 30;
+    if (refresh * 1000 !== pollMs) {
+      pollMs = refresh * 1000;
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(load, pollMs);
+    }
     const comps = (data.components || []).map(c => {
       const cells = (c.day_strip || []).map(d => {
         const cls = d.status === "operational" ? "ok" : d.status === "incident" ? "bad" : "";
@@ -237,7 +271,7 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 load();
-setInterval(load, 30000);
+pollTimer = setInterval(load, pollMs);
 </script>
 </body>
 </html>

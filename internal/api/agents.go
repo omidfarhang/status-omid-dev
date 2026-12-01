@@ -170,11 +170,16 @@ func (s *Server) HandleGetAgentStatusPage(w http.ResponseWriter, r *http.Request
 }
 
 type agentStatusPageRequest struct {
-	Enabled    bool    `json:"enabled"`
-	ListenAddr string  `json:"listen_addr"`
-	Title      string  `json:"title"`
-	Blurb      string  `json:"blurb"`
-	CheckIDs   []int64 `json:"check_ids"`
+	Enabled            bool     `json:"enabled"`
+	ListenAddr         string   `json:"listen_addr"`
+	Title              string   `json:"title"`
+	Blurb              string   `json:"blurb"`
+	CheckIDs           []int64  `json:"check_ids"`
+	RefreshIntervalSec int      `json:"refresh_interval_sec"`
+	DefaultInterval    string   `json:"default_interval"`
+	AllowedIntervals   []string `json:"allowed_intervals"`
+	DefaultWindow      string   `json:"default_window"`
+	AllowedWindows     []string `json:"allowed_windows"`
 }
 
 // HandlePutAgentStatusPage updates agent-local status page settings and bumps config_version.
@@ -193,11 +198,16 @@ func (s *Server) HandlePutAgentStatusPage(w http.ResponseWriter, r *http.Request
 		req.CheckIDs = []int64{}
 	}
 	cfg, err := s.Store.UpdateAgentStatusPageConfig(r.Context(), id, models.AgentStatusPageConfig{
-		Enabled:    req.Enabled,
-		ListenAddr: req.ListenAddr,
-		Title:      req.Title,
-		Blurb:      req.Blurb,
-		CheckIDs:   req.CheckIDs,
+		Enabled:            req.Enabled,
+		ListenAddr:         req.ListenAddr,
+		Title:              req.Title,
+		Blurb:              req.Blurb,
+		CheckIDs:           req.CheckIDs,
+		RefreshIntervalSec: req.RefreshIntervalSec,
+		DefaultInterval:    req.DefaultInterval,
+		AllowedIntervals:   req.AllowedIntervals,
+		DefaultWindow:      req.DefaultWindow,
+		AllowedWindows:     req.AllowedWindows,
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "agent not found")

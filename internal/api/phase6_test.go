@@ -165,4 +165,113 @@ func TestPublicStatusUnauthenticated(t *testing.T) {
 	if pub.Incidents == nil {
 		t.Fatal("expected incidents array")
 	}
+	if pub.Settings.DefaultInterval == "" || pub.Interval == "" {
+		t.Fatalf("expected settings/interval on public payload: %#v", pub.Settings)
+	}
+}
+
+func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
+	h, st := newTestServerWithStore(t)
+	cookie := authedClient(t, h)
+	ctx := context.Background()
+
+	localID, err := st.LocalAgentID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "edge-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check, err := st.CreateCheck(ctx, store.CreateCheckInput{
+		Name:          "Multi",
+		Type:          models.CheckTypeHTTP,
+		Config:        []byte(`{"url":"http://127.0.0.1:9"}`),
+		IntervalSec:   60,
+		TimeoutMs:     1000,
+		FailThreshold: 1,
+		AgentIDs:      []int64{localID, remote.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := bytes.NewBufferString(`{
+		"title":"Compare",
+		"blurb":"",
+		"check_ids":[` + itoa(check.ID) + `],
+		"settings":{
+			"refresh_interval_sec":20,
+			"default_interval":"1h",
+			"allowed_intervals":["1h","1d"],
+			"default_window":"24h",
+			"allowed_windows":["24h","7d"],
+			"groups":[{"id":"edge","name":"Edge","check_ids":[` + itoa(check.ID) + `],"compare_agents":true}]
+		}
+	}`)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/api/status-page", body)
+	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put status-page status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var cfg models.StatusPageConfig
+	if err := json.Unmarshal(rec.Body.Bytes(), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Settings.RefreshIntervalSec != 20 || cfg.Settings.DefaultInterval != models.StatusInterval1h {
+		t.Fatalf("settings=%#v", cfg.Settings)
+	}
+	if len(cfg.Settings.Groups) != 1 || !cfg.Settings.Groups[0].CompareAgents {
+		t.Fatalf("groups=%#v", cfg.Settings.Groups)
+	}
+
+	now := time.Now().UTC().Truncate(time.Hour)
+	eng := &scheduler.Engine{Store: st}
+	if err := eng.IngestOutcome(ctx, check.ID, localID, true, 10, "ok", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := eng.IngestOutcome(ctx, check.ID, remote.ID, false, 10, "fail", now); err != nil {
+		t.Fatal(err)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/public/status?interval=1h&window=24h", nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var pub models.PublicStatus
+	if err := json.Unmarshal(rec.Body.Bytes(), &pub); err != nil {
+		t.Fatal(err)
+	}
+	if pub.Interval != models.StatusInterval1h || pub.Window != models.StatusWindow24h {
+		t.Fatalf("resolved iv=%s win=%s", pub.Interval, pub.Window)
+	}
+	if len(pub.Components) != 1 {
+		t.Fatalf("components=%d", len(pub.Components))
+	}
+	n := len(pub.Components[0].DayStrip)
+	if n < 20 || n > 25 {
+		t.Fatalf("hourly strip len=%d", n)
+	}
+	if len(pub.Components[0].Agents) < 2 {
+		t.Fatalf("expected per-agent compare views, got %#v", pub.Components[0].Agents)
+	}
+
+	// Disallowed interval falls back to default.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/public/status?interval=1m&window=6h", nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public status=%d", rec.Code)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &pub); err != nil {
+		t.Fatal(err)
+	}
+	if pub.Interval != models.StatusInterval1h || pub.Window != models.StatusWindow24h {
+		t.Fatalf("expected clamp to defaults, got iv=%s win=%s", pub.Interval, pub.Window)
+	}
 }
