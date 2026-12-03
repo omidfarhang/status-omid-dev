@@ -35,6 +35,7 @@ Out of scope (unless there is a clear product bug):
 ## Hardening tips for operators
 
 - Terminate TLS at the reverse proxy; with an `https` `PUBLIC_URL`, session cookies are Secure by default and `COOKIE_SECURE=false` is rejected
+- Use the nginx examples’ security headers (HSTS, CSP, frame/nosniff/referrer); the Go process also sets them when reached directly or via `X-Forwarded-Proto`
 - Keep the Compose publish bind on loopback (`127.0.0.1`) and do not expose the app port publicly without TLS
 - Before first admin exists, anyone who can reach `/admin/setup` can claim the instance — set `SETUP_TOKEN` for internet-facing first boot (or keep the app loopback-only until bootstrap finishes)
 - Treat agent enrollment tokens as secrets; rotate compromised agents under Admin → Agents

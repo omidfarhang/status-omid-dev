@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - First-admin bootstrap is atomic under concurrent requests (process mutex; Postgres transaction advisory lock)
 - `COOKIE_SECURE` fail-closed when `PUBLIC_URL` is `https`: Secure cookies are forced if unset; explicit `false` refuses to start
 - Password change (and admin password reset) invalidates existing sessions; the changing user gets a fresh session cookie
+- HSTS, CSP, `X-Frame-Options`, and related headers in nginx examples; Go `SecurityHeaders` middleware for defense in depth
 
 ## [1.1.0] - 2026-12-04
 

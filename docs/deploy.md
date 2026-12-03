@@ -153,6 +153,7 @@ Ship examples:
 - Let’s Encrypt paths (commented placeholders)
 - `proxy_http_version 1.1` + `Upgrade` / `Connection` for `/agent/ws`
 - Long `proxy_read_timeout` for agent sockets
+- Security headers on the HTTPS `server`: HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (the Go app also sets these for defense in depth; HSTS at nginx is authoritative at the edge)
 
 ## Agents (remote hosts)
 

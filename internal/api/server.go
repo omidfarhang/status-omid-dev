@@ -46,6 +46,7 @@ func (s *Server) NewRouter() http.Handler {
 	r.Use(middleware.RealIP)
 	r.Use(scrubbingRequestLogger)
 	r.Use(middleware.Recoverer)
+	r.Use(SecurityHeaders)
 	r.Use(s.CORS)
 
 	if s.OIDC == nil {
