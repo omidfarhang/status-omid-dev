@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import {
   api,
   type PublicComponent,
@@ -24,22 +26,22 @@ function overallColor(overall: string): string {
   }
 }
 
-function componentLabel(status: string): string {
+function componentLabelKey(status: string): string {
   switch (status) {
     case "operational":
-      return "Operational";
+      return "public.operational";
     case "degraded":
-      return "Degraded";
+      return "public.degraded";
     case "partial_outage":
-      return "Partial outage";
+      return "public.partialOutage";
     case "major_outage":
-      return "Major outage";
+      return "public.majorOutage";
     case "maintenance":
-      return "Maintenance";
+      return "public.maintenance";
     case "unknown":
-      return "Unknown";
+      return "public.unknown";
     default:
-      return status;
+      return "";
   }
 }
 
@@ -104,11 +106,12 @@ function HistoryStrip({
   cells: PublicDayCell[];
   rangeLabel: { start: string; end: string };
 }) {
+  const { t } = useTranslation();
   const [hover, setHover] = useState<PublicDayCell | null>(null);
 
   return (
     <div className="relative">
-      <div className="flex gap-px overflow-x-auto" aria-label="Uptime history">
+      <div className="flex gap-px overflow-x-auto" aria-label={t("public.uptimeHistory")}>
         {cells.map((cell) => (
           <button
             key={cell.date}
@@ -131,17 +134,19 @@ function HistoryStrip({
       </div>
       {hover ? (
         <div
-          className="pointer-events-none absolute left-0 top-full z-10 mt-1 rounded-md border px-2 py-1 text-xs shadow-sm"
+          className="pointer-events-none absolute start-0 top-full z-10 mt-1 rounded-md border px-2 py-1 text-xs shadow-sm"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)", color: "var(--fg)" }}
         >
           <div className="font-medium">{formatBucket(hover.date)}</div>
           <div style={{ color: "var(--fg-muted)" }}>
             {hover.status === "no_data"
-              ? "No data"
+              ? t("public.unknown")
               : hover.status === "incident"
-                ? `Incident${hover.incident_count ? ` ×${hover.incident_count}` : ""}`
-                : "Operational"}
-            {hover.uptime_pct != null ? ` · ${hover.uptime_pct.toFixed(1)}% uptime` : ""}
+                ? `${t("overview.incidents")}${hover.incident_count ? ` ×${hover.incident_count}` : ""}`
+                : t("public.operational")}
+            {hover.uptime_pct != null
+              ? ` · ${t("public.uptimePct", { pct: hover.uptime_pct.toFixed(1) })}`
+              : ""}
           </div>
         </div>
       ) : null}
@@ -156,6 +161,8 @@ function ComponentRow({
   component: PublicComponent;
   rangeLabel: { start: string; end: string };
 }) {
+  const { t } = useTranslation();
+  const labelKey = componentLabelKey(component.status);
   return (
     <div
       className="border-b px-4 py-4 last:border-b-0 sm:px-5"
@@ -164,7 +171,7 @@ function ComponentRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="font-medium">{component.name}</div>
         <div className="text-sm font-medium" style={{ color: overallColor(component.status) }}>
-          {componentLabel(component.status)}
+          {labelKey ? t(labelKey) : component.status}
         </div>
       </div>
       <div className="mt-3">
@@ -173,17 +180,22 @@ function ComponentRow({
       {(component.agents?.length ?? 0) >= 2 ? (
         <div className="mt-4 space-y-3 border-t pt-3" style={{ borderColor: "var(--border)" }}>
           <div className="text-xs font-medium uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            By agent
+            {t("nav.agents")}
           </div>
-          {component.agents!.map((a) => (
-            <div key={a.id}>
-              <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span style={{ color: "var(--fg-muted)" }}>{a.name}</span>
-                <span style={{ color: overallColor(a.status) }}>{componentLabel(a.status)}</span>
+          {component.agents!.map((a) => {
+            const agentKey = componentLabelKey(a.status);
+            return (
+              <div key={a.id}>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span style={{ color: "var(--fg-muted)" }}>{a.name}</span>
+                  <span style={{ color: overallColor(a.status) }}>
+                    {agentKey ? t(agentKey) : a.status}
+                  </span>
+                </div>
+                <HistoryStrip cells={a.day_strip ?? []} rangeLabel={rangeLabel} />
               </div>
-              <HistoryStrip cells={a.day_strip ?? []} rangeLabel={rangeLabel} />
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : null}
     </div>
@@ -230,6 +242,7 @@ const selectClass = "rounded-md border px-2 py-1 text-sm";
 const selectStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
 export function PublicStatusPage() {
+  const { t } = useTranslation();
   const { slug: slugParam } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<PublicStatusData | null>(null);
@@ -377,9 +390,12 @@ export function PublicStatusPage() {
   return (
     <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-12 sm:py-16">
       <header className="mb-8">
-        <p className="mb-2 text-xs uppercase tracking-[0.2em]" style={{ color: "var(--fg-muted)" }}>
-          System status
-        </p>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs uppercase tracking-[0.2em]" style={{ color: "var(--fg-muted)" }}>
+            {t("brand")}
+          </p>
+          <LocaleSwitcher compact />
+        </div>
         <div className="flex flex-wrap items-center gap-4">
           {data?.logo_url ? (
             <img
@@ -389,7 +405,7 @@ export function PublicStatusPage() {
             />
           ) : null}
           <h1 className="text-4xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
-            {data?.title ?? "Status"}
+            {data?.title ?? t("brand")}
           </h1>
         </div>
         {data?.blurb ? (
@@ -402,7 +418,7 @@ export function PublicStatusPage() {
       {error ? (
         <p style={{ color: "var(--danger)" }}>{error}</p>
       ) : !data ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <p style={{ color: "var(--fg-muted)" }}>{t("loading")}</p>
       ) : (
         <>
           {showToolbar ? (
@@ -415,10 +431,10 @@ export function PublicStatusPage() {
                   className={selectClass}
                   style={selectStyle}
                   value={groupFilter}
-                  aria-label="Filter by group"
+                  aria-label={t("public.group")}
                   onChange={(e) => patchParams({ group: e.target.value || null })}
                 >
-                  <option value="">All groups</option>
+                  <option value="">{t("public.allGroups")}</option>
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.name}
@@ -431,7 +447,7 @@ export function PublicStatusPage() {
                   className={selectClass}
                   style={selectStyle}
                   value={interval ?? data.interval}
-                  aria-label="Data interval"
+                  aria-label={t("public.interval")}
                   onChange={(e) => patchParams({ interval: e.target.value })}
                 >
                   {data.settings.allowed_intervals.map((iv) => (
@@ -446,7 +462,7 @@ export function PublicStatusPage() {
                   className={selectClass}
                   style={selectStyle}
                   value={window ?? data.window}
-                  aria-label="Time window"
+                  aria-label={t("public.window")}
                   onChange={(e) => patchParams({ window: e.target.value })}
                 >
                   {data.settings.allowed_windows.map((w) => (
@@ -456,14 +472,14 @@ export function PublicStatusPage() {
                   ))}
                 </select>
               ) : null}
-              <div className="ml-auto flex items-center gap-1">
+              <div className="ms-auto flex items-center gap-1">
                 <button
                   type="button"
                   className="rounded border px-2 py-1 text-xs"
                   style={{ borderColor: "var(--border)" }}
                   onClick={() => seek(-1)}
                 >
-                  Earlier
+                  {t("public.earlier")}
                 </button>
                 <button
                   type="button"
@@ -472,7 +488,7 @@ export function PublicStatusPage() {
                   onClick={() => seek(1)}
                   disabled={!end}
                 >
-                  Later
+                  {t("public.later")}
                 </button>
                 <button
                   type="button"
@@ -481,7 +497,7 @@ export function PublicStatusPage() {
                   onClick={() => seek(0)}
                   disabled={!end}
                 >
-                  Live
+                  {t("public.live")}
                 </button>
               </div>
             </div>
@@ -492,12 +508,12 @@ export function PublicStatusPage() {
             style={{
               borderColor: "var(--border)",
               background: "var(--bg-elevated)",
-              borderLeftWidth: 4,
-              borderLeftColor: overallColor(data.overall),
+              borderInlineStartWidth: 4,
+              borderInlineStartColor: overallColor(data.overall),
             }}
           >
             <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-              Current status
+              {t("overview.overallHealth")}
             </div>
             <div className="mt-1 text-2xl font-semibold" style={{ color: overallColor(data.overall) }}>
               {data.overall_label || data.overall}
@@ -509,8 +525,7 @@ export function PublicStatusPage() {
             ) : null}
             {data.generated_at ? (
               <p className="mt-2 text-xs" style={{ color: "var(--fg-muted)" }}>
-                As of {new Date(data.generated_at).toLocaleString()}
-                {end ? " · historical view" : ""}
+                {t("public.asOf", { time: new Date(data.generated_at).toLocaleString() })}
               </p>
             ) : null}
           </section>
@@ -520,7 +535,7 @@ export function PublicStatusPage() {
               className="mb-8 rounded-2xl border px-5 py-4"
               style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
             >
-              <h2 className="text-sm font-medium">Scheduled maintenance</h2>
+              <h2 className="text-sm font-medium">{t("public.scheduledMaintenance")}</h2>
               <ul className="mt-3 space-y-3">
                 {data.scheduled_maintenance!.map((m) => (
                   <li key={m.id} className="text-sm">
@@ -573,14 +588,14 @@ export function PublicStatusPage() {
 
           <section>
             <h2 className="mb-3 text-xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-              Past incidents
+              {t("public.pastIncidents")}
             </h2>
             {grouped.length === 0 ? (
               <p
                 className="rounded-2xl border border-dashed px-5 py-8 text-sm"
                 style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
               >
-                No incidents reported for the selected components.
+                {t("public.noIncidents")}
               </p>
             ) : (
               <div
@@ -608,7 +623,7 @@ export function PublicStatusPage() {
 
       <p className="mt-auto pt-12 text-sm" style={{ color: "var(--fg-muted)" }}>
         <Link to="/admin" className="underline-offset-2 hover:underline">
-          Admin
+          {t("public.admin")}
         </Link>
       </p>
     </div>

@@ -1,0 +1,147 @@
+{
+  "brand": "وضعیت",
+  "loading": "در حال بارگذاری…",
+  "signingOut": "در حال خروج…",
+  "role": {
+    "admin": "مدیر",
+    "viewer": "بیننده"
+  },
+  "nav": {
+    "aria": "مدیریت",
+    "overview": "نمای کلی",
+    "checks": "مانیتورها",
+    "agents": "ایجنت‌ها",
+    "incidents": "حوادث",
+    "maintenance": "نگهداری",
+    "alerts": "هشدارها",
+    "statusPages": "صفحات وضعیت",
+    "users": "کاربران",
+    "teams": "تیم‌ها",
+    "settings": "تنظیمات",
+    "openNav": "باز کردن منو",
+    "closeNav": "بستن منو",
+    "expandSidebar": "گسترش نوار کناری",
+    "collapseSidebar": "جمع کردن نوار کناری"
+  },
+  "locale": {
+    "label": "زبان",
+    "en": "English",
+    "fa": "فارسی"
+  },
+  "overview": {
+    "title": "نمای کلی",
+    "subtitle": "خلاصه زندهٔ مانیتورها، ایجنت‌ها و حوادث.",
+    "overallHealth": "سلامت کلی",
+    "live": "زنده",
+    "health": {
+      "loading": "در حال بارگذاری…",
+      "none": "مانیتوری پیکربندی نشده",
+      "major": "قطعی گسترده",
+      "partial": "قطعی جزئی",
+      "degraded": "کاهش کیفیت",
+      "maintenance": "در حال نگهداری",
+      "ok": "همه سامانه‌ها سالم"
+    },
+    "counts": {
+      "up": "{{count}} بالا",
+      "down": "{{count}} پایین",
+      "warn": "{{count}} هشدار",
+      "unknown": "{{count}} نامشخص",
+      "maintenance": "{{count}} نگهداری"
+    },
+    "stat": {
+      "checksUp": "بالا",
+      "checksDown": "پایین",
+      "warn": "هشدار",
+      "unknown": "نامشخص",
+      "maintenance": "نگهداری",
+      "agentsOnline": "ایجنت آنلاین",
+      "agentsOffline": "ایجنت آفلاین"
+    },
+    "empty": "هنوز مانیتوری نیست.",
+    "createCheck": "ایجاد مانیتور",
+    "emptyHint": "با اختصاص به ایجنت محلی پایش را شروع کنید.",
+    "history": "تاریخچه",
+    "retentionHint": "بازه‌های بلندتر از نگهداری داده ممکن است خالی یا ناقص باشند.",
+    "noHistory": "هنوز تاریخچه‌ای نیست.",
+    "uptimePct": "آپتایم ٪",
+    "incidents": "حوادث",
+    "topProblems": "مهم‌ترین مشکلات",
+    "recentIncidents": "حوادث اخیر",
+    "allChecks": "مانیتورها",
+    "viewAll": "مشاهده همه",
+    "noProblems": "الان مشکلی نیست.",
+    "checkCol": "مانیتور",
+    "stateCol": "وضعیت",
+    "typeCol": "نوع",
+    "intervalCol": "بازه"
+  },
+  "checks": {
+    "title": "مانیتورها",
+    "subtitle": "مانیتورها را تعریف و به ایجنت‌ها اختصاص دهید.",
+    "create": "ایجاد مانیتور",
+    "createFirst": "اولین مانیتور را بسازید",
+    "loading": "در حال بارگذاری…",
+    "empty": "هنوز مانیتوری نیست.",
+    "emptyFiltered": "هیچ مانیتوری با این فیلترها نیست.",
+    "live": "هر چند ثانیه یک‌بار به‌روز می‌شود",
+    "filter": {
+      "state": "وضعیت",
+      "type": "نوع",
+      "agent": "ایجنت",
+      "allAgents": "همه ایجنت‌ها",
+      "clear": "پاک کردن فیلترها"
+    },
+    "cols": {
+      "name": "نام",
+      "type": "نوع",
+      "state": "وضعیت",
+      "interval": "بازه",
+      "agents": "ایجنت‌ها"
+    },
+    "states": {
+      "all": "همه وضعیت‌ها",
+      "up": "بالا",
+      "down": "پایین",
+      "warn": "هشدار",
+      "unknown": "نامشخص",
+      "maintenance": "نگهداری"
+    },
+    "types": {
+      "all": "همه انواع"
+    },
+    "detail": {
+      "uptime": "آپتایم {{window}}",
+      "uptimeHistory": "تاریخچه آپتایم",
+      "overWindow": "{{pct}}٪ در {{window}}",
+      "noSamples": "نمونه‌ای در {{window}} نیست",
+      "noHistory": "هنوز تاریخچه‌ای نیست.",
+      "latency": "تأخیر ({{window}})"
+    }
+  },
+  "public": {
+    "operational": "عملیاتی",
+    "degraded": "کاهش کیفیت",
+    "partialOutage": "قطعی جزئی",
+    "majorOutage": "قطعی گسترده",
+    "maintenance": "نگهداری",
+    "unknown": "نامشخص",
+    "uptimeHistory": "تاریخچه آپتایم",
+    "uptimePct": "{{pct}}٪ آپتایم",
+    "admin": "مدیریت",
+    "asOf": "تا {{time}}",
+    "scheduledMaintenance": "نگهداری برنامه‌ریزی‌شده",
+    "pastIncidents": "حوادث گذشته",
+    "noIncidents": "حادثه‌ای در این بازه نیست.",
+    "earlier": "قبلی",
+    "later": "بعدی",
+    "live": "زنده",
+    "group": "گروه",
+    "allGroups": "همه",
+    "interval": "بازه زمانی",
+    "window": "پنجره"
+  },
+  "common": {
+    "check": "مانیتور #{{id}}"
+  }
+}

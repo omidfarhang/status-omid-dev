@@ -238,6 +238,8 @@ export type AgentStatusPageConfig = {
 
 export const STATUS_INTERVALS = ["realtime", "1m", "1h", "1d"] as const;
 export const STATUS_WINDOWS = ["6h", "24h", "7d", "30d", "90d"] as const;
+/** Admin overview / check-detail history windows (longer ranges need matching retention). */
+export const ADMIN_STATS_WINDOWS = ["24h", "7d", "30d", "90d", "1y"] as const;
 
 export function defaultStatusPageSettings(): StatusPageSettings {
   return {

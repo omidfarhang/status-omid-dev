@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import {
   Bar,
@@ -12,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import {
+  ADMIN_STATS_WINDOWS,
   api,
   type Agent,
   type Check,
@@ -31,6 +33,21 @@ function stateColor(state: string): string {
     default:
       return "var(--fg-muted)";
   }
+}
+
+function StatePill({ state }: { state: string }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium capitalize"
+      style={{
+        color: stateColor(state),
+        background: `color-mix(in oklab, ${stateColor(state)} 14%, transparent)`,
+      }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: stateColor(state) }} aria-hidden />
+      {state}
+    </span>
+  );
 }
 
 function PageHeader({
@@ -57,16 +74,26 @@ function PageHeader({
   );
 }
 
-const CHECK_TYPES = [
-  { value: "", label: "All types" },
-  { value: "http", label: "HTTP" },
-  { value: "http_chain", label: "HTTP chain" },
-  { value: "tcp", label: "TCP" },
-  { value: "icmp", label: "ICMP" },
-  { value: "dns", label: "DNS" },
-  { value: "ssl", label: "SSL" },
-  { value: "agent_reachability", label: "Reachability" },
-];
+const CHECK_TYPE_VALUES = [
+  "",
+  "http",
+  "http_chain",
+  "tcp",
+  "icmp",
+  "dns",
+  "ssl",
+  "agent_reachability",
+] as const;
+
+const CHECK_TYPE_LABELS: Record<string, string> = {
+  http: "HTTP",
+  http_chain: "HTTP chain",
+  tcp: "TCP",
+  icmp: "ICMP",
+  dns: "DNS",
+  ssl: "SSL",
+  agent_reachability: "Reachability",
+};
 
 type ChainExtractForm = {
   name: string;
@@ -154,16 +181,10 @@ function ChainStepsBreakdown({ message }: { message?: string | null }) {
   );
 }
 
-const CHECK_STATES = [
-  { value: "", label: "All states" },
-  { value: "up", label: "Up" },
-  { value: "down", label: "Down" },
-  { value: "warn", label: "Warn" },
-  { value: "unknown", label: "Unknown" },
-  { value: "maintenance", label: "Maintenance" },
-];
+const CHECK_STATE_VALUES = ["", "up", "down", "warn", "unknown", "maintenance"] as const;
 
 export function ChecksListPage() {
+  const { t } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -184,49 +205,61 @@ export function ChecksListPage() {
   useEffect(() => {
     let cancelled = false;
     setChecks(null);
-    api
-      .listChecks({
-        state: stateFilter || undefined,
-        type: typeFilter || undefined,
-        agent_id: agentFilter ? Number(agentFilter) : undefined,
-      })
-      .then((list) => {
-        if (!cancelled) setChecks(list);
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setError(e.message);
-      });
+    const load = () =>
+      api
+        .listChecks({
+          state: stateFilter || undefined,
+          type: typeFilter || undefined,
+          agent_id: agentFilter ? Number(agentFilter) : undefined,
+        })
+        .then((list) => {
+          if (!cancelled) {
+            setChecks(list);
+            setError(null);
+          }
+        })
+        .catch((e: Error) => {
+          if (!cancelled) setError(e.message);
+        });
+    void load();
+    const timer = globalThis.setInterval(() => void load(), 5000);
     return () => {
       cancelled = true;
+      globalThis.clearInterval(timer);
     };
   }, [stateFilter, typeFilter, agentFilter]);
 
-  const field = "rounded-md border px-3 py-1.5 text-sm";
+  const field = "rounded-md border px-2.5 py-1 text-sm";
   const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Checks"
-        subtitle="Define monitors and assign them to agents."
-        action={
-          isAdmin ? (
-          <Link
-            to="/admin/checks/new"
-            className="rounded-md px-3 py-2 text-sm font-medium"
-            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-          >
-            Create check
-          </Link>
-          ) : undefined
-        }
-      />
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageHeader
+          title={t("checks.title")}
+          subtitle={t("checks.subtitle")}
+          action={
+            isAdmin ? (
+              <Link
+                to="/admin/checks/new"
+                className="rounded-md px-3 py-2 text-sm font-medium"
+                style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+              >
+                {t("checks.create")}
+              </Link>
+            ) : undefined
+          }
+        />
+        <span className="text-[11px]" style={{ color: "var(--fg-muted)" }}>
+          {t("checks.live")}
+        </span>
+      </div>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-2">
         <label className="text-sm">
-          <span className="mb-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-            State
+          <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
+            {t("checks.filter.state")}
           </span>
           <select
             className={field}
@@ -234,16 +267,16 @@ export function ChecksListPage() {
             value={stateFilter}
             onChange={(e) => setStateFilter(e.target.value)}
           >
-            {CHECK_STATES.map((o) => (
-              <option key={o.value || "all"} value={o.value}>
-                {o.label}
+            {CHECK_STATE_VALUES.map((value) => (
+              <option key={value || "all"} value={value}>
+                {value ? t(`checks.states.${value}`) : t("checks.states.all")}
               </option>
             ))}
           </select>
         </label>
         <label className="text-sm">
-          <span className="mb-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-            Type
+          <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
+            {t("checks.filter.type")}
           </span>
           <select
             className={field}
@@ -251,16 +284,16 @@ export function ChecksListPage() {
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
           >
-            {CHECK_TYPES.map((o) => (
-              <option key={o.value || "all"} value={o.value}>
-                {o.label}
+            {CHECK_TYPE_VALUES.map((value) => (
+              <option key={value || "all"} value={value}>
+                {value ? CHECK_TYPE_LABELS[value] : t("checks.types.all")}
               </option>
             ))}
           </select>
         </label>
         <label className="text-sm">
-          <span className="mb-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-            Agent
+          <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
+            {t("checks.filter.agent")}
           </span>
           <select
             className={field}
@@ -268,7 +301,7 @@ export function ChecksListPage() {
             value={agentFilter}
             onChange={(e) => setAgentFilter(e.target.value)}
           >
-            <option value="">All agents</option>
+            <option value="">{t("checks.filter.allAgents")}</option>
             {agents.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -287,55 +320,61 @@ export function ChecksListPage() {
               setAgentFilter("");
             }}
           >
-            Clear filters
+            {t("checks.filter.clear")}
           </button>
         ) : null}
       </div>
 
       {!checks ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <p style={{ color: "var(--fg-muted)" }}>{t("checks.loading")}</p>
       ) : checks.length === 0 ? (
         <div
-          className="rounded-2xl border border-dashed p-8 text-center"
+          className="rounded-xl border border-dashed p-6 text-center"
           style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
         >
-          <p>{hasFilters ? "No checks match these filters." : "No checks yet."}</p>
-          {!hasFilters ? (
+          <p>{hasFilters ? t("checks.emptyFiltered") : t("checks.empty")}</p>
+          {!hasFilters && isAdmin ? (
             <Link
               to="/admin/checks/new"
-              className="mt-4 inline-block rounded-md px-3 py-2 text-sm font-medium"
+              className="mt-3 inline-block rounded-md px-3 py-2 text-sm font-medium"
               style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
             >
-              Create your first check
+              {t("checks.createFirst")}
             </Link>
           ) : null}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
+        <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)" }}>
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
-              <tr>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Type</th>
-                <th className="px-4 py-3 font-medium">State</th>
-                <th className="px-4 py-3 font-medium">Interval</th>
-                <th className="px-4 py-3 font-medium">Agents</th>
+              <tr className="text-[11px] uppercase tracking-wide">
+                <th className="px-3 py-2 font-medium">{t("checks.cols.name")}</th>
+                <th className="px-3 py-2 font-medium">{t("checks.cols.type")}</th>
+                <th className="px-3 py-2 font-medium">{t("checks.cols.state")}</th>
+                <th className="px-3 py-2 font-medium">{t("checks.cols.interval")}</th>
+                <th className="px-3 py-2 font-medium">{t("checks.cols.agents")}</th>
               </tr>
             </thead>
             <tbody>
               {checks.map((c) => (
-                <tr key={c.id} className="border-t" style={{ borderColor: "var(--border)" }}>
-                  <td className="px-4 py-3">
+                <tr
+                  key={c.id}
+                  className="border-t transition-colors hover:bg-[color-mix(in_oklab,var(--bg-elevated)_70%,transparent)]"
+                  style={{ borderColor: "var(--border)" }}
+                >
+                  <td className="px-3 py-1.5">
                     <Link to={`/admin/checks/${c.id}`} className="font-medium hover:underline">
                       {c.name}
                     </Link>
                   </td>
-                  <td className="px-4 py-3 uppercase">{c.type}</td>
-                  <td className="px-4 py-3">
-                    <span style={{ color: stateColor(c.state) }}>{c.state}</span>
+                  <td className="px-3 py-1.5 text-xs uppercase" style={{ color: "var(--fg-muted)" }}>
+                    {c.type}
                   </td>
-                  <td className="px-4 py-3">{c.interval_sec}s</td>
-                  <td className="px-4 py-3">{c.agent_ids?.length ?? 0}</td>
+                  <td className="px-3 py-1.5">
+                    <StatePill state={c.state} />
+                  </td>
+                  <td className="px-3 py-1.5 tabular-nums">{c.interval_sec}s</td>
+                  <td className="px-3 py-1.5 tabular-nums">{c.agent_ids?.length ?? 0}</td>
                 </tr>
               ))}
             </tbody>
@@ -1525,6 +1564,7 @@ function formatDuration(sec?: number): string {
 }
 
 export function CheckDetailPage() {
+  const { t } = useTranslation();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const highlightIncident = Number(searchParams.get("incident") || 0) || null;
@@ -1597,7 +1637,7 @@ export function CheckDetailPage() {
     return <p style={{ color: "var(--danger)" }}>{error}</p>;
   }
   if (!detail) {
-    return <p style={{ color: "var(--fg-muted)" }}>Loading…</p>;
+    return <p style={{ color: "var(--fg-muted)" }}>{t("checks.loading")}</p>;
   }
 
   const { check, runtimes, results, incidents, stats } = detail;
@@ -1623,7 +1663,7 @@ export function CheckDetailPage() {
   const activeUptime = (stats?.uptime ?? []).find((u) => u.window === histWindow);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         title={check.name}
         subtitle={`${check.type.toUpperCase()} · every ${check.interval_sec}s`}
@@ -1648,64 +1688,69 @@ export function CheckDetailPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-2">
         <div
-          className="rounded-2xl border px-4 py-3"
+          className="rounded-xl border px-3 py-2"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         >
-          <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            State
+          <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            {t("checks.cols.state")}
           </div>
-          <div className="mt-1 text-2xl font-semibold" style={{ color: stateColor(check.state) }}>
+          <div className="mt-0.5 text-xl font-semibold" style={{ color: stateColor(check.state) }}>
             {check.state}
           </div>
         </div>
         <div
-          className="rounded-2xl border px-4 py-3"
+          className="rounded-xl border px-3 py-2"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         >
-          <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+          <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
             Fail threshold
           </div>
-          <div className="mt-1 text-2xl font-semibold">{check.fail_threshold}</div>
+          <div className="mt-0.5 text-xl font-semibold">{check.fail_threshold}</div>
         </div>
         {(stats?.uptime ?? []).map((u) => (
-          <div
+          <button
             key={u.window}
-            className="rounded-2xl border px-4 py-3"
+            type="button"
+            className="rounded-xl border px-3 py-2 text-start"
             style={{
               borderColor: histWindow === u.window ? "var(--accent)" : "var(--border)",
               background: "var(--bg-elevated)",
             }}
+            onClick={() => setHistWindow(u.window)}
           >
-            <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-              Uptime {u.window}
+            <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+              {t("checks.detail.uptime", { window: u.window })}
             </div>
-            <div className="mt-1 text-2xl font-semibold">
+            <div className="mt-0.5 text-xl font-semibold tabular-nums">
               {u.total === 0 ? "—" : `${u.uptime_pct.toFixed(1)}%`}
             </div>
-          </div>
+          </button>
         ))}
       </div>
 
       <section>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-              Uptime history
+            <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              {t("checks.detail.uptimeHistory")}
             </h2>
-            <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+            <p className="mt-0.5 text-sm" style={{ color: "var(--fg-muted)" }}>
               {activeUptime && activeUptime.total > 0
-                ? `${activeUptime.uptime_pct.toFixed(1)}% over ${histWindow}`
-                : `No samples in ${histWindow}`}
+                ? t("checks.detail.overWindow", {
+                    pct: activeUptime.uptime_pct.toFixed(1),
+                    window: histWindow,
+                  })
+                : t("checks.detail.noSamples", { window: histWindow })}
             </p>
           </div>
-          <div className="flex gap-2">
-            {["24h", "7d", "30d"].map((w) => (
+          <div className="flex flex-wrap gap-1">
+            {ADMIN_STATS_WINDOWS.map((w) => (
               <button
                 key={w}
                 type="button"
-                className="rounded-md border px-2.5 py-1 text-xs"
+                className="rounded-md border px-2 py-0.5 text-[11px]"
                 style={{
                   borderColor: "var(--border)",
                   background: histWindow === w ? "var(--accent)" : "var(--bg-elevated)",
@@ -1719,7 +1764,7 @@ export function CheckDetailPage() {
           </div>
         </div>
         <div
-          className="mt-3 h-56 rounded-2xl border p-3"
+          className="mt-2 h-48 rounded-xl border p-2 sm:h-56"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         >
           {(stats?.history?.length ?? 0) === 0 ? (
@@ -1727,7 +1772,7 @@ export function CheckDetailPage() {
               className="flex h-full items-center justify-center text-sm"
               style={{ color: "var(--fg-muted)" }}
             >
-              No history yet.
+              {t("checks.detail.noHistory")}
             </p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -1850,7 +1895,7 @@ export function CheckDetailPage() {
 
       <section>
         <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          Latency ({histWindow})
+          {t("checks.detail.latency", { window: histWindow })}
         </h2>
         <div
           className="mt-3 h-48 rounded-2xl border p-3"

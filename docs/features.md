@@ -39,14 +39,16 @@ Features are split into **1.0.0** and **Later**. The 1.0.0 set is implemented in
 
 ### Dashboard and history
 
-- Admin under `/admin`; calm **Overview** with counts, top problems, recent incidents, and history charts (see [ui-sitemap.md](ui-sitemap.md))
+- Admin under `/admin`; dense **Overview** with live counts, compact metrics strip, top problems, recent incidents, history charts, and an at-a-glance checks table (polls every few seconds; see [ui-sitemap.md](ui-sitemap.md))
+- Checks list is live-reactive (same polling cadence) with compact state pills
 - Per-check detail: current state, per-agent outcomes when multi-assigned, latency/uptime history, incident links
-- Uptime % for 24h / 7d / 30d on check detail
+- Uptime % / history windows: **24h / 7d / 30d / 90d / 1y** on overview and check detail (longer ranges need matching result retention)
 - Incident list + dedicated incident detail routes
 - Agent health view (connectivity and version)
 - Per-check **mute** with end time (suppresses alert paging while muted; UI can show maintenance-style state)
 - **Maintenance windows calendar** (`/admin/maintenance`): one-shot or recurring (daily/weekly/monthly) windows with timezone and check selection; auto mute/unmute; coexists with ad-hoc mute; public status shows scheduled maintenance for affected components
 - Light / dark theme preference in admin (synced with account settings)
+- **i18n:** English + Persian (`fa`, RTL); locale switcher on admin chrome and public status page
 
 ### Alerts
 

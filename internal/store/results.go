@@ -443,7 +443,7 @@ func (s *Store) Overview(ctx context.Context) (*models.Overview, error) {
 	return ov, nil
 }
 
-// GetCheckDetail assembles check detail payload. Window selects history/latency range (24h|7d|30d).
+// GetCheckDetail assembles check detail payload. Window selects history/latency range (24h|7d|30d|90d|1y).
 func (s *Store) GetCheckDetail(ctx context.Context, id int64, window string) (*models.CheckDetail, error) {
 	c, err := s.GetCheck(ctx, id)
 	if err != nil {

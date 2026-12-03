@@ -13,8 +13,27 @@ func normalizeStatsWindow(window string) (string, time.Duration) {
 		return "24h", 24 * time.Hour
 	case "30d":
 		return "30d", 30 * 24 * time.Hour
+	case "90d":
+		return "90d", 90 * 24 * time.Hour
+	case "1y", "365d":
+		return "1y", 365 * 24 * time.Hour
 	default:
 		return "7d", 7 * 24 * time.Hour
+	}
+}
+
+func statsWindowDays(window string) int {
+	switch window {
+	case "24h":
+		return 1
+	case "30d":
+		return 30
+	case "90d":
+		return 90
+	case "1y":
+		return 365
+	default:
+		return 7
 	}
 }
 
@@ -27,6 +46,8 @@ func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, wi
 		{"24h", 24 * time.Hour},
 		{"7d", 7 * 24 * time.Hour},
 		{"30d", 30 * 24 * time.Hour},
+		{"90d", 90 * 24 * time.Hour},
+		{"1y", 365 * 24 * time.Hour},
 	}
 	stats := &models.CheckStats{
 		Uptime:  make([]models.UptimeWindow, 0, len(windows)),
@@ -99,7 +120,7 @@ func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, wi
 	return stats, nil
 }
 
-// CheckHistory returns uptime history buckets for a check over window (24h|7d|30d).
+// CheckHistory returns uptime history buckets for a check over window (24h|7d|30d|90d|1y).
 func (s *Store) CheckHistory(ctx context.Context, checkID int64, window string, now time.Time) ([]models.HistoryBucket, string, error) {
 	window, _ = normalizeStatsWindow(window)
 	now = now.UTC()
@@ -108,10 +129,7 @@ func (s *Store) CheckHistory(ctx context.Context, checkID int64, window string, 
 		return s.checkHistoryHourly(ctx, checkID, now)
 	}
 
-	days := 7
-	if window == "30d" {
-		days = 30
-	}
+	days := statsWindowDays(window)
 	start := now.Truncate(24 * time.Hour).Add(-time.Duration(days-1) * 24 * time.Hour)
 	buckets := make([]models.HistoryBucket, days)
 	for i := 0; i < days; i++ {
@@ -268,18 +286,8 @@ func (s *Store) checkHistoryHourly(ctx context.Context, checkID int64, now time.
 
 // OverviewHistory returns daily buckets of uptime and incidents for a window.
 func (s *Store) OverviewHistory(ctx context.Context, window string, now time.Time) ([]models.HistoryBucket, string, error) {
-	days := 7
-	switch window {
-	case "24h", "1d":
-		days = 1
-		window = "24h"
-	case "30d":
-		days = 30
-		window = "30d"
-	default:
-		days = 7
-		window = "7d"
-	}
+	window, _ = normalizeStatsWindow(window)
+	days := statsWindowDays(window)
 
 	start := now.UTC().Truncate(24 * time.Hour).Add(-time.Duration(days-1) * 24 * time.Hour)
 	buckets := make([]models.HistoryBucket, days)
@@ -355,7 +363,7 @@ func (s *Store) OverviewHistory(ctx context.Context, window string, now time.Tim
 	return buckets, window, nil
 }
 
-// OverviewWithHistory builds overview including history for window (24h|7d|30d).
+// OverviewWithHistory builds overview including history for window (24h|7d|30d|90d|1y).
 func (s *Store) OverviewWithHistory(ctx context.Context, window string) (*models.Overview, error) {
 	ov, err := s.Overview(ctx)
 	if err != nil {

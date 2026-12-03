@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AdminShell } from "@/components/AdminShell";
 import { api, type MeResponse, type User } from "@/lib/api";
@@ -26,6 +27,7 @@ import { PublicStatusPage } from "@/pages/PublicStatus";
 import { LoginPage, SetupPage } from "@/pages/Setup";
 
 function LogoutPage({ onLoggedOut }: { onLoggedOut: () => void }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   useEffect(() => {
     let cancelled = false;
@@ -46,12 +48,13 @@ function LogoutPage({ onLoggedOut }: { onLoggedOut: () => void }) {
   }, [navigate, onLoggedOut]);
   return (
     <div className="flex min-h-screen items-center justify-center" style={{ color: "var(--fg-muted)" }}>
-      Signing out…
+      {t("signingOut")}
     </div>
   );
 }
 
 export default function App() {
+  const { t } = useTranslation();
   const [me, setMe] = useState<MeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const location = useLocation();
@@ -74,7 +77,7 @@ export default function App() {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center" style={{ color: "var(--fg-muted)" }}>
-        Loading…
+        {t("loading")}
       </div>
     );
   }

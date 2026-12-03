@@ -147,13 +147,23 @@ Acceptance criteria use Given / When / Then. Stories describe **1.0.0** behavior
 
 ### US-11 — Overview and uptime
 
-**As** an admin, **I want** uptime % and latency history **so that** I can see reliability over 24h / 7d / 30d.
+**As** an admin, **I want** uptime % and latency history **so that** I can see reliability over 24h / 7d / 30d / 90d / 1y.
 
 **Acceptance**
 
-- **Given** a check has been collecting results for at least the selected window  
-- **When** I open the check detail  
-- **Then** I see current state, a latency sparkline or chart, and uptime % for 24h, 7d, and 30d
+- **Given** a check has been collecting results for at least the selected window (and retention covers that span)
+- **When** I open the check detail or overview history
+- **Then** I see current state, a latency sparkline or chart, and uptime % for the selected window among 24h, 7d, 30d, 90d, and 1y
+
+### US-11b — Locale
+
+**As** an operator, **I want** to switch the UI language **so that** I can use English or Persian.
+
+**Acceptance**
+
+- **Given** I open admin or the public status page
+- **When** I choose فارسی (or English) from the language control
+- **Then** primary chrome and status/overview strings update, Persian uses RTL, and the choice persists across reloads
 
 ### US-12 — Incident timeline
 

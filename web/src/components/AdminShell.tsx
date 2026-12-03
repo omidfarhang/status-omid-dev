@@ -1,4 +1,5 @@
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
+import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   IconAgents,
@@ -14,6 +15,7 @@ import {
   IconTeams,
   IconUsers,
 } from "@/components/icons";
+import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { ThemeCycleButton } from "@/components/ThemeCycleButton";
 import { UserMenu } from "@/components/UserMenu";
 import { api, type User } from "@/lib/api";
@@ -44,6 +46,7 @@ function loadSidebarCollapsed(): boolean {
 }
 
 export function AdminShell({ user, onUserPatch }: Props) {
+  const { t } = useTranslation();
   const location = useLocation();
   const [theme, setTheme] = useState<Theme>(() => normalizeTheme(user.theme) ?? "system");
   const [collapsed, setCollapsed] = useState(loadSidebarCollapsed);
@@ -51,16 +54,16 @@ export function AdminShell({ user, onUserPatch }: Props) {
   const isAdmin = user.role === "admin";
 
   const nav: NavItem[] = [
-    { to: "/admin", end: true, label: "Overview", icon: IconOverview },
-    { to: "/admin/checks", label: "Checks", icon: IconChecks },
-    { to: "/admin/agents", label: "Agents", icon: IconAgents },
-    { to: "/admin/incidents", label: "Incidents", icon: IconIncidents },
-    { to: "/admin/maintenance", label: "Maintenance", icon: IconMaintenance },
-    { to: "/admin/alerts", label: "Alerts", icon: IconAlerts },
-    { to: "/admin/status-page", label: "Status pages", icon: IconStatusPage },
-    ...(isAdmin ? [{ to: "/admin/users", label: "Users", icon: IconUsers } satisfies NavItem] : []),
-    { to: "/admin/teams", label: "Teams", icon: IconTeams },
-    ...(isAdmin ? [{ to: "/admin/settings", label: "Settings", icon: IconSettings } satisfies NavItem] : []),
+    { to: "/admin", end: true, label: t("nav.overview"), icon: IconOverview },
+    { to: "/admin/checks", label: t("nav.checks"), icon: IconChecks },
+    { to: "/admin/agents", label: t("nav.agents"), icon: IconAgents },
+    { to: "/admin/incidents", label: t("nav.incidents"), icon: IconIncidents },
+    { to: "/admin/maintenance", label: t("nav.maintenance"), icon: IconMaintenance },
+    { to: "/admin/alerts", label: t("nav.alerts"), icon: IconAlerts },
+    { to: "/admin/status-page", label: t("nav.statusPages"), icon: IconStatusPage },
+    ...(isAdmin ? [{ to: "/admin/users", label: t("nav.users"), icon: IconUsers } satisfies NavItem] : []),
+    { to: "/admin/teams", label: t("nav.teams"), icon: IconTeams },
+    ...(isAdmin ? [{ to: "/admin/settings", label: t("nav.settings"), icon: IconSettings } satisfies NavItem] : []),
   ];
 
   useEffect(() => {
@@ -107,7 +110,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
 
   function renderNav(opts: { compact: boolean; onNavigate?: () => void }) {
     return (
-      <nav className="flex flex-1 flex-col gap-1 px-2 py-3" aria-label="Admin">
+      <nav className="flex flex-1 flex-col gap-1 px-2 py-3" aria-label={t("nav.aria")}>
         {nav.map((item) => {
           const Icon = item.icon;
           return (
@@ -148,7 +151,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
             type="button"
             className="inline-flex h-9 w-9 items-center justify-center rounded-md border lg:hidden"
             style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
-            aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+            aria-label={mobileOpen ? t("nav.closeNav") : t("nav.openNav")}
             onClick={() => setMobileOpen((v) => !v)}
           >
             <IconMenu size={18} />
@@ -157,7 +160,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
             type="button"
             className="hidden h-9 w-9 items-center justify-center rounded-md border lg:inline-flex"
             style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
             onClick={() => setCollapsed((v) => !v)}
           >
             <IconPanelLeft size={18} />
@@ -165,14 +168,15 @@ export function AdminShell({ user, onUserPatch }: Props) {
 
           <div className="min-w-0">
             <div className="text-[0.65rem] uppercase tracking-[0.18em]" style={{ color: "var(--fg-muted)" }}>
-              {isAdmin ? "Admin" : "Viewer"}
+              {isAdmin ? t("role.admin") : t("role.viewer")}
             </div>
             <div className="truncate text-lg font-semibold leading-tight" style={{ fontFamily: "var(--font-display)" }}>
-              Status
+              {t("brand")}
             </div>
           </div>
 
           <div className="ml-auto flex items-center gap-2">
+            <LocaleSwitcher compact />
             <ThemeCycleButton theme={theme} onCycle={() => void onThemeCycle()} />
             <UserMenu user={user} />
           </div>
@@ -182,7 +186,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
       <div className="flex min-h-[calc(100vh-3.5rem)]">
         {/* Desktop sidebar */}
         <aside
-          className="sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col border-r lg:flex"
+          className="sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col border-e lg:flex"
           style={{
             width: sidebarWidth,
             borderColor: "var(--border)",
@@ -198,11 +202,11 @@ export function AdminShell({ user, onUserPatch }: Props) {
             <button
               type="button"
               className="absolute inset-0 bg-black/40"
-              aria-label="Close navigation"
+              aria-label={t("nav.closeNav")}
               onClick={() => setMobileOpen(false)}
             />
             <aside
-              className="absolute inset-y-0 left-0 flex w-[min(18rem,85vw)] flex-col border-r shadow-xl"
+              className="absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col border-e shadow-xl"
               style={{
                 borderColor: "var(--border)",
                 background: "var(--bg-elevated)",
@@ -210,7 +214,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
             >
               <div className="flex h-14 items-center border-b px-4" style={{ borderColor: "var(--border)" }}>
                 <div className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-                  Status
+                  {t("brand")}
                 </div>
               </div>
               {renderNav({ compact: false, onNavigate: () => setMobileOpen(false) })}
@@ -218,7 +222,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
           </div>
         ) : null}
 
-        <main className="min-w-0 flex-1 px-4 py-8 sm:px-6">
+        <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6">
           <div className="mx-auto max-w-7xl">
             <Outlet context={{ onUserPatch, user, isAdmin }} />
           </div>

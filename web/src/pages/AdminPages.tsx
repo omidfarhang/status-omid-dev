@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, Navigate, useOutletContext } from "react-router-dom";
 import {
   Bar,
@@ -10,7 +11,15 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { api, type MFAStatus, type Overview, type SSOConfig, type User } from "@/lib/api";
+import {
+  ADMIN_STATS_WINDOWS,
+  api,
+  type Check,
+  type MFAStatus,
+  type Overview,
+  type SSOConfig,
+  type User,
+} from "@/lib/api";
 import { normalizeTheme, persistTheme } from "@/lib/theme";
 import {
   creationOptionsFromServer,
@@ -32,27 +41,46 @@ function stateColor(state: string): string {
   }
 }
 
+function StatePill({ state }: { state: string }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium capitalize"
+      style={{
+        color: stateColor(state),
+        background: `color-mix(in oklab, ${stateColor(state)} 14%, transparent)`,
+      }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: stateColor(state) }} aria-hidden />
+      {state}
+    </span>
+  );
+}
+
 export function OverviewPage() {
+  const { t } = useTranslation();
   const [histWindow, setHistWindow] = useState("7d");
   const [data, setData] = useState<Overview | null>(null);
+  const [checks, setChecks] = useState<Check[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const load = () =>
-      api
-        .overview(histWindow)
-        .then((d) => {
-          if (!cancelled) setData(d);
+      Promise.all([api.overview(histWindow), api.listChecks()])
+        .then(([ov, list]) => {
+          if (cancelled) return;
+          setData(ov);
+          setChecks(list);
+          setError(null);
         })
         .catch((e: Error) => {
           if (!cancelled) setError(e.message);
         });
     void load();
-    const t = globalThis.setInterval(() => void load(), 10000);
+    const timer = globalThis.setInterval(() => void load(), 5000);
     return () => {
       cancelled = true;
-      globalThis.clearInterval(t);
+      globalThis.clearInterval(timer);
     };
   }, [histWindow]);
 
@@ -63,178 +91,276 @@ export function OverviewPage() {
     (data?.checks_unknown ?? 0) +
     (data?.checks_maintenance ?? 0);
 
-  const health = overviewHealth(data);
+  const health = overviewHealth(data, t);
+
+  const metrics: { label: string; value?: number; accent?: string }[] = [
+    { label: t("overview.stat.checksUp"), value: data?.checks_up, accent: "var(--ok)" },
+    { label: t("overview.stat.checksDown"), value: data?.checks_down, accent: "var(--danger)" },
+    { label: t("overview.stat.warn"), value: data?.checks_warn, accent: "var(--warn)" },
+    { label: t("overview.stat.unknown"), value: data?.checks_unknown },
+    { label: t("overview.stat.maintenance"), value: data?.checks_maintenance, accent: "var(--warn)" },
+    { label: t("overview.stat.agentsOnline"), value: data?.agents_online, accent: "var(--ok)" },
+    { label: t("overview.stat.agentsOffline"), value: data?.agents_offline, accent: "var(--danger)" },
+  ];
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Overview" subtitle="Calm summary of checks, agents, and incidents." />
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageHeader title={t("overview.title")} subtitle={t("overview.subtitle")} />
+        <span
+          className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] uppercase tracking-wide"
+          style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
+        >
+          <span className="relative flex h-2 w-2">
+            <span
+              className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60"
+              style={{ background: "var(--ok)" }}
+            />
+            <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: "var(--ok)" }} />
+          </span>
+          {t("overview.live")}
+        </span>
+      </div>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
       <div
-        className="flex flex-wrap items-center gap-4 rounded-2xl border px-5 py-4"
+        className="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
       >
-        <div
-          className="h-3 w-3 rounded-full"
-          style={{ background: health.color }}
-          aria-hidden
-        />
-        <div>
-          <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Overall health
+        <div className="h-2.5 w-2.5 rounded-full" style={{ background: health.color }} aria-hidden />
+        <div className="min-w-0">
+          <div className="text-[11px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            {t("overview.overallHealth")}
           </div>
-          <div className="mt-0.5 text-xl font-semibold" style={{ color: health.color }}>
+          <div className="text-lg font-semibold leading-tight" style={{ color: health.color }}>
             {health.label}
           </div>
         </div>
         {data ? (
-          <p className="ml-auto text-sm" style={{ color: "var(--fg-muted)" }}>
-            {data.checks_up} up · {data.checks_down} down · {data.checks_warn ?? 0} warn ·{" "}
-            {data.checks_unknown} unknown · {data.checks_maintenance} maintenance
+          <p className="ms-auto text-xs sm:text-sm" style={{ color: "var(--fg-muted)" }}>
+            {t("overview.counts.up", { count: data.checks_up })} ·{" "}
+            {t("overview.counts.down", { count: data.checks_down })} ·{" "}
+            {t("overview.counts.warn", { count: data.checks_warn ?? 0 })} ·{" "}
+            {t("overview.counts.unknown", { count: data.checks_unknown })} ·{" "}
+            {t("overview.counts.maintenance", { count: data.checks_maintenance })}
           </p>
         ) : null}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
-        <Stat label="Checks up" value={data?.checks_up} />
-        <Stat label="Checks down" value={data?.checks_down} />
-        <Stat label="Warn" value={data?.checks_warn} />
-        <Stat label="Unknown" value={data?.checks_unknown} />
-        <Stat label="Maintenance" value={data?.checks_maintenance} />
-        <Stat label="Agents online" value={data?.agents_online} />
-        <Stat label="Agents offline" value={data?.agents_offline} />
+      <div
+        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border sm:grid-cols-4 lg:grid-cols-7"
+        style={{ borderColor: "var(--border)", background: "var(--border)" }}
+      >
+        {metrics.map((m) => (
+          <div key={m.label} className="px-3 py-2.5" style={{ background: "var(--bg-elevated)" }}>
+            <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+              {m.label}
+            </div>
+            <div className="mt-0.5 text-xl font-semibold tabular-nums" style={{ color: m.accent }}>
+              {m.value ?? "—"}
+            </div>
+          </div>
+        ))}
       </div>
 
       {data && totalChecks === 0 ? (
         <EmptyHint>
-          No checks yet.{" "}
+          {t("overview.empty")}{" "}
           <Link to="/admin/checks/new" className="underline-offset-2 hover:underline">
-            Create a check
+            {t("overview.createCheck")}
           </Link>{" "}
-          assigned to the local agent to start monitoring.
+          {t("overview.emptyHint")}
         </EmptyHint>
       ) : null}
 
-      <section>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-            History
-          </h2>
-          <div className="flex gap-2">
-            {["24h", "7d", "30d"].map((w) => (
-              <button
-                key={w}
-                type="button"
-                className="rounded-md border px-2.5 py-1 text-xs"
-                style={{
-                  borderColor: "var(--border)",
-                  background: histWindow === w ? "var(--accent)" : "var(--bg-elevated)",
-                  color: histWindow === w ? "var(--accent-fg)" : "inherit",
-                }}
-                onClick={() => setHistWindow(w)}
-              >
-                {w}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div
-          className="mt-3 h-64 rounded-2xl border p-3"
-          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-        >
-          {(data?.history?.length ?? 0) === 0 ? (
-            <p className="flex h-full items-center justify-center text-sm" style={{ color: "var(--fg-muted)" }}>
-              No history yet.
-            </p>
-          ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={data?.history ?? []}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
-                <YAxis
-                  yAxisId="left"
-                  domain={[0, 100]}
-                  tick={{ fontSize: 11 }}
-                  stroke="var(--fg-muted)"
-                  unit="%"
-                />
-                <YAxis
-                  yAxisId="right"
-                  orientation="right"
-                  allowDecimals={false}
-                  tick={{ fontSize: 11 }}
-                  stroke="var(--fg-muted)"
-                />
-                <Tooltip />
-                <Line
-                  yAxisId="left"
-                  type="monotone"
-                  dataKey="uptime_pct"
-                  name="Uptime %"
-                  stroke="var(--ok)"
-                  strokeWidth={2}
-                  dot={false}
-                />
-                <Bar
-                  yAxisId="right"
-                  dataKey="incidents_opened"
-                  name="Incidents"
-                  fill="var(--danger)"
-                  opacity={0.55}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-      </section>
-
-      {data && (data.top_problems?.length ?? 0) > 0 ? (
-        <section>
-          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-            Top problems
-          </h2>
-          <ul className="mt-3 space-y-2">
-            {data.top_problems.map((c) => (
-              <li key={c.id}>
-                <Link
-                  to={`/admin/checks/${c.id}`}
-                  className="flex items-center justify-between rounded-xl border px-4 py-3 text-sm hover:opacity-90"
-                  style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+      <div className="grid gap-4 lg:grid-cols-5">
+        <section className="lg:col-span-3">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                {t("overview.history")}
+              </h2>
+              <p className="mt-0.5 text-[11px]" style={{ color: "var(--fg-muted)" }}>
+                {t("overview.retentionHint")}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {ADMIN_STATS_WINDOWS.map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  className="rounded-md border px-2 py-0.5 text-[11px]"
+                  style={{
+                    borderColor: "var(--border)",
+                    background: histWindow === w ? "var(--accent)" : "var(--bg-elevated)",
+                    color: histWindow === w ? "var(--accent-fg)" : "inherit",
+                  }}
+                  onClick={() => setHistWindow(w)}
                 >
-                  <span className="font-medium">{c.name}</span>
-                  <span style={{ color: stateColor(c.state) }}>{c.state}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+                  {w}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div
+            className="mt-2 h-44 rounded-xl border p-2 sm:h-52"
+            style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+          >
+            {(data?.history?.length ?? 0) === 0 ? (
+              <p className="flex h-full items-center justify-center text-sm" style={{ color: "var(--fg-muted)" }}>
+                {t("overview.noHistory")}
+              </p>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={data?.history ?? []}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="bucket" tick={{ fontSize: 10 }} stroke="var(--fg-muted)" />
+                  <YAxis
+                    yAxisId="left"
+                    domain={[0, 100]}
+                    tick={{ fontSize: 10 }}
+                    stroke="var(--fg-muted)"
+                    unit="%"
+                    width={36}
+                  />
+                  <YAxis
+                    yAxisId="right"
+                    orientation="right"
+                    allowDecimals={false}
+                    tick={{ fontSize: 10 }}
+                    stroke="var(--fg-muted)"
+                    width={28}
+                  />
+                  <Tooltip />
+                  <Line
+                    yAxisId="left"
+                    type="monotone"
+                    dataKey="uptime_pct"
+                    name={t("overview.uptimePct")}
+                    stroke="var(--ok)"
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                  <Bar
+                    yAxisId="right"
+                    dataKey="incidents_opened"
+                    name={t("overview.incidents")}
+                    fill="var(--danger)"
+                    opacity={0.55}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            )}
+          </div>
         </section>
-      ) : null}
 
-      {data && (data.recent_incidents?.length ?? 0) > 0 ? (
+        <div className="flex flex-col gap-4 lg:col-span-2">
+          <section>
+            <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              {t("overview.topProblems")}
+            </h2>
+            {(data?.top_problems?.length ?? 0) === 0 ? (
+              <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+                {t("overview.noProblems")}
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y rounded-xl border" style={{ borderColor: "var(--border)" }}>
+                {data!.top_problems.map((c) => (
+                  <li key={c.id} style={{ borderColor: "var(--border)" }}>
+                    <Link
+                      to={`/admin/checks/${c.id}`}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-sm hover:opacity-90"
+                      style={{ background: "var(--bg-elevated)" }}
+                    >
+                      <span className="truncate font-medium">{c.name}</span>
+                      <StatePill state={c.state} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section>
+            <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              {t("overview.recentIncidents")}
+            </h2>
+            {(data?.recent_incidents?.length ?? 0) === 0 ? (
+              <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+                {t("public.noIncidents")}
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y rounded-xl border" style={{ borderColor: "var(--border)" }}>
+                {data!.recent_incidents.map((inc) => (
+                  <li
+                    key={inc.id}
+                    className="px-3 py-2 text-sm"
+                    style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+                  >
+                    <Link to={`/admin/incidents/${inc.id}`} className="font-medium hover:underline">
+                      {inc.check_name || t("common.check", { id: inc.check_id })}
+                    </Link>
+                    <span className="mx-1.5" style={{ color: "var(--fg-muted)" }}>
+                      · {inc.status}
+                    </span>
+                    <div className="text-xs" style={{ color: "var(--fg-muted)" }}>
+                      {new Date(inc.opened_at).toLocaleString()}
+                      {inc.summary ? ` — ${inc.summary}` : ""}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {checks && checks.length > 0 ? (
         <section>
-          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-            Recent incidents
-          </h2>
-          <ul className="mt-3 space-y-2">
-            {data.recent_incidents.map((inc) => (
-              <li
-                key={inc.id}
-                className="rounded-xl border px-4 py-3 text-sm"
-                style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-              >
-                <Link to={`/admin/incidents/${inc.id}`} className="font-medium hover:underline">
-                  {inc.check_name || `Check #${inc.check_id}`}
-                </Link>
-                <span className="mx-2" style={{ color: "var(--fg-muted)" }}>
-                  · {inc.status}
-                </span>
-                <div style={{ color: "var(--fg-muted)" }}>
-                  {new Date(inc.opened_at).toLocaleString()}
-                  {inc.summary ? ` — ${inc.summary}` : ""}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="mb-2 flex items-end justify-between gap-2">
+            <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              {t("overview.allChecks")}
+            </h2>
+            <Link
+              to="/admin/checks"
+              className="text-xs underline-offset-2 hover:underline"
+              style={{ color: "var(--fg-muted)" }}
+            >
+              {t("overview.viewAll")}
+            </Link>
+          </div>
+          <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)" }}>
+            <table className="w-full min-w-[520px] text-left text-sm">
+              <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
+                <tr className="text-[11px] uppercase tracking-wide">
+                  <th className="px-3 py-2 font-medium">{t("overview.checkCol")}</th>
+                  <th className="px-3 py-2 font-medium">{t("overview.typeCol")}</th>
+                  <th className="px-3 py-2 font-medium">{t("overview.stateCol")}</th>
+                  <th className="px-3 py-2 font-medium">{t("overview.intervalCol")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {checks.slice(0, 25).map((c) => (
+                  <tr key={c.id} className="border-t" style={{ borderColor: "var(--border)" }}>
+                    <td className="px-3 py-1.5">
+                      <Link to={`/admin/checks/${c.id}`} className="font-medium hover:underline">
+                        {c.name}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-1.5 text-xs uppercase" style={{ color: "var(--fg-muted)" }}>
+                      {c.type}
+                    </td>
+                    <td className="px-3 py-1.5">
+                      <StatePill state={c.state} />
+                    </td>
+                    <td className="px-3 py-1.5 tabular-nums" style={{ color: "var(--fg-muted)" }}>
+                      {c.interval_sec}s
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       ) : null}
     </div>
@@ -1090,51 +1216,43 @@ export function SettingsPage() {
   );
 }
 
-function overviewHealth(data: Overview | null): { label: string; color: string } {
+function overviewHealth(
+  data: Overview | null,
+  t: (key: string) => string,
+): { label: string; color: string } {
   if (!data) {
-    return { label: "Loading…", color: "var(--fg-muted)" };
+    return { label: t("overview.health.loading"), color: "var(--fg-muted)" };
   }
   const warn = data.checks_warn ?? 0;
   const total =
     data.checks_up + data.checks_down + warn + data.checks_unknown + data.checks_maintenance;
   if (total === 0) {
-    return { label: "No checks configured", color: "var(--fg-muted)" };
+    return { label: t("overview.health.none"), color: "var(--fg-muted)" };
   }
   if (data.checks_down === total) {
-    return { label: "Major outage", color: "var(--danger)" };
+    return { label: t("overview.health.major"), color: "var(--danger)" };
   }
   if (data.checks_down > 0) {
-    return { label: "Partial outage", color: "var(--danger)" };
+    return { label: t("overview.health.partial"), color: "var(--danger)" };
   }
   if (warn > 0 || data.checks_unknown > 0) {
-    return { label: "Degraded", color: "var(--warn)" };
+    return { label: t("overview.health.degraded"), color: "var(--warn)" };
   }
   if (data.checks_maintenance === total) {
-    return { label: "Under maintenance", color: "var(--warn)" };
+    return { label: t("overview.health.maintenance"), color: "var(--warn)" };
   }
-  return { label: "All systems operational", color: "var(--ok)" };
+  return { label: t("overview.health.ok"), color: "var(--ok)" };
 }
 
 function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div>
-      <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+      <h1 className="text-2xl font-semibold sm:text-3xl" style={{ fontFamily: "var(--font-display)" }}>
         {title}
       </h1>
-      <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
+      <p className="mt-0.5 text-sm" style={{ color: "var(--fg-muted)" }}>
         {subtitle}
       </p>
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value?: number }) {
-  return (
-    <div className="rounded-2xl border p-4" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
-      <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-        {label}
-      </div>
-      <div className="mt-2 text-3xl font-semibold">{value ?? "—"}</div>
     </div>
   );
 }

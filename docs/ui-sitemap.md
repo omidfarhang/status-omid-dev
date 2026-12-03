@@ -24,6 +24,8 @@ Responsive layout: usable tables and stacked panels on small screens; no separat
 
 Theme: **light / dark preference** under Account (and a quick toggle in the admin chrome).
 
+Locale: **English / فارسی** switcher in admin chrome and on the public status page (`localStorage`; Persian uses RTL).
+
 ---
 
 ## Route map
@@ -38,13 +40,13 @@ Theme: **light / dark preference** under Account (and a quick toggle in the admi
 
 ### Overview — `/admin`
 
-Calm summary home (not an ops-dense wall):
+Dense live summary (Kuma-like at-a-glance, still one composition):
 
-- Overall health badge / counts (up, down, degraded, unknown, maintenance)
-- Offline agent count
-- Top problems (e.g. up to 5 failing or warned checks) with links
-- Recent incidents (short list)
-- **History charts** on this page (uptime / incident trend for a selectable window)
+- Overall health badge + compact metrics strip (up, down, warn, unknown, maintenance, agents on/off)
+- Live pulse indicator; polls about every 5s
+- Top problems and recent incidents side-by-side
+- **History charts** with windows **24h / 7d / 30d / 90d / 1y**
+- Compact live checks table (link through to full Checks list)
 - Empty state CTA when no checks/agents yet
 
 ### Checks
@@ -154,7 +156,7 @@ Same general idea, **scaled down**: overall summary, component rows for checks t
 |-------|----------|
 | Primary object | **Checks**; agents are inventory; assign on check create/edit; agent detail shows reverse assignments |
 | Agent-to-agent | Check type inside New check—no top-level nav |
-| Overview density | Calm summary + charts + top problems |
+| Overview density | Compact live summary + charts + problems + checks table |
 | Enrollment | Token + install snippet **and** link to full docs |
 | Lists | Empty states with one primary CTA |
 | Multi-agent checks | Per-agent outcomes on check detail |
@@ -180,7 +182,7 @@ Accepted IA decisions that the current UI follows:
 | S10 | Empty states with primary CTA |
 | S11 | Per-agent results on multi-assigned check detail |
 | S12 | Public page GitHub Status–like (components, day history, past incidents) |
-| Q1 | Overview = calm summary |
+| Q1 | Overview = dense live summary (still one composition, not a full ops wall) |
 | Q2 | Incident detail = both `/admin/incidents/:id` and highlight on check |
 | Q3 | Assignment on same create form |
 | Q4 | Enrollment snippet plus docs link |

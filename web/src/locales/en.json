@@ -1,0 +1,147 @@
+{
+  "brand": "Status",
+  "loading": "Loading…",
+  "signingOut": "Signing out…",
+  "role": {
+    "admin": "Admin",
+    "viewer": "Viewer"
+  },
+  "nav": {
+    "aria": "Admin",
+    "overview": "Overview",
+    "checks": "Checks",
+    "agents": "Agents",
+    "incidents": "Incidents",
+    "maintenance": "Maintenance",
+    "alerts": "Alerts",
+    "statusPages": "Status pages",
+    "users": "Users",
+    "teams": "Teams",
+    "settings": "Settings",
+    "openNav": "Open navigation",
+    "closeNav": "Close navigation",
+    "expandSidebar": "Expand sidebar",
+    "collapseSidebar": "Collapse sidebar"
+  },
+  "locale": {
+    "label": "Language",
+    "en": "English",
+    "fa": "فارسی"
+  },
+  "overview": {
+    "title": "Overview",
+    "subtitle": "Live summary of checks, agents, and incidents.",
+    "overallHealth": "Overall health",
+    "live": "Live",
+    "health": {
+      "loading": "Loading…",
+      "none": "No checks configured",
+      "major": "Major outage",
+      "partial": "Partial outage",
+      "degraded": "Degraded",
+      "maintenance": "Under maintenance",
+      "ok": "All systems operational"
+    },
+    "counts": {
+      "up": "{{count}} up",
+      "down": "{{count}} down",
+      "warn": "{{count}} warn",
+      "unknown": "{{count}} unknown",
+      "maintenance": "{{count}} maintenance"
+    },
+    "stat": {
+      "checksUp": "Up",
+      "checksDown": "Down",
+      "warn": "Warn",
+      "unknown": "Unknown",
+      "maintenance": "Maint.",
+      "agentsOnline": "Agents on",
+      "agentsOffline": "Agents off"
+    },
+    "empty": "No checks yet.",
+    "createCheck": "Create a check",
+    "emptyHint": "assigned to the local agent to start monitoring.",
+    "history": "History",
+    "retentionHint": "Windows longer than retention show sparse or empty history.",
+    "noHistory": "No history yet.",
+    "uptimePct": "Uptime %",
+    "incidents": "Incidents",
+    "topProblems": "Top problems",
+    "recentIncidents": "Recent incidents",
+    "allChecks": "Checks",
+    "viewAll": "View all",
+    "noProblems": "No problems right now.",
+    "checkCol": "Check",
+    "stateCol": "State",
+    "typeCol": "Type",
+    "intervalCol": "Interval"
+  },
+  "checks": {
+    "title": "Checks",
+    "subtitle": "Define monitors and assign them to agents.",
+    "create": "Create check",
+    "createFirst": "Create your first check",
+    "loading": "Loading…",
+    "empty": "No checks yet.",
+    "emptyFiltered": "No checks match these filters.",
+    "live": "Updating every few seconds",
+    "filter": {
+      "state": "State",
+      "type": "Type",
+      "agent": "Agent",
+      "allAgents": "All agents",
+      "clear": "Clear filters"
+    },
+    "cols": {
+      "name": "Name",
+      "type": "Type",
+      "state": "State",
+      "interval": "Interval",
+      "agents": "Agents"
+    },
+    "states": {
+      "all": "All states",
+      "up": "Up",
+      "down": "Down",
+      "warn": "Warn",
+      "unknown": "Unknown",
+      "maintenance": "Maintenance"
+    },
+    "types": {
+      "all": "All types"
+    },
+    "detail": {
+      "uptime": "Uptime {{window}}",
+      "uptimeHistory": "Uptime history",
+      "overWindow": "{{pct}}% over {{window}}",
+      "noSamples": "No samples in {{window}}",
+      "noHistory": "No history yet.",
+      "latency": "Latency ({{window}})"
+    }
+  },
+  "public": {
+    "operational": "Operational",
+    "degraded": "Degraded",
+    "partialOutage": "Partial outage",
+    "majorOutage": "Major outage",
+    "maintenance": "Maintenance",
+    "unknown": "Unknown",
+    "uptimeHistory": "Uptime history",
+    "uptimePct": "{{pct}}% uptime",
+    "admin": "Admin",
+    "asOf": "As of {{time}}",
+    "scheduledMaintenance": "Scheduled maintenance",
+    "pastIncidents": "Past incidents",
+    "noIncidents": "No incidents in this period.",
+    "earlier": "Earlier",
+    "later": "Later",
+    "live": "Live",
+    "group": "Group",
+    "allGroups": "All",
+    "interval": "Interval",
+    "window": "Window"
+  },
+  "common": {
+    "check": "Check #{{id}}"
+  }
+}
