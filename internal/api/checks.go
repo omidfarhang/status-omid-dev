@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
@@ -48,6 +49,7 @@ func (req *checkWriteRequest) defaults() {
 }
 
 // HandleListChecks lists checks, optionally filtered by state/type/agent_id.
+// Optional window query (60m|6h|24h|7d|30d) attaches a mini status_strip per check.
 func (s *Server) HandleListChecks(w http.ResponseWriter, r *http.Request) {
 	f := store.ListChecksFilter{
 		State: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("state"))),
@@ -71,6 +73,13 @@ func (s *Server) HandleListChecks(w http.ResponseWriter, r *http.Request) {
 	}
 	if list == nil {
 		list = []models.Check{}
+	}
+	if window := strings.TrimSpace(r.URL.Query().Get("window")); window != "" {
+		list, _, err = s.Store.AttachCheckStatusStrips(r.Context(), list, window, time.Now().UTC())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to load status strips")
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, list)
 }

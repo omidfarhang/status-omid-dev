@@ -325,7 +325,11 @@ export type Check = {
   team_id?: number | null;
   created_at: string;
   agent_ids?: number[];
+  status_strip?: PublicDayCell[];
 };
+
+/** Mini status-strip windows on the admin checks list (default 60m). */
+export const CHECK_LIST_WINDOWS = ["60m", "6h", "24h", "7d", "30d"] as const;
 
 export type CheckRuntime = {
   check_id: number;
@@ -599,11 +603,17 @@ export const api = {
     body.append("file", file);
     return request<{ url: string }>("/api/media", { method: "POST", body });
   },
-  listChecks: (params?: { state?: string; type?: string; agent_id?: number }) => {
+  listChecks: (params?: {
+    state?: string;
+    type?: string;
+    agent_id?: number;
+    window?: string;
+  }) => {
     const q = new URLSearchParams();
     if (params?.state) q.set("state", params.state);
     if (params?.type) q.set("type", params.type);
     if (params?.agent_id) q.set("agent_id", String(params.agent_id));
+    if (params?.window) q.set("window", params.window);
     const qs = q.toString();
     return request<Check[]>(`/api/checks${qs ? `?${qs}` : ""}`);
   },

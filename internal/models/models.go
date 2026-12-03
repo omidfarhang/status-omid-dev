@@ -229,6 +229,8 @@ type Check struct {
 	CreatedAt     time.Time  `json:"created_at"`
 	AgentIDs      []int64    `json:"agent_ids,omitempty"`
 	Agents        []Agent    `json:"agents,omitempty"`
+	// StatusStrip is optional per-bucket history for list views (not persisted).
+	StatusStrip []PublicDayCell `json:"status_strip,omitempty"`
 }
 
 // CheckRuntime is the last per-agent outcome for a check.

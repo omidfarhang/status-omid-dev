@@ -99,14 +99,23 @@
       "type": "Type",
       "agent": "Agent",
       "allAgents": "All agents",
-      "clear": "Clear filters"
+      "clear": "Clear filters",
+      "window": "History"
     },
     "cols": {
       "name": "Name",
       "type": "Type",
       "state": "State",
+      "status": "Last period",
       "interval": "Interval",
       "agents": "Agents"
+    },
+    "windows": {
+      "60m": "Last 60 min",
+      "6h": "Last 6 hours",
+      "24h": "Last 24 hours",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days"
     },
     "states": {
       "all": "All states",

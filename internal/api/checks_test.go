@@ -79,11 +79,11 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 		t.Fatalf("expected history buckets on check stats")
 	}
 
-	// List filters: type=http + agent_id
+	// List filters: type=http + agent_id + status strip window
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(
 		http.MethodGet,
-		"/api/checks?type=http&agent_id="+strconv.FormatInt(agentID, 10)+"&state=unknown",
+		"/api/checks?type=http&agent_id="+strconv.FormatInt(agentID, 10)+"&state=unknown&window=60m",
 		nil,
 	)
 	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
@@ -95,6 +95,10 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &filtered)
 	if len(filtered) != 1 {
 		t.Fatalf("expected 1 filtered check, got %d", len(filtered))
+	}
+	strip, _ := filtered[0]["status_strip"].([]any)
+	if len(strip) != 60 {
+		t.Fatalf("expected 60 status_strip cells for 60m, got %d", len(strip))
 	}
 
 	rec = httptest.NewRecorder()

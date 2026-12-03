@@ -15,11 +15,13 @@ import {
 import { PageHeader } from "@/components/PageHeader";
 import {
   ADMIN_STATS_WINDOWS,
+  CHECK_LIST_WINDOWS,
   api,
   type Agent,
   type Check,
   type CheckDetail,
   type CheckInput,
+  type PublicDayCell,
 } from "@/lib/api";
 
 function stateColor(state: string): string {
@@ -160,6 +162,58 @@ function ChainStepsBreakdown({ message }: { message?: string | null }) {
 
 const CHECK_STATE_VALUES = ["", "up", "down", "warn", "unknown", "maintenance"] as const;
 
+function stripCellColor(status: string): string {
+  switch (status) {
+    case "operational":
+      return "var(--ok)";
+    case "incident":
+      return "var(--danger)";
+    default:
+      return "color-mix(in oklab, var(--fg-muted) 35%, transparent)";
+  }
+}
+
+function formatStripBucket(date: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const d = new Date(date + "T12:00:00Z");
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return date;
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function MiniStatusStrip({ cells }: { cells: PublicDayCell[] }) {
+  const { t } = useTranslation();
+  if (!cells.length) {
+    return (
+      <div className="h-5 w-full min-w-[8rem] rounded-sm" style={{ background: "var(--border)" }} />
+    );
+  }
+  return (
+    <div
+      className="flex h-5 w-full min-w-[8rem] gap-px"
+      aria-label={t("checks.cols.status")}
+    >
+      {cells.map((cell) => (
+        <div
+          key={cell.date}
+          className="min-w-0 flex-1 rounded-[1px]"
+          style={{ background: stripCellColor(cell.status) }}
+          title={`${formatStripBucket(cell.date)} — ${cell.status}${
+            cell.uptime_pct != null ? ` (${cell.uptime_pct.toFixed(1)}%)` : ""
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function ChecksListPage() {
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
@@ -169,6 +223,7 @@ export function ChecksListPage() {
   const [stateFilter, setStateFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [agentFilter, setAgentFilter] = useState("");
+  const [stripWindow, setStripWindow] = useState<string>("60m");
 
   const hasFilters = Boolean(stateFilter || typeFilter || agentFilter);
 
@@ -188,6 +243,7 @@ export function ChecksListPage() {
           state: stateFilter || undefined,
           type: typeFilter || undefined,
           agent_id: agentFilter ? Number(agentFilter) : undefined,
+          window: stripWindow,
         })
         .then((list) => {
           if (!cancelled) {
@@ -204,7 +260,7 @@ export function ChecksListPage() {
       cancelled = true;
       globalThis.clearInterval(timer);
     };
-  }, [stateFilter, typeFilter, agentFilter]);
+  }, [stateFilter, typeFilter, agentFilter, stripWindow]);
 
   const field = "rounded-md border px-2.5 py-1 text-sm";
   const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
@@ -233,73 +289,92 @@ export function ChecksListPage() {
       </div>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-sm">
+            <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
+              {t("checks.filter.state")}
+            </span>
+            <select
+              className={field}
+              style={fieldStyle}
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value)}
+            >
+              {CHECK_STATE_VALUES.map((value) => (
+                <option key={value || "all"} value={value}>
+                  {value ? t(`checks.states.${value}`) : t("checks.states.all")}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm">
+            <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
+              {t("checks.filter.type")}
+            </span>
+            <select
+              className={field}
+              style={fieldStyle}
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+            >
+              {CHECK_TYPE_VALUES.map((value) => (
+                <option key={value || "all"} value={value}>
+                  {value ? CHECK_TYPE_LABELS[value] : t("checks.types.all")}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm">
+            <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
+              {t("checks.filter.agent")}
+            </span>
+            <select
+              className={field}
+              style={fieldStyle}
+              value={agentFilter}
+              onChange={(e) => setAgentFilter(e.target.value)}
+            >
+              <option value="">{t("checks.filter.allAgents")}</option>
+              {agents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {hasFilters ? (
+            <button
+              type="button"
+              className="text-sm underline-offset-2 hover:underline"
+              style={{ color: "var(--fg-muted)" }}
+              onClick={() => {
+                setStateFilter("");
+                setTypeFilter("");
+                setAgentFilter("");
+              }}
+            >
+              {t("checks.filter.clear")}
+            </button>
+          ) : null}
+        </div>
         <label className="text-sm">
           <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
-            {t("checks.filter.state")}
+            {t("checks.filter.window")}
           </span>
           <select
             className={field}
             style={fieldStyle}
-            value={stateFilter}
-            onChange={(e) => setStateFilter(e.target.value)}
+            value={stripWindow}
+            onChange={(e) => setStripWindow(e.target.value)}
           >
-            {CHECK_STATE_VALUES.map((value) => (
-              <option key={value || "all"} value={value}>
-                {value ? t(`checks.states.${value}`) : t("checks.states.all")}
+            {CHECK_LIST_WINDOWS.map((w) => (
+              <option key={w} value={w}>
+                {t(`checks.windows.${w}`)}
               </option>
             ))}
           </select>
         </label>
-        <label className="text-sm">
-          <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
-            {t("checks.filter.type")}
-          </span>
-          <select
-            className={field}
-            style={fieldStyle}
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-          >
-            {CHECK_TYPE_VALUES.map((value) => (
-              <option key={value || "all"} value={value}>
-                {value ? CHECK_TYPE_LABELS[value] : t("checks.types.all")}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm">
-          <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
-            {t("checks.filter.agent")}
-          </span>
-          <select
-            className={field}
-            style={fieldStyle}
-            value={agentFilter}
-            onChange={(e) => setAgentFilter(e.target.value)}
-          >
-            <option value="">{t("checks.filter.allAgents")}</option>
-            {agents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {hasFilters ? (
-          <button
-            type="button"
-            className="text-sm underline-offset-2 hover:underline"
-            style={{ color: "var(--fg-muted)" }}
-            onClick={() => {
-              setStateFilter("");
-              setTypeFilter("");
-              setAgentFilter("");
-            }}
-          >
-            {t("checks.filter.clear")}
-          </button>
-        ) : null}
       </div>
 
       {!checks ? (
@@ -322,12 +397,13 @@ export function ChecksListPage() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)" }}>
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="w-full min-w-[760px] text-left text-sm">
             <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
               <tr className="text-[11px] uppercase tracking-wide">
                 <th className="px-3 py-2 font-medium">{t("checks.cols.name")}</th>
                 <th className="px-3 py-2 font-medium">{t("checks.cols.type")}</th>
                 <th className="px-3 py-2 font-medium">{t("checks.cols.state")}</th>
+                <th className="min-w-[10rem] px-3 py-2 font-medium">{t("checks.cols.status")}</th>
                 <th className="px-3 py-2 font-medium">{t("checks.cols.interval")}</th>
                 <th className="px-3 py-2 font-medium">{t("checks.cols.agents")}</th>
               </tr>
@@ -349,6 +425,9 @@ export function ChecksListPage() {
                   </td>
                   <td className="px-3 py-1.5">
                     <StatePill state={c.state} />
+                  </td>
+                  <td className="px-3 py-1.5 align-middle">
+                    <MiniStatusStrip cells={c.status_strip ?? []} />
                   </td>
                   <td className="px-3 py-1.5 tabular-nums">{c.interval_sec}s</td>
                   <td className="px-3 py-1.5 tabular-nums">{c.agent_ids?.length ?? 0}</td>
