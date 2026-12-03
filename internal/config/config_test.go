@@ -34,6 +34,8 @@ func TestLoad_Defaults(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("INSTANCE_ID", "")
 	t.Setenv("SETUP_TOKEN", "")
+	t.Setenv("PUBLIC_URL", "")
+	t.Setenv("COOKIE_SECURE", "")
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
 	cfg, err := config.Load()
@@ -45,6 +47,50 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 	if cfg.SetupToken != "" {
 		t.Fatalf("SetupToken = %q, want empty", cfg.SetupToken)
+	}
+	if cfg.CookieSecure {
+		t.Fatal("CookieSecure should be off by default for http PUBLIC_URL")
+	}
+}
+
+func TestLoad_CookieSecureForcedForHTTPSPublicURL(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("HA_ENABLED", "")
+	t.Setenv("PUBLIC_URL", "https://status.example.com")
+	t.Setenv("COOKIE_SECURE", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.CookieSecure {
+		t.Fatal("CookieSecure should be forced true when PUBLIC_URL is https")
+	}
+}
+
+func TestLoad_CookieSecureFalseRejectedForHTTPS(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("HA_ENABLED", "")
+	t.Setenv("PUBLIC_URL", "https://status.example.com")
+	t.Setenv("COOKIE_SECURE", "false")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected error when COOKIE_SECURE=false with https PUBLIC_URL")
+	}
+}
+
+func TestLoad_CookieSecureHTTPAllowsFalse(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("HA_ENABLED", "")
+	t.Setenv("PUBLIC_URL", "http://localhost:8080")
+	t.Setenv("COOKIE_SECURE", "false")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CookieSecure {
+		t.Fatal("CookieSecure should remain false for http PUBLIC_URL")
 	}
 }
 

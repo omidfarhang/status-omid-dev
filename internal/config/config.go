@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -46,6 +47,7 @@ func Load() (Config, error) {
 		cfg.DatabaseURL = "sqlite://" + strings.TrimRight(cfg.DataDir, "/") + "/status.db"
 	}
 
+	cookieSecureRaw := strings.TrimSpace(os.Getenv("COOKIE_SECURE"))
 	secure := strings.ToLower(envOr("COOKIE_SECURE", "false"))
 	cfg.CookieSecure = secure == "1" || secure == "true" || secure == "yes"
 
@@ -70,7 +72,28 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("HA_ENABLED requires Postgres DATABASE_URL (SQLite is unsupported in HA mode)")
 		}
 	}
+	if err := applyCookieSecureFailClosed(&cfg, cookieSecureRaw); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+// applyCookieSecureFailClosed forces Secure session cookies when PUBLIC_URL is https.
+// Explicit COOKIE_SECURE=false with an https PUBLIC_URL is rejected so misconfigured
+// bare deploys cannot start with cookies that would leak on plain HTTP.
+func applyCookieSecureFailClosed(cfg *Config, cookieSecureRaw string) error {
+	u, err := url.Parse(cfg.PublicURL)
+	if err != nil || u.Scheme == "" {
+		return nil
+	}
+	if !strings.EqualFold(u.Scheme, "https") {
+		return nil
+	}
+	if cookieSecureRaw != "" && !cfg.CookieSecure {
+		return fmt.Errorf("COOKIE_SECURE cannot be false when PUBLIC_URL uses https (got COOKIE_SECURE=%q)", cookieSecureRaw)
+	}
+	cfg.CookieSecure = true
+	return nil
 }
 
 func envOr(key, fallback string) string {

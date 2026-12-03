@@ -84,7 +84,7 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | `APP_PORT` | Host port published to loopback (default `8080`) |
 | `IMAGE_TAG` | GHCR tag (default `latest`) |
 | `PUBLIC_URL` | `https://status.omid.dev` |
-| `COOKIE_SECURE` | `true` behind HTTPS |
+| `COOKIE_SECURE` | Session cookie `Secure` flag. When `PUBLIC_URL` is `https`, Secure is forced on if unset; `COOKIE_SECURE=false` is rejected (fail-closed). Use `false` only with an `http` `PUBLIC_URL` (local HTTP). |
 | `SETUP_TOKEN` | Optional; when set, required to create the first admin |
 | `RETENTION_DAYS` | Raw results retention (default `30`) |
 | `DATA_DIR` / `DATABASE_URL` | Default SQLite at `/data/status.db`; set `postgres://…` (or `postgresql://…`) for Postgres |
