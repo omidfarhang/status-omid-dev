@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
+import { ThemeCycleButton } from "@/components/ThemeCycleButton";
 import {
   api,
   type PublicComponent,
@@ -11,6 +12,7 @@ import {
   type StatusPageGroup,
 } from "@/lib/api";
 import { useBranding, useDocumentTitle, useFavicon } from "@/lib/branding";
+import { cycleTheme, loadStoredTheme, type Theme } from "@/lib/theme";
 
 function overallColor(overall: string): string {
   switch (overall) {
@@ -249,6 +251,7 @@ export function PublicStatusPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<PublicStatusData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>(() => loadStoredTheme());
 
   const interval = searchParams.get("interval") ?? undefined;
   const window = searchParams.get("window") ?? undefined;
@@ -386,7 +389,10 @@ export function PublicStatusPage() {
           <p className="text-xs uppercase tracking-[0.2em]" style={{ color: "var(--fg-muted)" }}>
             {brandLabel}
           </p>
-          <LocaleSwitcher compact />
+          <div className="flex items-center gap-2">
+            <LocaleSwitcher compact />
+            <ThemeCycleButton theme={theme} onCycle={() => setTheme(cycleTheme(theme))} />
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-4">
           {data?.logo_url ? (
