@@ -1,35 +1,12 @@
-import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
+import { PageHeader } from "@/components/PageHeader";
 import {
   api,
   type Check,
   type MaintenanceWindow,
   type MaintenanceWindowInput,
 } from "@/lib/api";
-
-function PageHeader({
-  title,
-  subtitle,
-  action,
-}: {
-  title: string;
-  subtitle: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          {title}
-        </h1>
-        <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-          {subtitle}
-        </p>
-      </div>
-      {action}
-    </div>
-  );
-}
 
 const field = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };

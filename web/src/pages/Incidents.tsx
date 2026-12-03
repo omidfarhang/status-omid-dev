@@ -1,19 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
+import { PageHeader } from "@/components/PageHeader";
 import { api, type Agent, type Check, type Incident, type IncidentDetail } from "@/lib/api";
-
-function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
-  return (
-    <div>
-      <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-        {title}
-      </h1>
-      <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-        {subtitle}
-      </p>
-    </div>
-  );
-}
 
 function formatDuration(sec?: number): string {
   if (sec == null || sec < 0) return "—";
@@ -204,6 +193,7 @@ function updateStatusLabel(status: string): string {
 }
 
 export function IncidentDetailPage() {
+  const { t } = useTranslation();
   const { id } = useParams();
   const incidentId = Number(id);
   const [detail, setDetail] = useState<IncidentDetail | null>(null);
@@ -247,6 +237,10 @@ export function IncidentDetailPage() {
       <PageHeader
         title={`Incident #${detail.id}`}
         subtitle={`${detail.check_name || `Check #${detail.check_id}`} · ${detail.status}`}
+        crumbs={[
+          { label: t("nav.incidents"), to: "/admin/incidents" },
+          { label: t("breadcrumb.incident", { id: detail.id }) },
+        ]}
       />
 
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
@@ -273,9 +267,6 @@ export function IncidentDetailPage() {
       <div className="flex gap-3 text-sm">
         <Link to={`/admin/checks/${detail.check_id}?incident=${detail.id}`} className="hover:underline">
           View on check detail
-        </Link>
-        <Link to="/admin/incidents" className="hover:underline" style={{ color: "var(--fg-muted)" }}>
-          Back to incidents
         </Link>
       </div>
 

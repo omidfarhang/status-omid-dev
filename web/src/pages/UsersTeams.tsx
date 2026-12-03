@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useOutletContext } from "react-router-dom";
+import { PageHeader } from "@/components/PageHeader";
 import { api, type Team, type User } from "@/lib/api";
 
 const fieldClass = "mt-1 w-full rounded-md border px-3 py-2";
@@ -309,15 +310,3 @@ export function TeamsPage() {
   );
 }
 
-function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
-  return (
-    <div>
-      <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-        {title}
-      </h1>
-      <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-        {subtitle}
-      </p>
-    </div>
-  );
-}

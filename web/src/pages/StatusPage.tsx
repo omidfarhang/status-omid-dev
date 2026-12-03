@@ -1,5 +1,7 @@
-import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { PageHeader } from "@/components/PageHeader";
 import {
   api,
   defaultStatusPageSettings,
@@ -11,30 +13,6 @@ import {
   type StatusPageInput,
   type StatusPageSettings,
 } from "@/lib/api";
-
-function PageHeader({
-  title,
-  subtitle,
-  action,
-}: {
-  title: string;
-  subtitle: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          {title}
-        </h1>
-        <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-          {subtitle}
-        </p>
-      </div>
-      {action}
-    </div>
-  );
-}
 
 const field = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
@@ -262,6 +240,7 @@ export function StatusPagesList() {
 }
 
 export function StatusPageAdmin() {
+  const { t } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const { id: idParam } = useParams();
   const pageId = Number(idParam);
@@ -479,25 +458,20 @@ export function StatusPageAdmin() {
       <PageHeader
         title={cfg?.title ?? "Status page"}
         subtitle="Slug URL, optional custom host, branding, history exposure, groups, and published checks."
+        crumbs={[
+          { label: t("nav.statusPages"), to: "/admin/status-page" },
+          { label: cfg?.title ?? "Status page" },
+        ]}
         action={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/admin/status-page"
-              className="rounded-md border px-3 py-2 text-sm"
-              style={{ borderColor: "var(--border)" }}
-            >
-              All pages
-            </Link>
-            <a
-              href={previewHref}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-md border px-3 py-2 text-sm"
-              style={{ borderColor: "var(--border)" }}
-            >
-              Preview
-            </a>
-          </div>
+          <a
+            href={previewHref}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-md border px-3 py-2 text-sm"
+            style={{ borderColor: "var(--border)" }}
+          >
+            Preview
+          </a>
         }
       />
 

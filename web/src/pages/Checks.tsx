@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { PageHeader } from "@/components/PageHeader";
 import {
   ADMIN_STATS_WINDOWS,
   api,
@@ -47,30 +48,6 @@ function StatePill({ state }: { state: string }) {
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: stateColor(state) }} aria-hidden />
       {state}
     </span>
-  );
-}
-
-function PageHeader({
-  title,
-  subtitle,
-  action,
-}: {
-  title: string;
-  subtitle: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          {title}
-        </h1>
-        <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-          {subtitle}
-        </p>
-      </div>
-      {action}
-    </div>
   );
 }
 
@@ -1438,6 +1415,7 @@ function CheckForm({
 }
 
 export function CheckCreatePage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1459,6 +1437,10 @@ export function CheckCreatePage() {
       <PageHeader
         title="New check"
         subtitle="HTTP, HTTP chain, TCP, ICMP, DNS, SSL, or agent-reachability — assigned to one or more agents."
+        crumbs={[
+          { label: t("nav.checks"), to: "/admin/checks" },
+          { label: t("breadcrumb.newCheck") },
+        ]}
       />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       {!agents ? (
@@ -1480,18 +1462,21 @@ export function CheckCreatePage() {
 }
 
 export function CheckEditPage() {
+  const { t } = useTranslation();
   const { id } = useParams();
   const navigate = useNavigate();
   const checkId = Number(id);
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [initial, setInitial] = useState<FormState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [checkName, setCheckName] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([api.getCheck(checkId), api.listAgents()])
       .then(([detail, agentList]) => {
         setAgents(agentList);
         const c = detail.check;
+        setCheckName(c.name);
         let cfg: Record<string, unknown> = {};
         try {
           cfg = JSON.parse(c.config_json || "{}") as Record<string, unknown>;
@@ -1535,7 +1520,18 @@ export function CheckEditPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Edit check" subtitle="Update probe settings and assignments." />
+      <PageHeader
+        title="Edit check"
+        subtitle="Update probe settings and assignments."
+        crumbs={[
+          { label: t("nav.checks"), to: "/admin/checks" },
+          {
+            label: checkName ?? t("common.check", { id: checkId }),
+            to: `/admin/checks/${checkId}`,
+          },
+          { label: t("breadcrumb.editCheck") },
+        ]}
+      />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       {!agents || !initial ? (
         <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
@@ -1667,6 +1663,10 @@ export function CheckDetailPage() {
       <PageHeader
         title={check.name}
         subtitle={`${check.type.toUpperCase()} · every ${check.interval_sec}s`}
+        crumbs={[
+          { label: t("nav.checks"), to: "/admin/checks" },
+          { label: check.name },
+        ]}
         action={
           <div className="flex gap-2">
             <Link

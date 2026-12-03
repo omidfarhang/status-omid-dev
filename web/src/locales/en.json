@@ -23,6 +23,15 @@
     "expandSidebar": "Expand sidebar",
     "collapseSidebar": "Collapse sidebar"
   },
+  "breadcrumb": {
+    "aria": "Breadcrumb",
+    "newCheck": "New check",
+    "editCheck": "Edit",
+    "addAgent": "Add agent",
+    "editAgent": "Edit",
+    "agentStatusPage": "Status page",
+    "incident": "Incident #{{id}}"
+  },
   "locale": {
     "label": "Language",
     "en": "English",

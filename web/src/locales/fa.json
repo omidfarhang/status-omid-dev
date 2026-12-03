@@ -23,6 +23,15 @@
     "expandSidebar": "گسترش نوار کناری",
     "collapseSidebar": "جمع کردن نوار کناری"
   },
+  "breadcrumb": {
+    "aria": "مسیر صفحه",
+    "newCheck": "مانیتور جدید",
+    "editCheck": "ویرایش",
+    "addAgent": "افزودن ایجنت",
+    "editAgent": "ویرایش",
+    "agentStatusPage": "صفحه وضعیت",
+    "incident": "حادثه #{{id}}"
+  },
   "locale": {
     "label": "زبان",
     "en": "English",

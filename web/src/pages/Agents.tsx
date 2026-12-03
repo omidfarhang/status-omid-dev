@@ -1,5 +1,7 @@
-import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { PageHeader } from "@/components/PageHeader";
 import {
   api,
   STATUS_INTERVALS,
@@ -9,30 +11,6 @@ import {
   type AgentStatusPageConfig,
   type Check,
 } from "@/lib/api";
-
-function PageHeader({
-  title,
-  subtitle,
-  action,
-}: {
-  title: string;
-  subtitle: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          {title}
-        </h1>
-        <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-          {subtitle}
-        </p>
-      </div>
-      {action}
-    </div>
-  );
-}
 
 const field = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
@@ -337,6 +315,7 @@ export function AgentsListPage() {
 }
 
 export function AgentCreatePage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [created, setCreated] = useState<Agent | null>(null);
   const [publicURL, setPublicURL] = useState("");
@@ -354,6 +333,10 @@ export function AgentCreatePage() {
         <PageHeader
           title={created.name}
           subtitle="Agent enrolled. Install a remote agent with the token below."
+          crumbs={[
+            { label: t("nav.agents"), to: "/admin/agents" },
+            { label: created.name },
+          ]}
         />
         <TokenReveal
           token={created.token}
@@ -368,13 +351,6 @@ export function AgentCreatePage() {
           >
             View agent
           </Link>
-          <Link
-            to="/admin/agents"
-            className="rounded-md border px-3 py-2 text-sm"
-            style={{ borderColor: "var(--border)" }}
-          >
-            Back to agents
-          </Link>
         </div>
       </div>
     );
@@ -385,6 +361,10 @@ export function AgentCreatePage() {
       <PageHeader
         title="Add agent"
         subtitle="Create a remote agent and get a one-time enrollment token."
+        crumbs={[
+          { label: t("nav.agents"), to: "/admin/agents" },
+          { label: t("breadcrumb.addAgent") },
+        ]}
       />
       <AgentForm
         initial={{ name: "", labels_json: "{}", probe_address: "" }}
@@ -402,10 +382,12 @@ export function AgentCreatePage() {
 }
 
 export function AgentEditPage() {
+  const { t } = useTranslation();
   const { id: idParam } = useParams();
   const navigate = useNavigate();
   const id = Number(idParam);
   const [initial, setInitial] = useState<FormState | null>(null);
+  const [agentName, setAgentName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -413,6 +395,7 @@ export function AgentEditPage() {
     api
       .getAgent(id)
       .then((a) => {
+        setAgentName(a.name);
         setInitial({
           name: a.name,
           labels_json: a.labels_json || "{}",
@@ -424,7 +407,18 @@ export function AgentEditPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Edit agent" subtitle="Update name, labels, and probe address." />
+      <PageHeader
+        title="Edit agent"
+        subtitle="Update name, labels, and probe address."
+        crumbs={[
+          { label: t("nav.agents"), to: "/admin/agents" },
+          {
+            label: agentName ?? `#${id}`,
+            to: `/admin/agents/${id}`,
+          },
+          { label: t("breadcrumb.editAgent") },
+        ]}
+      />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       {!initial ? (
         <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
@@ -443,6 +437,7 @@ export function AgentEditPage() {
 }
 
 export function AgentDetailPage() {
+  const { t } = useTranslation();
   const { id: idParam } = useParams();
   const navigate = useNavigate();
   const id = Number(idParam);
@@ -505,6 +500,10 @@ export function AgentDetailPage() {
             ? "Built-in checker running inside the main server."
             : "Remote agent enrolled with a bearer token."
         }
+        crumbs={[
+          { label: t("nav.agents"), to: "/admin/agents" },
+          { label: agent.name },
+        ]}
         action={
           <div className="flex flex-wrap gap-2">
             <Link
@@ -615,9 +614,6 @@ export function AgentDetailPage() {
           </dd>
         </div>
       </dl>
-      <Link to="/admin/agents" className="text-sm hover:underline" style={{ color: "var(--fg-muted)" }}>
-        ← Back to agents
-      </Link>
     </div>
   );
 }
@@ -628,6 +624,7 @@ function toggleAllowed(list: string[], value: string, on: boolean): string[] {
 }
 
 export function AgentStatusPageSettings() {
+  const { t } = useTranslation();
   const { id: idParam } = useParams();
   const id = Number(idParam);
   const [agent, setAgent] = useState<Agent | null>(null);
@@ -742,6 +739,11 @@ export function AgentStatusPageSettings() {
       <PageHeader
         title={`${agent.name} · status page`}
         subtitle="Optional read-only page served by this agent from its local database. Off by default."
+        crumbs={[
+          { label: t("nav.agents"), to: "/admin/agents" },
+          { label: agent.name, to: `/admin/agents/${id}` },
+          { label: t("breadcrumb.agentStatusPage") },
+        ]}
       />
 
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
@@ -967,13 +969,6 @@ export function AgentStatusPageSettings() {
               Saved. Remote agents pick this up on the next config push.
             </span>
           ) : null}
-          <Link
-            to={`/admin/agents/${id}`}
-            className="text-sm hover:underline"
-            style={{ color: "var(--fg-muted)" }}
-          >
-            ← Back to agent
-          </Link>
         </div>
       </form>
     </div>
