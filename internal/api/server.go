@@ -221,6 +221,14 @@ func scrubbingRequestLogger(next http.Handler) http.Handler {
 	})
 }
 
+// Cache-Control values for public HTTP responses.
+const (
+	// publicStatusCacheControl is a short TTL for GET /api/public/status(+/{slug}).
+	publicStatusCacheControl = "public, max-age=10"
+	// hashedAssetCacheControl is for Vite content-hashed /assets/* (filenames change on rebuild).
+	hashedAssetCacheControl = "public, max-age=31536000, immutable"
+)
+
 func spaHandler(webFS fs.FS) http.Handler {
 	fileServer := http.FileServer(http.FS(webFS))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -231,9 +239,16 @@ func spaHandler(webFS fs.FS) http.Handler {
 		// Try exact file; fall back to index.html for SPA routes.
 		if f, err := webFS.Open(path); err == nil {
 			_ = f.Close()
+			if strings.HasPrefix(path, "assets/") {
+				w.Header().Set("Cache-Control", hashedAssetCacheControl)
+			} else {
+				// HTML shell / non-hashed files must revalidate so deploys take effect.
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 			fileServer.ServeHTTP(w, r)
 			return
 		}
+		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFileFS(w, r, webFS, "index.html")
 	})
 }

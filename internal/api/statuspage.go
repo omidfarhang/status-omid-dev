@@ -59,6 +59,9 @@ func (s *Server) writePublicStatus(w http.ResponseWriter, r *http.Request, opts 
 	if needs && len(payload.Components) == 0 {
 		payload.Message = "Monitoring is being configured."
 	}
+	// Short shared/browser cache so repeat polls (and any edge cache) avoid hitting the DB every request.
+	// Keep under the minimum public refresh interval (10s).
+	w.Header().Set("Cache-Control", publicStatusCacheControl)
 	writeJSON(w, http.StatusOK, payload)
 }
 
