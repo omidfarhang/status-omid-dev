@@ -46,11 +46,11 @@ CI publishes GHCR images: `master` → `beta`, `v*` tags → `latest` (+ version
 
 ```bash
 cd deploy
-cp .env.example .env   # PUBLIC_URL, APP_PORT, COOKIE_SECURE, …
+cp .env.example .env   # pin IMAGE_TAG; set SECRETS_ENCRYPTION_KEY, PUBLIC_URL, …
 docker compose pull && docker compose up -d
 ```
 
-Point host nginx (TLS) at `127.0.0.1:${APP_PORT:-8080}` — see [`docs/nginx-reverse-proxy.conf.example`](docs/nginx-reverse-proxy.conf.example). Full notes (ICMP `setcap`, agent install, retention): [`docs/deploy.md`](docs/deploy.md).
+Point host nginx (TLS) at `127.0.0.1:${APP_PORT:-8080}` — see [`docs/nginx-reverse-proxy.conf.example`](docs/nginx-reverse-proxy.conf.example). Production checklist, backup/restore, ICMP `setcap`, agents, retention: [`docs/deploy.md`](docs/deploy.md).
 
 ### Remote agent
 
@@ -67,7 +67,7 @@ docker run -d --restart unless-stopped \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
 
-Optional Compose: `deploy/docker-compose.agent.yml` + `.env.agent` — see [`docs/deploy.md`](docs/deploy.md).
+Optional Compose: `deploy/docker-compose.agent.yml` + [`deploy/.env.agent.example`](deploy/.env.agent.example) — see [`docs/deploy.md`](docs/deploy.md).
 
 Images: `ghcr.io/omidfarhang/status-omid-dev/{server,agent}`.
 

@@ -47,7 +47,7 @@ Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 - On tags `v*`: build/push `latest` + the version tag (e.g. `v1.2.0`) (+ short SHA)
 - Pull requests run tests only (no push).
 - Prefer **public** GHCR packages so the server can pull without a registry token. If private: `echo $TOKEN | docker login ghcr.io -u USER --password-stdin`.
-- Production Compose defaults to `IMAGE_TAG=latest` (tagged releases). Set `IMAGE_TAG=beta` to track `master`.
+- **Pin `IMAGE_TAG` in production** to a release tag (e.g. `v1.2.0`) or a short SHA. Floating `latest` / `beta` is fine for casual tracking; Compose falls back to `latest` only when unset.
 
 Dockerfiles:
 
@@ -61,18 +61,34 @@ Dockerfiles:
 ```bash
 cd deploy
 cp .env.example .env
-# Set PUBLIC_URL, APP_PORT if 8080 is taken
+# Fill the production env checklist below (IMAGE_TAG, SECRETS_ENCRYPTION_KEY, …)
 docker compose pull
 docker compose up -d
 # Point host nginx at 127.0.0.1:$APP_PORT — see nginx-reverse-proxy.conf.example
 ```
 
-**After a tagged release** (`IMAGE_TAG=latest`, default) or **to track `master`** (`IMAGE_TAG=beta` in `.env`) — wait for Actions to finish:
+**After a release** — set `IMAGE_TAG` to the new version (or SHA), wait for Actions to finish, then:
 
 ```bash
 cd deploy
 git pull && docker compose pull && docker compose up -d
 ```
+
+### Production env checklist
+
+Complete before treating an install as production:
+
+| Check | Action |
+|-------|--------|
+| Pin images | Set `IMAGE_TAG` to a release tag (e.g. `v1.2.0`) or CI short SHA — not floating `latest`/`beta` |
+| Encrypt secrets at rest | Set `SECRETS_ENCRYPTION_KEY` (`openssl rand -base64 32`). Required for MFA / main→agent dial secrets in prod; store the key with backups |
+| Public origin | `PUBLIC_URL=https://…` and `COOKIE_SECURE` compatible (Secure forced when URL is https) |
+| First-boot gate | Set `SETUP_TOKEN` if `/admin/setup` is reachable before the first admin exists |
+| TLS at edge | Host nginx (or equivalent) terminates HTTPS; app stays on loopback `127.0.0.1:$APP_PORT` |
+| Backups | Schedule backup of the `status-data` volume (DB + `media/`) and keep `.env` / encryption key offline — see [Backup and restore](#backup-and-restore) |
+| External monitor | Probe `GET /healthz` and the public status URL from **outside** this host (Status does not monitor itself) |
+
+Agent hosts: copy [`deploy/.env.agent.example`](../deploy/.env.agent.example) → `.env.agent`, pin `IMAGE_TAG`, set `STATUS_TOKEN` and exactly one of `STATUS_URL` / `STATUS_CONTROL_LISTEN`.
 
 ### Env
 
@@ -81,11 +97,11 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | Variable | Purpose |
 |----------|---------|
 | `APP_PORT` | Host port published to loopback (default `8080`) |
-| `IMAGE_TAG` | GHCR tag: `latest` (default, tagged releases), `beta` (`master`), or a version/`sha` |
+| `IMAGE_TAG` | GHCR tag: pin a version/`sha` in production; `latest` (tagged releases) or `beta` (`master`) for non-prod tracking. Compose default when unset: `latest` |
 | `PUBLIC_URL` | `https://status.omid.dev` |
 | `COOKIE_SECURE` | Session cookie `Secure` flag. When `PUBLIC_URL` is `https`, Secure is forced on if unset; `COOKIE_SECURE=false` is rejected (fail-closed). Use `false` only with an `http` `PUBLIC_URL` (local HTTP). |
 | `SETUP_TOKEN` | Optional; when set, required to create the first admin |
-| `SECRETS_ENCRYPTION_KEY` | Optional but recommended in production: 32-byte KEK (`openssl rand -base64 32`) to envelope-encrypt TOTP secrets and agent `token_secret` at rest. All HA replicas must share the same key. Leave unset only for local/dev (plaintext). |
+| `SECRETS_ENCRYPTION_KEY` | **Required in production**: 32-byte KEK (`openssl rand -base64 32`) to envelope-encrypt TOTP secrets and agent `token_secret` at rest. All HA replicas must share the same key. Losing the key makes encrypted fields unreadable — back it up with the DB. Leave unset only for local/dev (plaintext). |
 | `RETENTION_DAYS` | Raw results retention (default `30`) |
 | `DATA_DIR` / `DATABASE_URL` | Default SQLite at `/data/status.db`; set `postgres://…` (or `postgresql://…`) for Postgres |
 | `POSTGRES_PASSWORD` | Only when using the `postgres` Compose profile |
@@ -156,6 +172,75 @@ Ship examples:
 - `proxy_http_version 1.1` + `Upgrade` / `Connection` for `/agent/ws`
 - Long `proxy_read_timeout` for agent sockets
 - Security headers on the HTTPS `server`: HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (the Go app also sets these for defense in depth; HSTS at nginx is authoritative at the edge)
+
+## Backup and restore
+
+The default single-node store lives in the Docker named volume **`status-data`**, mounted at `/data` in the server container. That directory holds:
+
+| Path | Contents |
+|------|----------|
+| `/data/status.db` (+ `-wal` / `-shm` if present) | SQLite database (checks, results, incidents, sessions, encrypted secrets, …) |
+| `/data/media/` | Uploaded branding assets (`POST /api/media`) |
+
+Also back up **`deploy/.env`** (or wherever you keep secrets): `SECRETS_ENCRYPTION_KEY`, `SETUP_TOKEN`, `POSTGRES_PASSWORD`, etc. The DB alone is not enough if the encryption key is lost.
+
+Postgres (`status-pg` volume / external DSN): use `pg_dump` / restore instead of copying SQLite files; still back up `.env` and the `media/` tree if you keep media on the app volume.
+
+### Backup (SQLite volume)
+
+Prefer a consistent copy. Easiest: brief downtime.
+
+```bash
+cd deploy
+mkdir -p backups
+docker compose stop server
+
+# Named volume is usually <compose-project>_status-data (confirm: docker volume ls)
+VOL="$(docker volume ls -q --filter name=status-data | head -1)"
+docker run --rm \
+  -v "$VOL":/data:ro \
+  -v "$(pwd)/backups:/backups" \
+  alpine:3.20 \
+  tar czf "/backups/status-data-$(date -u +%Y%m%dT%H%M%SZ).tar.gz" -C /data .
+
+docker compose start server
+```
+
+Online alternative (no stop): copy with SQLite's backup API from a one-shot container that shares the volume, or use `sqlite3 /data/status.db ".backup '/backups/status.db'"` plus a separate copy of `media/`. Do not rely on a raw `cp` of `status.db` while the server is writing.
+
+Keep several dated archives off-box (object storage, another host). Test a restore periodically.
+
+### Restore (SQLite volume)
+
+```bash
+cd deploy
+docker compose stop server
+
+# Replace volume contents from an archive (destructive to current data)
+RESTORE=./backups/status-data-YYYYMMDDThhmmssZ.tar.gz
+VOL="$(docker volume ls -q --filter name=status-data | head -1)"
+docker run --rm \
+  -v "$VOL":/data \
+  -v "$(pwd)/backups:/backups:ro" \
+  alpine:3.20 \
+  sh -c "rm -rf /data/..?* /data/.[!.]* /data/* 2>/dev/null; tar xzf /backups/$(basename "$RESTORE") -C /data"
+
+# Ensure .env still has the same SECRETS_ENCRYPTION_KEY used when the backup was taken
+docker compose start server
+```
+
+Confirm `GET /healthz` and the admin UI after restore. Agents re-sync over WS/HTTP; local agent DBs only need restore if you care about unacked offline results on that host.
+
+### External monitoring
+
+`/healthz` is a **liveness** endpoint for the process (and HA leader metadata). It is not a substitute for watching the public product.
+
+From a checker **outside** this deployment (UptimeRobot, a second Status, cron + curl, etc.):
+
+1. `https://status.omid.dev/healthz` — expect HTTP 200
+2. `https://status.omid.dev/` (or your public status page URL) — expect HTTP 200 and a sane body
+
+Alert on prolonged failure. Do not rely solely on in-process metrics (none are shipped in 1.2.0).
 
 ## Agents (remote hosts)
 
@@ -232,12 +317,12 @@ From the `deploy/` directory on the **agent host** (not the main Compose file):
 
 ```bash
 cp .env.agent.example .env.agent
-# set STATUS_TOKEN and either STATUS_URL or STATUS_CONTROL_LISTEN
+# pin IMAGE_TAG; set STATUS_TOKEN and either STATUS_URL or STATUS_CONTROL_LISTEN
 docker compose -f docker-compose.agent.yml --env-file .env.agent pull
 docker compose -f docker-compose.agent.yml --env-file .env.agent up -d
 ```
 
-File: [`deploy/docker-compose.agent.yml`](../deploy/docker-compose.agent.yml). Caps include `NET_RAW` for ICMP. Uncomment ports for main→agent control and/or the optional status page.
+Files: [`deploy/docker-compose.agent.yml`](../deploy/docker-compose.agent.yml), [`deploy/.env.agent.example`](../deploy/.env.agent.example). Caps include `NET_RAW` for ICMP. Uncomment ports for main→agent control and/or the optional status page.
 
 ### Binary + systemd
 
@@ -291,3 +376,4 @@ Optional: build images locally with `docker build -f deploy/Dockerfile.server .`
 - [Architecture](architecture.md) — runtime components and agent protocol
 - [PRD](prd.md) — product goals and constraints
 - [Features](features.md) — 1.2.0 vs deferred capabilities
+- [SECURITY.md](../SECURITY.md) — reporting and operator hardening tips

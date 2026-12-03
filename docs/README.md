@@ -11,7 +11,7 @@ Product, design, and operations docs for **Status**, a self-hosted uptime monito
 | 3 | [architecture.md](architecture.md) | Components, hybrid agent protocol, data model |
 | 4 | [user-stories.md](user-stories.md) | User stories with Given / When / Then acceptance criteria |
 | 5 | [ui-sitemap.md](ui-sitemap.md) | Admin + public UI routes and IA decisions |
-| 6 | [deploy.md](deploy.md) | Build/deploy: GHCR + Compose + host nginx |
+| 6 | [deploy.md](deploy.md) | Build/deploy: GHCR + Compose + host nginx; prod checklist, backup/restore |
 
 Repo community docs (root): [README](../README.md), [CONTRIBUTING](../CONTRIBUTING.md), [SECURITY](../SECURITY.md), [CODE_OF_CONDUCT](../CODE_OF_CONDUCT.md), [SUPPORT](../SUPPORT.md), [LICENSE](../LICENSE).
 

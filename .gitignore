@@ -23,6 +23,7 @@ web/dist/
 .env.*
 !.env.example
 !deploy/.env.example
+!deploy/.env.agent.example
 .idea/
 .vscode/
 .cursor/
