@@ -175,7 +175,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
             </div>
           </div>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ms-auto flex items-center gap-2">
             <LocaleSwitcher compact />
             <ThemeCycleButton theme={theme} onCycle={() => void onThemeCycle()} />
             <UserMenu user={user} />
