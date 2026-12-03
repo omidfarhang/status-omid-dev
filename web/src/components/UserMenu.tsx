@@ -45,7 +45,7 @@ export function UserMenu({ user }: Props) {
     <div className="relative" ref={rootRef}>
       <button
         type="button"
-        className="inline-flex items-center gap-2 rounded-md border py-1 ps-1 pe-2 text-sm transition hover:opacity-90"
+        className="inline-flex cursor-pointer items-center gap-2 rounded-md border py-1 ps-1 pe-2 text-sm transition hover:opacity-90"
         style={{ borderColor: "var(--border)", color: "var(--fg)" }}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -81,7 +81,7 @@ export function UserMenu({ user }: Props) {
           <button
             type="button"
             role="menuitem"
-            className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:opacity-100"
+            className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)] hover:text-[var(--fg)]"
             style={{ color: "var(--fg-muted)" }}
             onClick={() => {
               setOpen(false);
@@ -94,7 +94,7 @@ export function UserMenu({ user }: Props) {
           <button
             type="button"
             role="menuitem"
-            className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:opacity-100"
+            className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)] hover:text-[var(--fg)]"
             style={{ color: "var(--fg-muted)" }}
             onClick={() => {
               setOpen(false);

@@ -115,7 +115,7 @@ function UserRowMenu({
       <button
         ref={buttonRef}
         type="button"
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md border transition hover:opacity-90"
+        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border transition hover:opacity-90"
         style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
         aria-label={`Actions for ${user.username}`}
         aria-haspopup="menu"
@@ -143,8 +143,8 @@ function UserRowMenu({
               <button
                 type="button"
                 role="menuitem"
-                className="flex w-full px-3 py-2 text-start text-sm hover:opacity-100"
-                style={{ color: "var(--fg)" }}
+                className="flex w-full cursor-pointer px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)] hover:text-[var(--fg)]"
+                style={{ color: "var(--fg-muted)" }}
                 onClick={() => {
                   setOpen(false);
                   navigate(`/admin/users/${user.id}`);
@@ -155,8 +155,8 @@ function UserRowMenu({
               <button
                 type="button"
                 role="menuitem"
-                className="flex w-full px-3 py-2 text-start text-sm hover:opacity-100"
-                style={{ color: "var(--fg)" }}
+                className="flex w-full cursor-pointer px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)] hover:text-[var(--fg)]"
+                style={{ color: "var(--fg-muted)" }}
                 onClick={() => {
                   setOpen(false);
                   onToggleDisabled();
@@ -168,7 +168,7 @@ function UserRowMenu({
                 <button
                   type="button"
                   role="menuitem"
-                  className="flex w-full px-3 py-2 text-start text-sm hover:opacity-100"
+                  className="flex w-full cursor-pointer px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)]"
                   style={{ color: "var(--danger)" }}
                   onClick={() => {
                     setOpen(false);
