@@ -1,6 +1,6 @@
 # Build and deploy — Status
 
-Operations guide for Status **1.1.0** (control plane and agents).
+Operations guide for Status **1.2.0** (control plane and agents).
 
 **Pipeline:** GitHub Actions builds images → GHCR → server `docker compose pull && up -d` → host nginx terminates TLS.
 
@@ -279,7 +279,7 @@ make test
 
 Optional: build images locally with `docker build -f deploy/Dockerfile.server .` for iteration. Production path remains **pull from GHCR**.
 
-## Explicit non-goals for deploy (1.1.0)
+## Explicit non-goals for deploy (1.2.0)
 
 - Auto-SSH deploy from Actions (manual pull/up on the server)
 - TLS certificates managed inside this app’s Compose
@@ -291,4 +291,4 @@ Optional: build images locally with `docker build -f deploy/Dockerfile.server .`
 
 - [Architecture](architecture.md) — runtime components and agent protocol
 - [PRD](prd.md) — product goals and constraints
-- [Features](features.md) — 1.1.0 vs deferred capabilities
+- [Features](features.md) — 1.2.0 vs deferred capabilities

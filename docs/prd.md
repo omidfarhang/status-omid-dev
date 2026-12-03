@@ -2,7 +2,7 @@
 
 Self-hosted uptime and network status monitoring from a single control plane, with agents on remote hosts.
 
-This document defines **Status 1.1.0**. Implementation lives in this repository; see [architecture.md](architecture.md) and [deploy.md](deploy.md) for how it runs.
+This document defines **Status 1.2.0**. Implementation lives in this repository; see [architecture.md](architecture.md) and [deploy.md](deploy.md) for how it runs.
 
 ## Problem
 
@@ -29,7 +29,7 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 | G7 | Self-hosted; per-agent control direction — agent→main (NAT/firewall friendly) or main→agent |
 | G8 | Agents keep a durable local store so hours of results survive main outages and replay on reconnect |
 
-## Non-goals (1.1.0)
+## Non-goals (1.2.0)
 
 - Full APM, application metrics, or log aggregation (not a Datadog replacement)
 - Synthetic browser scripts / full user-journey automation (HTTP request chains are supported; browser automation is not)
@@ -80,7 +80,7 @@ Comparable products for framing: Uptime Kuma (single-node UX), Prometheus blackb
 
 ## Related docs
 
-- [Feature list](features.md) — 1.1.0 vs later
+- [Feature list](features.md) — 1.2.0 vs later
 - [Architecture](architecture.md) — components and agent protocol
 - [User stories](user-stories.md) — acceptance criteria
 - [UI sitemap](ui-sitemap.md) — admin + public IA

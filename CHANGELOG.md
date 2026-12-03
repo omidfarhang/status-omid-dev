@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-04
+
 ### Added
 
 - `make dev` — concurrent air (Go live-reload) + Vite HMR for local full-stack iteration
@@ -25,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Agent control plane (main→agent): per-IP rate limit on control HTTP; docs/UI default to loopback publish and prefer `https://` control addresses behind TLS
 - OIDC login state/nonce stored in the shared DB (`oidc_login_states`) so HA replicas do not need sticky sessions for the OIDC callback
 - OIDC email-link and email persist require IdP `email_verified` (blocks account takeover via unverified emails)
+- `GET /api/settings` omits secret keys (`sso_config`); admins use dedicated SSO settings endpoints instead
 
 ## [1.1.0] - 2026-12-04
 
