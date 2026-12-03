@@ -102,7 +102,7 @@ func TestListChecksAndIncidentsFilters(t *testing.T) {
 		t.Fatalf("agent_id filter expected 0 for remote, got %#v", incs)
 	}
 
-	stats, err := st.CheckStats(ctx, c1.ID, now, "24h")
+	stats, err := st.CheckStats(ctx, c1.ID, now, store.CheckStatsOpts{Window: "24h"})
 	if err != nil {
 		t.Fatal(err)
 	}

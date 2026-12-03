@@ -51,7 +51,7 @@ func (s *Server) HandleMuteCheck(w http.ResponseWriter, r *http.Request) {
 	if s.Scheduler != nil {
 		_ = s.Scheduler.ReevaluateCheck(r.Context(), id)
 	}
-	detail, err := s.Store.GetCheckDetail(r.Context(), id, "")
+	detail, err := s.Store.GetCheckDetail(r.Context(), id, store.CheckStatsOpts{})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load check")
 		return
@@ -76,7 +76,7 @@ func (s *Server) HandleUnmuteCheck(w http.ResponseWriter, r *http.Request) {
 	if s.Scheduler != nil {
 		_ = s.Scheduler.ReevaluateCheck(r.Context(), id)
 	}
-	detail, err := s.Store.GetCheckDetail(r.Context(), id, "")
+	detail, err := s.Store.GetCheckDetail(r.Context(), id, store.CheckStatsOpts{})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load check")
 		return

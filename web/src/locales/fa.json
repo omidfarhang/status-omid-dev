@@ -134,7 +134,11 @@
       "overWindow": "{{pct}}٪ در {{window}}",
       "noSamples": "نمونه‌ای در {{window}} نیست",
       "noHistory": "هنوز تاریخچه‌ای نیست.",
-      "latency": "تأخیر ({{window}})"
+      "latency": "تأخیر ({{window}})",
+      "custom": "سفارشی",
+      "from": "از",
+      "to": "تا",
+      "applyRange": "اعمال"
     }
   },
   "public": {

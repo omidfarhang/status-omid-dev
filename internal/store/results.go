@@ -443,8 +443,9 @@ func (s *Store) Overview(ctx context.Context) (*models.Overview, error) {
 	return ov, nil
 }
 
-// GetCheckDetail assembles check detail payload. Window selects history/latency range (24h|7d|30d|90d|1y).
-func (s *Store) GetCheckDetail(ctx context.Context, id int64, window string) (*models.CheckDetail, error) {
+// GetCheckDetail assembles check detail payload.
+// Window / From+To select history/latency range (1h|6h|24h|1d|7d|30d|90d|1y|custom).
+func (s *Store) GetCheckDetail(ctx context.Context, id int64, opts CheckStatsOpts) (*models.CheckDetail, error) {
 	c, err := s.GetCheck(ctx, id)
 	if err != nil {
 		return nil, err
@@ -477,7 +478,7 @@ func (s *Store) GetCheckDetail(ctx context.Context, id int64, window string) (*m
 		Results:   results,
 		Incidents: incs,
 	}
-	if err := s.attachCheckStats(ctx, detail, window); err != nil {
+	if err := s.attachCheckStats(ctx, detail, opts); err != nil {
 		return nil, err
 	}
 	return detail, nil

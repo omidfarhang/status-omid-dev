@@ -250,8 +250,10 @@ export type InstanceBranding = {
 
 export const STATUS_INTERVALS = ["realtime", "1m", "1h", "1d"] as const;
 export const STATUS_WINDOWS = ["6h", "24h", "7d", "30d", "90d"] as const;
-/** Admin overview / check-detail history windows (longer ranges need matching retention). */
+/** Admin overview history windows (longer ranges need matching retention). */
 export const ADMIN_STATS_WINDOWS = ["24h", "7d", "30d", "90d", "1y"] as const;
+/** Check detail history presets (plus custom from/to). */
+export const CHECK_DETAIL_WINDOWS = ["1h", "6h", "24h", "1d", "7d", "30d", "90d", "1y"] as const;
 
 export function defaultStatusPageSettings(): StatusPageSettings {
   return {
@@ -619,8 +621,21 @@ export const api = {
   },
   createCheck: (body: CheckInput) =>
     request<Check>("/api/checks", { method: "POST", body: JSON.stringify(body) }),
-  getCheck: (id: number, window = "7d") =>
-    request<CheckDetail>(`/api/checks/${id}?window=${encodeURIComponent(window)}`),
+  getCheck: (
+    id: number,
+    window = "7d",
+    range?: { from?: string; to?: string },
+  ) => {
+    const q = new URLSearchParams();
+    if (range?.from && range?.to) {
+      q.set("from", range.from);
+      q.set("to", range.to);
+      q.set("window", "custom");
+    } else {
+      q.set("window", window);
+    }
+    return request<CheckDetail>(`/api/checks/${id}?${q.toString()}`);
+  },
   updateCheck: (id: number, body: CheckInput) =>
     request<Check>(`/api/checks/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteCheck: (id: number) =>

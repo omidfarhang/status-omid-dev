@@ -115,19 +115,47 @@ func (s *Server) HandleCreateCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleGetCheck returns check detail.
+// Query: window=1h|6h|24h|1d|7d|30d|90d|1y, or from=&to= (RFC3339) for a custom range.
 func (s *Server) HandleGetCheck(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDParam(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
-	window := r.URL.Query().Get("window")
-	detail, err := s.Store.GetCheckDetail(r.Context(), id, window)
+	opts := store.CheckStatsOpts{Window: strings.TrimSpace(r.URL.Query().Get("window"))}
+	if fromStr := strings.TrimSpace(r.URL.Query().Get("from")); fromStr != "" {
+		from, err := time.Parse(time.RFC3339, fromStr)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid from (RFC3339)")
+			return
+		}
+		opts.From = from
+	}
+	if toStr := strings.TrimSpace(r.URL.Query().Get("to")); toStr != "" {
+		to, err := time.Parse(time.RFC3339, toStr)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid to (RFC3339)")
+			return
+		}
+		opts.To = to
+	}
+	if (!opts.From.IsZero() || !opts.To.IsZero()) && (opts.From.IsZero() || opts.To.IsZero()) {
+		writeError(w, http.StatusBadRequest, "from and to are both required for a custom range")
+		return
+	}
+	if !opts.From.IsZero() && !opts.To.IsZero() {
+		opts.Window = "custom"
+	}
+	detail, err := s.Store.GetCheckDetail(r.Context(), id, opts)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "check not found")
 		return
 	}
 	if err != nil {
+		if opts.Window == "custom" {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "failed to load check")
 		return
 	}

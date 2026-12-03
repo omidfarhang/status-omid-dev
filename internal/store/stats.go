@@ -2,21 +2,38 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
+// CheckStatsOpts selects history/latency range for check detail.
+type CheckStatsOpts struct {
+	Window string    // 1h|6h|24h|1d|7d|30d|90d|1y|custom
+	From   time.Time // used when Window is custom (or when both From and To are set)
+	To     time.Time
+}
+
 func normalizeStatsWindow(window string) (string, time.Duration) {
 	switch window {
-	case "24h", "1d":
+	case "1h":
+		return "1h", time.Hour
+	case "6h":
+		return "6h", 6 * time.Hour
+	case "24h":
 		return "24h", 24 * time.Hour
+	case "1d":
+		return "1d", 24 * time.Hour
 	case "30d":
 		return "30d", 30 * 24 * time.Hour
 	case "90d":
 		return "90d", 90 * 24 * time.Hour
 	case "1y", "365d":
 		return "1y", 365 * 24 * time.Hour
+	case "7d":
+		return "7d", 7 * 24 * time.Hour
 	default:
 		return "7d", 7 * 24 * time.Hour
 	}
@@ -24,7 +41,7 @@ func normalizeStatsWindow(window string) (string, time.Duration) {
 
 func statsWindowDays(window string) int {
 	switch window {
-	case "24h":
+	case "1h", "6h", "24h", "1d":
 		return 1
 	case "30d":
 		return 30
@@ -37,12 +54,135 @@ func statsWindowDays(window string) int {
 	}
 }
 
+func resolveCheckStatsRange(opts CheckStatsOpts, now time.Time) (label string, start, end time.Time, bucket time.Duration, err error) {
+	now = now.UTC()
+	if !opts.From.IsZero() && !opts.To.IsZero() {
+		start = opts.From.UTC()
+		end = opts.To.UTC()
+		if !end.After(start) {
+			return "", time.Time{}, time.Time{}, 0, fmt.Errorf("to must be after from")
+		}
+		if end.After(now.Add(time.Minute)) {
+			end = now
+		}
+		const maxCustom = 366 * 24 * time.Hour
+		if end.Sub(start) > maxCustom {
+			return "", time.Time{}, time.Time{}, 0, fmt.Errorf("custom range too large")
+		}
+		dur := end.Sub(start)
+		switch {
+		case dur <= 3*time.Hour:
+			bucket = time.Minute
+		case dur <= 48*time.Hour:
+			bucket = time.Hour
+		default:
+			bucket = 24 * time.Hour
+		}
+		return "custom", start, end, bucket, nil
+	}
+
+	label, _ = normalizeStatsWindow(opts.Window)
+	switch label {
+	case "1h":
+		end = now.Truncate(time.Minute).Add(time.Minute)
+		start = end.Add(-60 * time.Minute)
+		return label, start, end, time.Minute, nil
+	case "6h":
+		end = now.Truncate(time.Minute).Add(time.Minute)
+		start = end.Add(-6 * time.Hour)
+		return label, start, end, time.Minute, nil
+	case "24h", "1d":
+		end = now.Truncate(time.Hour).Add(time.Hour)
+		start = end.Add(-24 * time.Hour)
+		return label, start, end, time.Hour, nil
+	default:
+		days := statsWindowDays(label)
+		dayEnd := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Add(24 * time.Hour)
+		start = dayEnd.Add(-time.Duration(days) * 24 * time.Hour)
+		return label, start, dayEnd, 24 * time.Hour, nil
+	}
+}
+
+func historySQLBucketExpr(bucket time.Duration) string {
+	switch bucket {
+	case time.Minute:
+		return "substr(checked_at, 1, 16)"
+	case time.Hour:
+		return "substr(checked_at, 1, 13)"
+	default:
+		return "substr(checked_at, 1, 10)"
+	}
+}
+
+func incidentSQLBucketExpr(bucket time.Duration) string {
+	switch bucket {
+	case time.Minute:
+		return "substr(opened_at, 1, 16)"
+	case time.Hour:
+		return "substr(opened_at, 1, 13)"
+	default:
+		return "substr(opened_at, 1, 10)"
+	}
+}
+
+func historyBucketKey(t time.Time, bucket time.Duration) string {
+	t = t.UTC().Truncate(bucket)
+	switch bucket {
+	case time.Minute:
+		return t.Format("2006-01-02T15:04")
+	case time.Hour:
+		return t.Format("2006-01-02T15")
+	default:
+		return t.Format("2006-01-02")
+	}
+}
+
+func historyBucketLabel(t time.Time, bucket time.Duration, rangeStart, rangeEnd time.Time) string {
+	t = t.UTC().Truncate(bucket)
+	switch bucket {
+	case time.Minute:
+		if rangeEnd.Sub(rangeStart) > 24*time.Hour {
+			return t.Format("01-02 15:04")
+		}
+		return t.Format("15:04")
+	case time.Hour:
+		if rangeEnd.Sub(rangeStart) > 24*time.Hour {
+			return t.Format("01-02 15:00")
+		}
+		return t.Format("15:00")
+	default:
+		return t.Format("2006-01-02")
+	}
+}
+
+func normalizeHistoryGroupKey(raw string, bucket time.Duration) string {
+	raw = strings.TrimSpace(raw)
+	switch bucket {
+	case time.Minute:
+		if len(raw) >= 16 {
+			return raw[:16]
+		}
+	case time.Hour:
+		if len(raw) >= 13 {
+			return raw[:13]
+		}
+	default:
+		if len(raw) >= 10 {
+			return raw[:10]
+		}
+	}
+	return raw
+}
+
 // CheckStats returns uptime windows, history buckets, and latency samples for a check.
-func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, window string) (*models.CheckStats, error) {
+func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, opts CheckStatsOpts) (*models.CheckStats, error) {
+	now = now.UTC()
 	windows := []struct {
 		label string
 		d     time.Duration
 	}{
+		{"1h", time.Hour},
+		{"6h", 6 * time.Hour},
 		{"24h", 24 * time.Hour},
 		{"7d", 7 * 24 * time.Hour},
 		{"30d", 30 * 24 * time.Hour},
@@ -76,22 +216,24 @@ func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, wi
 		})
 	}
 
-	hist, win, err := s.CheckHistory(ctx, checkID, window, now)
+	label, start, end, bucket, err := resolveCheckStatsRange(opts, now)
+	if err != nil {
+		return nil, err
+	}
+	hist, win, err := s.checkHistoryRange(ctx, checkID, start, end, bucket, label)
 	if err != nil {
 		return nil, err
 	}
 	stats.History = hist
 	stats.HistoryWindow = win
 
-	_, latencyDur := normalizeStatsWindow(win)
-	since := now.Add(-latencyDur)
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT checked_at, COALESCE(latency_ms, 0), ok, agent_id
 		FROM results
-		WHERE check_id = ? AND checked_at >= ?
+		WHERE check_id = ? AND checked_at >= ? AND checked_at < ?
 		ORDER BY checked_at ASC
-		LIMIT 500
-	`, checkID, formatTime(since))
+		LIMIT 2000
+	`, checkID, formatTime(start), formatTime(end))
 	if err != nil {
 		return nil, err
 	}
@@ -120,125 +262,60 @@ func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, wi
 	return stats, nil
 }
 
-// CheckHistory returns uptime history buckets for a check over window (24h|7d|30d|90d|1y).
+// CheckHistory returns uptime history buckets for a check over a preset window.
 func (s *Store) CheckHistory(ctx context.Context, checkID int64, window string, now time.Time) ([]models.HistoryBucket, string, error) {
-	window, _ = normalizeStatsWindow(window)
-	now = now.UTC()
-
-	if window == "24h" {
-		return s.checkHistoryHourly(ctx, checkID, now)
-	}
-
-	days := statsWindowDays(window)
-	start := now.Truncate(24 * time.Hour).Add(-time.Duration(days-1) * 24 * time.Hour)
-	buckets := make([]models.HistoryBucket, days)
-	for i := 0; i < days; i++ {
-		day := start.Add(time.Duration(i) * 24 * time.Hour)
-		buckets[i] = models.HistoryBucket{Bucket: day.Format("2006-01-02")}
-	}
-	index := map[string]int{}
-	for i, b := range buckets {
-		index[b.Bucket] = i
-	}
-	end := start.Add(time.Duration(days) * 24 * time.Hour)
-
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT substr(checked_at, 1, 10) AS day,
-		       COUNT(*),
-		       COALESCE(SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END), 0)
-		FROM results
-		WHERE check_id = ? AND checked_at >= ? AND checked_at < ?
-		GROUP BY day
-	`, checkID, formatTime(start), formatTime(end))
+	label, start, end, bucket, err := resolveCheckStatsRange(CheckStatsOpts{Window: window}, now)
 	if err != nil {
 		return nil, window, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var day string
-		var total, ok int
-		if err := rows.Scan(&day, &total, &ok); err != nil {
-			return nil, window, err
-		}
-		i, found := index[day]
-		if !found {
-			continue
-		}
-		buckets[i].ResultTotal = total
-		buckets[i].ResultOK = ok
-		if total > 0 {
-			buckets[i].UptimePct = float64(ok) / float64(total) * 100
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, window, err
-	}
-
-	incRows, err := s.DB.QueryContext(ctx, `
-		SELECT substr(opened_at, 1, 10) AS day, COUNT(*)
-		FROM incidents
-		WHERE check_id = ? AND opened_at >= ? AND opened_at < ?
-		GROUP BY day
-	`, checkID, formatTime(start), formatTime(end))
-	if err != nil {
-		return nil, window, err
-	}
-	defer incRows.Close()
-	for incRows.Next() {
-		var day string
-		var n int
-		if err := incRows.Scan(&day, &n); err != nil {
-			return nil, window, err
-		}
-		i, found := index[day]
-		if !found {
-			continue
-		}
-		buckets[i].IncidentsOpened = n
-	}
-	if err := incRows.Err(); err != nil {
-		return nil, window, err
-	}
-	return buckets, window, nil
+	return s.checkHistoryRange(ctx, checkID, start, end, bucket, label)
 }
 
-func (s *Store) checkHistoryHourly(ctx context.Context, checkID int64, now time.Time) ([]models.HistoryBucket, string, error) {
-	const hours = 24
-	start := now.Truncate(time.Hour).Add(-time.Duration(hours-1) * time.Hour)
-	buckets := make([]models.HistoryBucket, hours)
-	index := map[string]int{}
-	for i := 0; i < hours; i++ {
-		h := start.Add(time.Duration(i) * time.Hour)
-		label := h.Format("15:00")
-		buckets[i] = models.HistoryBucket{Bucket: label}
-		index[h.Format("2006-01-02T15")] = i
+func (s *Store) checkHistoryRange(
+	ctx context.Context,
+	checkID int64,
+	start, end time.Time,
+	bucket time.Duration,
+	label string,
+) ([]models.HistoryBucket, string, error) {
+	start = start.UTC().Truncate(bucket)
+	end = end.UTC()
+	if !end.After(start) {
+		return []models.HistoryBucket{}, label, nil
 	}
-	end := start.Add(time.Duration(hours) * time.Hour)
 
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT substr(checked_at, 1, 13) AS hour,
+	var buckets []models.HistoryBucket
+	index := map[string]int{}
+	for t := start; t.Before(end); t = t.Add(bucket) {
+		key := historyBucketKey(t, bucket)
+		buckets = append(buckets, models.HistoryBucket{
+			Bucket: historyBucketLabel(t, bucket, start, end),
+		})
+		index[key] = len(buckets) - 1
+		if len(buckets) >= 2000 {
+			break
+		}
+	}
+
+	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
+		SELECT %s AS bucket,
 		       COUNT(*),
 		       COALESCE(SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END), 0)
 		FROM results
 		WHERE check_id = ? AND checked_at >= ? AND checked_at < ?
-		GROUP BY hour
-	`, checkID, formatTime(start), formatTime(end))
+		GROUP BY bucket
+	`, historySQLBucketExpr(bucket)), checkID, formatTime(start), formatTime(end))
 	if err != nil {
-		return nil, "24h", err
+		return nil, label, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var hour string
+		var raw string
 		var total, ok int
-		if err := rows.Scan(&hour, &total, &ok); err != nil {
-			return nil, "24h", err
+		if err := rows.Scan(&raw, &total, &ok); err != nil {
+			return nil, label, err
 		}
-		// hour is "YYYY-MM-DDTHH" from substr of RFC3339-ish timestamps
-		key := hour
-		if len(hour) >= 13 {
-			key = hour[:13]
-		}
-		i, found := index[key]
+		i, found := index[normalizeHistoryGroupKey(raw, bucket)]
 		if !found {
 			continue
 		}
@@ -249,45 +326,45 @@ func (s *Store) checkHistoryHourly(ctx context.Context, checkID int64, now time.
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, "24h", err
+		return nil, label, err
 	}
 
-	incRows, err := s.DB.QueryContext(ctx, `
-		SELECT substr(opened_at, 1, 13) AS hour, COUNT(*)
+	incRows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
+		SELECT %s AS bucket, COUNT(*)
 		FROM incidents
 		WHERE check_id = ? AND opened_at >= ? AND opened_at < ?
-		GROUP BY hour
-	`, checkID, formatTime(start), formatTime(end))
+		GROUP BY bucket
+	`, incidentSQLBucketExpr(bucket)), checkID, formatTime(start), formatTime(end))
 	if err != nil {
-		return nil, "24h", err
+		return nil, label, err
 	}
 	defer incRows.Close()
 	for incRows.Next() {
-		var hour string
+		var raw string
 		var n int
-		if err := incRows.Scan(&hour, &n); err != nil {
-			return nil, "24h", err
+		if err := incRows.Scan(&raw, &n); err != nil {
+			return nil, label, err
 		}
-		key := hour
-		if len(hour) >= 13 {
-			key = hour[:13]
-		}
-		i, found := index[key]
+		i, found := index[normalizeHistoryGroupKey(raw, bucket)]
 		if !found {
 			continue
 		}
 		buckets[i].IncidentsOpened = n
 	}
 	if err := incRows.Err(); err != nil {
-		return nil, "24h", err
+		return nil, label, err
 	}
-	return buckets, "24h", nil
+	return buckets, label, nil
 }
 
 // OverviewHistory returns daily buckets of uptime and incidents for a window.
 func (s *Store) OverviewHistory(ctx context.Context, window string, now time.Time) ([]models.HistoryBucket, string, error) {
 	window, _ = normalizeStatsWindow(window)
 	days := statsWindowDays(window)
+	// Short presets are check-detail only; overview always uses calendar days.
+	if days < 1 {
+		days = 1
+	}
 
 	start := now.UTC().Truncate(24 * time.Hour).Add(-time.Duration(days-1) * 24 * time.Hour)
 	buckets := make([]models.HistoryBucket, days)
@@ -381,8 +458,8 @@ func (s *Store) OverviewWithHistory(ctx context.Context, window string) (*models
 }
 
 // Ensure GetCheckDetail can attach stats — helper used by API/store.
-func (s *Store) attachCheckStats(ctx context.Context, detail *models.CheckDetail, window string) error {
-	stats, err := s.CheckStats(ctx, detail.Check.ID, time.Now().UTC(), window)
+func (s *Store) attachCheckStats(ctx context.Context, detail *models.CheckDetail, opts CheckStatsOpts) error {
+	stats, err := s.CheckStats(ctx, detail.Check.ID, time.Now().UTC(), opts)
 	if err != nil {
 		return err
 	}

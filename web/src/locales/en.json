@@ -134,7 +134,11 @@
       "overWindow": "{{pct}}% over {{window}}",
       "noSamples": "No samples in {{window}}",
       "noHistory": "No history yet.",
-      "latency": "Latency ({{window}})"
+      "latency": "Latency ({{window}})",
+      "custom": "Custom",
+      "from": "From",
+      "to": "To",
+      "applyRange": "Apply"
     }
   },
   "public": {

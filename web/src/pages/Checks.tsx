@@ -14,13 +14,14 @@ import {
 } from "recharts";
 import { PageHeader } from "@/components/PageHeader";
 import {
-  ADMIN_STATS_WINDOWS,
+  CHECK_DETAIL_WINDOWS,
   CHECK_LIST_WINDOWS,
   api,
   type Agent,
   type Check,
   type CheckDetail,
   type CheckInput,
+  type HistoryBucket,
   type PublicDayCell,
 } from "@/lib/api";
 
@@ -1639,6 +1640,22 @@ function formatDuration(sec?: number): string {
   return `${h}h ${m}m`;
 }
 
+function toLocalInputValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function uptimeFromHistory(history: HistoryBucket[]): { pct: number; total: number } | null {
+  let total = 0;
+  let ok = 0;
+  for (const b of history) {
+    total += b.result_total;
+    ok += b.result_ok;
+  }
+  if (total === 0) return null;
+  return { pct: (ok / total) * 100, total };
+}
+
 export function CheckDetailPage() {
   const { t } = useTranslation();
   const { id } = useParams();
@@ -1647,20 +1664,52 @@ export function CheckDetailPage() {
   const navigate = useNavigate();
   const checkId = Number(id);
   const [histWindow, setHistWindow] = useState("7d");
+  const [customActive, setCustomActive] = useState(false);
+  const [customFromLocal, setCustomFromLocal] = useState(() =>
+    toLocalInputValue(new Date(Date.now() - 6 * 3600_000)),
+  );
+  const [customToLocal, setCustomToLocal] = useState(() => toLocalInputValue(new Date()));
+  const [appliedCustom, setAppliedCustom] = useState<{ from: string; to: string } | null>(null);
   const [detail, setDetail] = useState<CheckDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [muteUntilLocal, setMuteUntilLocal] = useState(() => {
-    const d = new Date(Date.now() + 2 * 3600 * 1000);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  });
+  const [muteUntilLocal, setMuteUntilLocal] = useState(() =>
+    toLocalInputValue(new Date(Date.now() + 2 * 3600_000)),
+  );
   const [muteBusy, setMuteBusy] = useState(false);
+
+  const rangeQuery = customActive && appliedCustom ? appliedCustom : undefined;
+  const activeWindowLabel =
+    customActive && appliedCustom
+      ? t("checks.detail.custom")
+      : histWindow;
+
+  function selectPreset(w: string) {
+    setCustomActive(false);
+    setAppliedCustom(null);
+    setHistWindow(w);
+  }
+
+  function applyCustomRange() {
+    const from = new Date(customFromLocal);
+    const to = new Date(customToLocal);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to.getTime() <= from.getTime()) {
+      setError("Custom range requires a valid from/to with to after from");
+      return;
+    }
+    setError(null);
+    setCustomActive(true);
+    setAppliedCustom({ from: from.toISOString(), to: to.toISOString() });
+  }
+
+  async function reloadDetail() {
+    return api.getCheck(checkId, histWindow, rangeQuery);
+  }
 
   useEffect(() => {
     let cancelled = false;
     const load = () =>
       api
-        .getCheck(checkId, histWindow)
+        .getCheck(checkId, histWindow, rangeQuery)
         .then((d) => {
           if (!cancelled) setDetail(d);
         })
@@ -1668,12 +1717,12 @@ export function CheckDetailPage() {
           if (!cancelled) setError(e.message);
         });
     void load();
-    const t = globalThis.setInterval(() => void load(), 5000);
+    const timer = globalThis.setInterval(() => void load(), 5000);
     return () => {
       cancelled = true;
-      globalThis.clearInterval(t);
+      globalThis.clearInterval(timer);
     };
-  }, [checkId, histWindow]);
+  }, [checkId, histWindow, rangeQuery?.from, rangeQuery?.to, customActive]);
 
   async function onDelete() {
     if (!confirm("Delete this check?")) return;
@@ -1689,7 +1738,7 @@ export function CheckDetailPage() {
         throw new Error("Mute end must be a future date and time");
       }
       await api.muteCheck(checkId, until.toISOString());
-      setDetail(await api.getCheck(checkId, histWindow));
+      setDetail(await reloadDetail());
     } catch (e) {
       setError(e instanceof Error ? e.message : "mute failed");
     } finally {
@@ -1701,7 +1750,7 @@ export function CheckDetailPage() {
     setMuteBusy(true);
     try {
       await api.unmuteCheck(checkId);
-      setDetail(await api.getCheck(checkId, histWindow));
+      setDetail(await reloadDetail());
     } catch (e) {
       setError(e instanceof Error ? e.message : "unmute failed");
     } finally {
@@ -1709,7 +1758,7 @@ export function CheckDetailPage() {
     }
   }
 
-  if (error) {
+  if (error && !detail) {
     return <p style={{ color: "var(--danger)" }}>{error}</p>;
   }
   if (!detail) {
@@ -1724,11 +1773,19 @@ export function CheckDetailPage() {
     /* keep raw */
   }
 
+  const shortLatencyAxis =
+    histWindow === "1h" ||
+    histWindow === "6h" ||
+    histWindow === "24h" ||
+    histWindow === "1d" ||
+    (customActive &&
+      appliedCustom != null &&
+      new Date(appliedCustom.to).getTime() - new Date(appliedCustom.from).getTime() <= 48 * 3600_000);
+
   const latencyData = (stats?.latency ?? []).map((p) => ({
-    t:
-      histWindow === "24h"
-        ? new Date(p.checked_at).toLocaleTimeString()
-        : new Date(p.checked_at).toLocaleString(),
+    t: shortLatencyAxis
+      ? new Date(p.checked_at).toLocaleTimeString()
+      : new Date(p.checked_at).toLocaleString(),
     ms: p.latency_ms,
     ok: p.ok,
   }));
@@ -1736,7 +1793,20 @@ export function CheckDetailPage() {
   const muted =
     check.mute_until != null && new Date(check.mute_until).getTime() > Date.now();
 
-  const activeUptime = (stats?.uptime ?? []).find((u) => u.window === histWindow);
+  const activeUptime = customActive
+    ? (() => {
+        const derived = uptimeFromHistory(stats?.history ?? []);
+        return derived
+          ? { window: "custom", uptime_pct: derived.pct, total: derived.total, ok: 0 }
+          : null;
+      })()
+    : (stats?.uptime ?? []).find((u) => u.window === histWindow) ??
+      (histWindow === "1d"
+        ? (stats?.uptime ?? []).find((u) => u.window === "24h")
+        : undefined);
+
+  const field = "rounded-md border px-2.5 py-1 text-sm";
+  const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
   return (
     <div className="space-y-6">
@@ -1768,6 +1838,8 @@ export function CheckDetailPage() {
         }
       />
 
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+
       <div className="flex flex-wrap items-center gap-2">
         <div
           className="rounded-xl border px-3 py-2"
@@ -1795,10 +1867,10 @@ export function CheckDetailPage() {
             type="button"
             className="rounded-xl border px-3 py-2 text-start"
             style={{
-              borderColor: histWindow === u.window ? "var(--accent)" : "var(--border)",
+              borderColor: !customActive && histWindow === u.window ? "var(--accent)" : "var(--border)",
               background: "var(--bg-elevated)",
             }}
-            onClick={() => setHistWindow(u.window)}
+            onClick={() => selectPreset(u.window)}
           >
             <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
               {t("checks.detail.uptime", { window: u.window })}
@@ -1820,29 +1892,81 @@ export function CheckDetailPage() {
               {activeUptime && activeUptime.total > 0
                 ? t("checks.detail.overWindow", {
                     pct: activeUptime.uptime_pct.toFixed(1),
-                    window: histWindow,
+                    window: activeWindowLabel,
                   })
-                : t("checks.detail.noSamples", { window: histWindow })}
+                : t("checks.detail.noSamples", { window: activeWindowLabel })}
             </p>
           </div>
-          <div className="flex flex-wrap gap-1">
-            {ADMIN_STATS_WINDOWS.map((w) => (
+          <div className="flex flex-wrap items-center gap-1">
+            {CHECK_DETAIL_WINDOWS.map((w) => (
               <button
                 key={w}
                 type="button"
                 className="rounded-md border px-2 py-0.5 text-[11px]"
                 style={{
                   borderColor: "var(--border)",
-                  background: histWindow === w ? "var(--accent)" : "var(--bg-elevated)",
-                  color: histWindow === w ? "var(--accent-fg)" : "inherit",
+                  background:
+                    !customActive && histWindow === w ? "var(--accent)" : "var(--bg-elevated)",
+                  color: !customActive && histWindow === w ? "var(--accent-fg)" : "inherit",
                 }}
-                onClick={() => setHistWindow(w)}
+                onClick={() => selectPreset(w)}
               >
                 {w}
               </button>
             ))}
+            <button
+              type="button"
+              className="rounded-md border px-2 py-0.5 text-[11px]"
+              style={{
+                borderColor: "var(--border)",
+                background: customActive ? "var(--accent)" : "var(--bg-elevated)",
+                color: customActive ? "var(--accent-fg)" : "inherit",
+              }}
+              onClick={() => {
+                setCustomActive(true);
+                if (!appliedCustom) applyCustomRange();
+              }}
+            >
+              {t("checks.detail.custom")}
+            </button>
           </div>
         </div>
+        {customActive ? (
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="text-sm">
+              <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
+                {t("checks.detail.from")}
+              </span>
+              <input
+                type="datetime-local"
+                className={field}
+                style={fieldStyle}
+                value={customFromLocal}
+                onChange={(e) => setCustomFromLocal(e.target.value)}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
+                {t("checks.detail.to")}
+              </span>
+              <input
+                type="datetime-local"
+                className={field}
+                style={fieldStyle}
+                value={customToLocal}
+                onChange={(e) => setCustomToLocal(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="rounded-md px-3 py-1.5 text-sm font-medium"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+              onClick={() => applyCustomRange()}
+            >
+              {t("checks.detail.applyRange")}
+            </button>
+          </div>
+        ) : null}
         <div
           className="mt-2 h-48 rounded-xl border p-2 sm:h-56"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
@@ -1975,7 +2099,7 @@ export function CheckDetailPage() {
 
       <section>
         <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          {t("checks.detail.latency", { window: histWindow })}
+          {t("checks.detail.latency", { window: activeWindowLabel })}
         </h2>
         <div
           className="mt-3 h-48 rounded-2xl border p-3"
