@@ -1778,7 +1778,7 @@ export function CheckDetailPage() {
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={stats?.history ?? []}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
                 <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
                 <YAxis
                   yAxisId="left"

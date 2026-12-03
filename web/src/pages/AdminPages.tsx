@@ -215,7 +215,7 @@ export function OverviewPage() {
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={data?.history ?? []}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
                   <XAxis dataKey="bucket" tick={{ fontSize: 10 }} stroke="var(--fg-muted)" />
                   <YAxis
                     yAxisId="left"
