@@ -129,6 +129,9 @@ func normalizeAgentStatusPage(cfg models.AgentStatusPageConfig) (models.AgentSta
 			out.CheckIDs = append(out.CheckIDs, id)
 		}
 	}
+	out.BrandName = strings.TrimSpace(cfg.BrandName)
+	out.LogoURL = strings.TrimSpace(cfg.LogoURL)
+	out.FaviconURL = strings.TrimSpace(cfg.FaviconURL)
 	out.RefreshIntervalSec = cfg.RefreshIntervalSec
 	out.DefaultInterval = cfg.DefaultInterval
 	out.AllowedIntervals = cfg.AllowedIntervals

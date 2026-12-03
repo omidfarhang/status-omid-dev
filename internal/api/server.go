@@ -15,6 +15,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/db"
 	"github.com/omidfarhang/status-omid-dev/internal/ha"
 	"github.com/omidfarhang/status-omid-dev/internal/logutil"
+	"github.com/omidfarhang/status-omid-dev/internal/media"
 	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
@@ -25,6 +26,7 @@ type Server struct {
 	DB        *db.DB
 	Auth      *auth.Store
 	Store     *store.Store
+	Media     *media.Store
 	Scheduler *scheduler.Engine
 	AgentHub  *agentws.Hub
 	HA        *ha.Tracker
@@ -69,6 +71,7 @@ func (s *Server) NewRouter() http.Handler {
 		r.Get("/me", s.HandleMe)
 		r.Get("/public/status", s.HandlePublicStatus)
 		r.Get("/public/status/{slug}", s.HandlePublicStatusBySlug)
+		r.Get("/public/branding", s.HandlePublicBranding)
 		r.Get("/auth/sso", s.HandleSSOStatus)
 		r.With(authLimit).Get("/auth/oidc/start", s.HandleOIDCStart)
 		r.With(authLimit).Get("/auth/oidc/callback", s.HandleOIDCCallback)
@@ -161,6 +164,8 @@ func (s *Server) NewRouter() http.Handler {
 
 				r.Get("/settings/sso", s.HandleGetSSOConfig)
 				r.Put("/settings/sso", s.HandlePutSSOConfig)
+
+				r.Post("/media", s.HandleUploadMedia)
 			})
 		})
 	})
@@ -182,6 +187,11 @@ func (s *Server) NewRouter() http.Handler {
 			}).ServeHTTP)
 		}
 	})
+
+	// Uploaded brand assets (public; required for favicons/logos on public + agent pages).
+	if s.Media != nil {
+		r.Handle("/media/*", s.Media.Handler())
+	}
 
 	if s.WebFS != nil {
 		r.Handle("/*", spaHandler(s.WebFS))

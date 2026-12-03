@@ -20,6 +20,9 @@ import (
 // Store wraps the main database (SQLite or Postgres).
 type Store struct {
 	DB *db.DB
+	// PublicURL is an optional fallback used when settings.public_url is empty
+	// (e.g. to absolutize /media URLs for agent status pages).
+	PublicURL string
 }
 
 var (
@@ -520,6 +523,8 @@ type AgentConfigSnapshot struct {
 // AgentConfigSnapshot returns config_version plus assigned checks for an agent.
 // Agent-reachability checks are enriched with the target's probe_address so agents
 // can execute icmp/tcp/http without looking up other agents.
+// Status-page branding blanks are resolved from instance settings and media URLs
+// are absolutized against public_url so agent-local pages can load assets from main.
 func (s *Store) AgentConfigSnapshot(ctx context.Context, agentID int64) (*AgentConfigSnapshot, error) {
 	a, err := s.GetAgent(ctx, agentID)
 	if err != nil {
@@ -543,11 +548,18 @@ func (s *Store) AgentConfigSnapshot(ctx context.Context, agentID int64) (*AgentC
 	if err != nil {
 		return nil, err
 	}
+	resolved := s.ResolveAgentStatusPageBranding(ctx, *sp)
 	return &AgentConfigSnapshot{
 		ConfigVersion: a.ConfigVersion,
 		Checks:        checks,
-		StatusPage:    *sp,
+		StatusPage:    resolved,
 	}, nil
+}
+
+// BumpAllAgentConfigVersions increments config_version for every agent.
+func (s *Store) BumpAllAgentConfigVersions(ctx context.Context) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE agents SET config_version = config_version + 1`)
+	return err
 }
 
 // EnrichCheckForExecution resolves agent_reachability configs against the target's probe_address.

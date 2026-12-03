@@ -14,6 +14,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/config"
 	"github.com/omidfarhang/status-omid-dev/internal/db"
+	"github.com/omidfarhang/status-omid-dev/internal/media"
 	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
@@ -26,14 +27,19 @@ func newTestServer(t *testing.T) http.Handler {
 
 func newTestServerWithStore(t *testing.T) (http.Handler, *store.Store) {
 	t.Helper()
-	sqlDB, err := db.Open("sqlite://" + filepath.Join(t.TempDir(), "test.db"))
+	dir := t.TempDir()
+	sqlDB, err := db.Open("sqlite://" + filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	authStore := &auth.Store{DB: sqlDB, SessionTTL: time.Hour}
-	dataStore := &store.Store{DB: sqlDB}
+	dataStore := &store.Store{DB: sqlDB, PublicURL: "http://localhost:8080"}
+	mediaStore, err := media.New(dir)
+	if err != nil {
+		t.Fatalf("media: %v", err)
+	}
 	eng := &scheduler.Engine{
 		Store:  dataStore,
 		Alerts: &alerts.Dispatcher{Store: dataStore},
@@ -44,10 +50,12 @@ func newTestServerWithStore(t *testing.T) (http.Handler, *store.Store) {
 			SessionTTL:    time.Hour,
 			PublicURL:     "http://localhost:8080",
 			RetentionDays: 30,
+			DataDir:       dir,
 		},
 		DB:        sqlDB,
 		Auth:      authStore,
 		Store:     dataStore,
+		Media:     mediaStore,
 		Scheduler: eng,
 	}
 	return srv.NewRouter(), dataStore

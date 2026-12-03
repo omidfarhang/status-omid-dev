@@ -174,6 +174,9 @@ type agentStatusPageRequest struct {
 	ListenAddr         string   `json:"listen_addr"`
 	Title              string   `json:"title"`
 	Blurb              string   `json:"blurb"`
+	BrandName          string   `json:"brand_name"`
+	LogoURL            string   `json:"logo_url"`
+	FaviconURL         string   `json:"favicon_url"`
 	CheckIDs           []int64  `json:"check_ids"`
 	RefreshIntervalSec int      `json:"refresh_interval_sec"`
 	DefaultInterval    string   `json:"default_interval"`
@@ -202,6 +205,9 @@ func (s *Server) HandlePutAgentStatusPage(w http.ResponseWriter, r *http.Request
 		ListenAddr:         req.ListenAddr,
 		Title:              req.Title,
 		Blurb:              req.Blurb,
+		BrandName:          req.BrandName,
+		LogoURL:            req.LogoURL,
+		FaviconURL:         req.FaviconURL,
 		CheckIDs:           req.CheckIDs,
 		RefreshIntervalSec: req.RefreshIntervalSec,
 		DefaultInterval:    req.DefaultInterval,

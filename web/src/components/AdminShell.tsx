@@ -19,6 +19,7 @@ import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { ThemeCycleButton } from "@/components/ThemeCycleButton";
 import { UserMenu } from "@/components/UserMenu";
 import { api, type User } from "@/lib/api";
+import { useBranding, useDocumentTitle } from "@/lib/branding";
 import { cycleTheme, normalizeTheme, persistTheme, type Theme } from "@/lib/theme";
 
 type Props = {
@@ -45,13 +46,30 @@ function loadSidebarCollapsed(): boolean {
   }
 }
 
+function adminTitleForPath(pathname: string, t: (key: string) => string): string {
+  if (pathname === "/admin" || pathname === "/admin/") return t("nav.overview");
+  if (pathname.startsWith("/admin/checks")) return t("nav.checks");
+  if (pathname.startsWith("/admin/agents")) return t("nav.agents");
+  if (pathname.startsWith("/admin/incidents")) return t("nav.incidents");
+  if (pathname.startsWith("/admin/maintenance")) return t("nav.maintenance");
+  if (pathname.startsWith("/admin/alerts")) return t("nav.alerts");
+  if (pathname.startsWith("/admin/status-page")) return t("nav.statusPages");
+  if (pathname.startsWith("/admin/users")) return t("nav.users");
+  if (pathname.startsWith("/admin/teams")) return t("nav.teams");
+  if (pathname.startsWith("/admin/settings")) return t("nav.settings");
+  if (pathname.startsWith("/admin/account")) return "Account";
+  return t("nav.overview");
+}
+
 export function AdminShell({ user, onUserPatch }: Props) {
   const { t } = useTranslation();
   const location = useLocation();
+  const { branding, brandLabel } = useBranding();
   const [theme, setTheme] = useState<Theme>(() => normalizeTheme(user.theme) ?? "system");
   const [collapsed, setCollapsed] = useState(loadSidebarCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const isAdmin = user.role === "admin";
+  useDocumentTitle(adminTitleForPath(location.pathname, t));
 
   const nav: NavItem[] = [
     { to: "/admin", end: true, label: t("nav.overview"), icon: IconOverview },
@@ -170,9 +188,17 @@ export function AdminShell({ user, onUserPatch }: Props) {
             <div className="text-[0.65rem] uppercase tracking-[0.18em]" style={{ color: "var(--fg-muted)" }}>
               {isAdmin ? t("role.admin") : t("role.viewer")}
             </div>
-            <div className="truncate text-lg font-semibold leading-tight" style={{ fontFamily: "var(--font-display)" }}>
-              {t("brand")}
-            </div>
+            {branding.logo_url ? (
+              <img
+                src={branding.logo_url}
+                alt={brandLabel}
+                className="mt-0.5 h-7 w-auto max-w-[10rem] object-contain"
+              />
+            ) : (
+              <div className="truncate text-lg font-semibold leading-tight" style={{ fontFamily: "var(--font-display)" }}>
+                {brandLabel}
+              </div>
+            )}
           </div>
 
           <div className="ms-auto flex items-center gap-2">
@@ -213,9 +239,17 @@ export function AdminShell({ user, onUserPatch }: Props) {
               }}
             >
               <div className="flex h-14 items-center border-b px-4" style={{ borderColor: "var(--border)" }}>
-                <div className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-                  {t("brand")}
-                </div>
+                {branding.logo_url ? (
+                  <img
+                    src={branding.logo_url}
+                    alt={brandLabel}
+                    className="h-7 w-auto max-w-[10rem] object-contain"
+                  />
+                ) : (
+                  <div className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                    {brandLabel}
+                  </div>
+                )}
               </div>
               {renderNav({ compact: false, onNavigate: () => setMobileOpen(false) })}
             </aside>

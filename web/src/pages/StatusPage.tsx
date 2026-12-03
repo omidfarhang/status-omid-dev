@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { BrandAssetField } from "@/components/BrandAssetField";
 import { PageHeader } from "@/components/PageHeader";
 import {
   api,
@@ -564,34 +565,26 @@ export function StatusPageAdmin() {
               </span>
             </label>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm">
-                <span style={{ color: "var(--fg-muted)" }}>Logo URL (optional)</span>
-                <input
-                  className={field}
-                  style={fieldStyle}
-                  value={logoURL}
-                  onChange={(e) => {
-                    touch();
-                    setLogoURL(e.target.value);
-                  }}
-                  placeholder="https://…"
-                  disabled={!isAdmin}
-                />
-              </label>
-              <label className="block text-sm">
-                <span style={{ color: "var(--fg-muted)" }}>Favicon URL (optional)</span>
-                <input
-                  className={field}
-                  style={fieldStyle}
-                  value={faviconURL}
-                  onChange={(e) => {
-                    touch();
-                    setFaviconURL(e.target.value);
-                  }}
-                  placeholder="https://…"
-                  disabled={!isAdmin}
-                />
-              </label>
+              <BrandAssetField
+                label="Logo (optional)"
+                value={logoURL}
+                onChange={(v) => {
+                  touch();
+                  setLogoURL(v);
+                }}
+                disabled={!isAdmin}
+                preview="logo"
+              />
+              <BrandAssetField
+                label="Favicon (optional)"
+                value={faviconURL}
+                onChange={(v) => {
+                  touch();
+                  setFaviconURL(v);
+                }}
+                disabled={!isAdmin}
+                preview="favicon"
+              />
             </div>
           </div>
 

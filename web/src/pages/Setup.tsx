@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, type SSOPublicStatus } from "@/lib/api";
+import { useDocumentTitle } from "@/lib/branding";
 import {
   credentialToJSON,
   requestOptionsFromServer,
@@ -17,6 +18,7 @@ export function SetupPage({ onAuthed }: Props) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useDocumentTitle("Setup");
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -74,6 +76,7 @@ export function LoginPage({ onAuthed }: Props) {
   const [sso, setSso] = useState<SSOPublicStatus | null>(null);
   const [mfa, setMfa] = useState<MfaChallenge | null>(null);
   const [mfaCode, setMfaCode] = useState("");
+  useDocumentTitle("Sign in");
 
   useEffect(() => {
     api.ssoStatus().then(setSso).catch(() => setSso(null));

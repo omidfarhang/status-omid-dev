@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { BrandAssetField } from "@/components/BrandAssetField";
 import { PageHeader } from "@/components/PageHeader";
 import {
   api,
@@ -637,6 +638,9 @@ export function AgentStatusPageSettings() {
   const [listenAddr, setListenAddr] = useState("127.0.0.1:8090");
   const [title, setTitle] = useState("Status");
   const [blurb, setBlurb] = useState("");
+  const [brandName, setBrandName] = useState("");
+  const [logoURL, setLogoURL] = useState("");
+  const [faviconURL, setFaviconURL] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
   const [refreshSec, setRefreshSec] = useState(30);
   const [defaultInterval, setDefaultInterval] = useState("1d");
@@ -660,6 +664,9 @@ export function AgentStatusPageSettings() {
         setListenAddr(cfg.listen_addr || "127.0.0.1:8090");
         setTitle(cfg.title || "Status");
         setBlurb(cfg.blurb || "");
+        setBrandName(cfg.brand_name ?? "");
+        setLogoURL(cfg.logo_url ?? "");
+        setFaviconURL(cfg.favicon_url ?? "");
         setSelected(cfg.check_ids ?? []);
         setRefreshSec(cfg.refresh_interval_sec || 30);
         setDefaultInterval(cfg.default_interval || "1d");
@@ -707,6 +714,9 @@ export function AgentStatusPageSettings() {
         listen_addr: listenAddr.trim(),
         title: title.trim() || "Status",
         blurb: blurb.trim(),
+        brand_name: brandName.trim(),
+        logo_url: logoURL.trim(),
+        favicon_url: faviconURL.trim(),
         check_ids: selected,
         refresh_interval_sec: refreshSec,
         default_interval: defaultInterval,
@@ -719,6 +729,9 @@ export function AgentStatusPageSettings() {
       setListenAddr(next.listen_addr);
       setTitle(next.title);
       setBlurb(next.blurb);
+      setBrandName(next.brand_name ?? "");
+      setLogoURL(next.logo_url ?? "");
+      setFaviconURL(next.favicon_url ?? "");
       setSelected(next.check_ids ?? []);
       setRefreshSec(next.refresh_interval_sec || 30);
       setDefaultInterval(next.default_interval || "1d");
@@ -823,6 +836,49 @@ export function AgentStatusPageSettings() {
               disabled={!enabled}
             />
           </label>
+
+          <div className="space-y-3 rounded-xl border p-4" style={{ borderColor: "var(--border)" }}>
+            <h3 className="text-sm font-semibold">Branding overrides</h3>
+            <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
+              Leave blank to inherit brand name, logo, and favicon from instance Settings.
+            </p>
+            <label className="block text-sm">
+              Brand name (optional)
+              <input
+                className={field}
+                style={fieldStyle}
+                value={brandName}
+                onChange={(e) => {
+                  setSaved(false);
+                  setBrandName(e.target.value);
+                }}
+                disabled={!enabled}
+                placeholder="Inherit from Settings"
+              />
+            </label>
+            <BrandAssetField
+              label="Logo (optional)"
+              value={logoURL}
+              onChange={(v) => {
+                setSaved(false);
+                setLogoURL(v);
+              }}
+              disabled={!enabled}
+              preview="logo"
+              hint="Blank inherits instance logo"
+            />
+            <BrandAssetField
+              label="Favicon (optional)"
+              value={faviconURL}
+              onChange={(v) => {
+                setSaved(false);
+                setFaviconURL(v);
+              }}
+              disabled={!enabled}
+              preview="favicon"
+              hint="Blank inherits instance favicon"
+            />
+          </div>
 
           <label className="block text-sm max-w-xs">
             Refresh interval (seconds)

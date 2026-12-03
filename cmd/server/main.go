@@ -17,6 +17,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/db"
 	"github.com/omidfarhang/status-omid-dev/internal/ha"
 	"github.com/omidfarhang/status-omid-dev/internal/localagent"
+	"github.com/omidfarhang/status-omid-dev/internal/media"
 	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 	"github.com/omidfarhang/status-omid-dev/internal/ui"
@@ -55,7 +56,7 @@ func main() {
 
 	authStore := &auth.Store{DB: sqlDB, SessionTTL: cfg.SessionTTL}
 
-	dataStore := &store.Store{DB: sqlDB}
+	dataStore := &store.Store{DB: sqlDB, PublicURL: cfg.PublicURL}
 	dispatcher := &alerts.Dispatcher{Store: dataStore}
 	eng := &scheduler.Engine{Store: dataStore, Alerts: dispatcher}
 	hub := agentws.New(dataStore, eng)
@@ -79,11 +80,17 @@ func main() {
 		<-leadCtx.Done()
 	})
 
+	mediaStore, err := media.New(cfg.DataDir)
+	if err != nil {
+		log.Fatalf("media store: %v", err)
+	}
+
 	srv := &api.Server{
 		Cfg:       cfg,
 		DB:        sqlDB,
 		Auth:      authStore,
 		Store:     dataStore,
+		Media:     mediaStore,
 		Scheduler: eng,
 		AgentHub:  hub,
 		HA:        tracker,

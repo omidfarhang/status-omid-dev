@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AdminShell } from "@/components/AdminShell";
 import { api, type MeResponse, type User } from "@/lib/api";
+import { useFavicon } from "@/lib/branding";
 import { applyTheme, loadStoredTheme } from "@/lib/theme";
 import { AccountPage, OverviewPage, SettingsPage } from "@/pages/AdminPages";
 import { TeamsPage, UserEditPage, UsersPage } from "@/pages/UsersTeams";
@@ -58,6 +59,9 @@ export default function App() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const location = useLocation();
+  const onPublic =
+    location.pathname === "/" || location.pathname.startsWith("/s/");
+  useFavicon(undefined, { enabled: !onPublic });
 
   const refresh = useCallback(async () => {
     const data = await api.me();

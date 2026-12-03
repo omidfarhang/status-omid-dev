@@ -157,6 +157,7 @@ export type PublicStatus = {
   slug?: string;
   title: string;
   blurb: string;
+  brand_name?: string;
   logo_url?: string;
   favicon_url?: string;
   overall: string;
@@ -230,12 +231,21 @@ export type AgentStatusPageConfig = {
   listen_addr: string;
   title: string;
   blurb: string;
+  brand_name?: string;
+  logo_url?: string;
+  favicon_url?: string;
   check_ids: number[];
   refresh_interval_sec: number;
   default_interval: string;
   allowed_intervals: string[];
   default_window: string;
   allowed_windows: string[];
+};
+
+export type InstanceBranding = {
+  brand_name: string;
+  logo_url: string;
+  favicon_url: string;
 };
 
 export const STATUS_INTERVALS = ["realtime", "1m", "1h", "1d"] as const;
@@ -425,13 +435,14 @@ export type AlertRule = {
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Content-Type") && !(init?.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
   const res = await fetch(path, {
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
     ...init,
+    headers,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -570,11 +581,24 @@ export const api = {
     request<{ status: string }>(`/api/status-pages/${id}`, { method: "DELETE" }),
   overview: (window = "7d") => request<Overview>(`/api/overview?window=${encodeURIComponent(window)}`),
   settings: () => request<Record<string, string>>("/api/settings"),
-  patchSettings: (body: { public_url?: string; retention_days?: number; theme?: string }) =>
+  publicBranding: () => request<InstanceBranding>("/api/public/branding"),
+  patchSettings: (body: {
+    public_url?: string;
+    retention_days?: number;
+    theme?: string;
+    brand_name?: string;
+    logo_url?: string;
+    favicon_url?: string;
+  }) =>
     request<Record<string, string>>("/api/settings", {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
+  uploadMedia: (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<{ url: string }>("/api/media", { method: "POST", body });
+  },
   listChecks: (params?: { state?: string; type?: string; agent_id?: number }) => {
     const q = new URLSearchParams();
     if (params?.state) q.set("state", params.state);

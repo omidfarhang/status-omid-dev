@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { BrandAssetField } from "@/components/BrandAssetField";
 import {
   ADMIN_STATS_WINDOWS,
   api,
@@ -20,6 +21,7 @@ import {
   type SSOConfig,
   type User,
 } from "@/lib/api";
+import { useBranding } from "@/lib/branding";
 import { normalizeTheme, persistTheme } from "@/lib/theme";
 import {
   creationOptionsFromServer,
@@ -888,9 +890,13 @@ export function SettingsPage() {
     user: User;
     isAdmin: boolean;
   }>();
+  const { setBranding, refresh: refreshBranding } = useBranding();
   const [settings, setSettings] = useState<Record<string, string> | null>(null);
   const [publicURL, setPublicURL] = useState("");
   const [retentionDays, setRetentionDays] = useState("30");
+  const [brandName, setBrandName] = useState("");
+  const [logoURL, setLogoURL] = useState("");
+  const [faviconURL, setFaviconURL] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -908,6 +914,9 @@ export function SettingsPage() {
         setSettings(s);
         setPublicURL(s.public_url ?? "");
         setRetentionDays(s.retention_days ?? "30");
+        setBrandName(s.brand_name ?? "");
+        setLogoURL(s.logo_url ?? "");
+        setFaviconURL(s.favicon_url ?? "");
       })
       .catch((e: Error) => setError(e.message));
     api
@@ -932,10 +941,25 @@ export function SettingsPage() {
       return;
     }
     try {
-      const next = await api.patchSettings({ public_url: publicURL, retention_days: days });
+      const next = await api.patchSettings({
+        public_url: publicURL,
+        retention_days: days,
+        brand_name: brandName,
+        logo_url: logoURL,
+        favicon_url: faviconURL,
+      });
       setSettings(next);
       setPublicURL(next.public_url ?? publicURL);
       setRetentionDays(next.retention_days ?? String(days));
+      setBrandName(next.brand_name ?? brandName);
+      setLogoURL(next.logo_url ?? logoURL);
+      setFaviconURL(next.favicon_url ?? faviconURL);
+      setBranding({
+        brand_name: next.brand_name ?? "",
+        logo_url: next.logo_url ?? "",
+        favicon_url: next.favicon_url ?? "",
+      });
+      await refreshBranding();
       setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "save failed");
@@ -1018,6 +1042,48 @@ export function SettingsPage() {
                 <code>48h</code>; minimum 24h). Not edited from main.
               </p>
             </div>
+
+            <div className="space-y-4 border-t pt-4" style={{ borderColor: "var(--border)" }}>
+              <h3 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                Branding
+              </h3>
+              <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
+                Shown in the admin panel and inherited by agent status pages when they leave brand
+                fields blank. Public status pages keep their own logo/favicon.
+              </p>
+              <label className="block text-sm">
+                <span style={{ color: "var(--fg-muted)" }}>Brand name</span>
+                <input
+                  className={fieldClass}
+                  style={fieldStyle}
+                  value={brandName}
+                  onChange={(e) => {
+                    setSaved(false);
+                    setBrandName(e.target.value);
+                  }}
+                  placeholder="Status"
+                />
+              </label>
+              <BrandAssetField
+                label="Logo (optional)"
+                value={logoURL}
+                onChange={(v) => {
+                  setSaved(false);
+                  setLogoURL(v);
+                }}
+                preview="logo"
+              />
+              <BrandAssetField
+                label="Favicon (optional)"
+                value={faviconURL}
+                onChange={(v) => {
+                  setSaved(false);
+                  setFaviconURL(v);
+                }}
+                preview="favicon"
+              />
+            </div>
+
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"

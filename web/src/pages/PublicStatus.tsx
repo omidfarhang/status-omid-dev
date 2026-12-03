@@ -10,6 +10,7 @@ import {
   type PublicStatus as PublicStatusData,
   type StatusPageGroup,
 } from "@/lib/api";
+import { useBranding, useDocumentTitle, useFavicon } from "@/lib/branding";
 
 function overallColor(overall: string): string {
   switch (overall) {
@@ -243,6 +244,7 @@ const selectStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
 export function PublicStatusPage() {
   const { t } = useTranslation();
+  const { brandLabel } = useBranding();
   const { slug: slugParam } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<PublicStatusData | null>(null);
@@ -253,6 +255,9 @@ export function PublicStatusPage() {
   const end = searchParams.get("end") ?? undefined;
   const groupFilter = searchParams.get("group") ?? "";
   const slug = slugParam?.trim() || undefined;
+
+  useFavicon(data?.favicon_url);
+  useDocumentTitle(data?.title ?? null);
 
   useEffect(() => {
     let cancelled = false;
@@ -279,19 +284,6 @@ export function PublicStatusPage() {
       if (timer) globalThis.clearInterval(timer);
     };
   }, [interval, window, end, slug]);
-
-  useEffect(() => {
-    if (!data?.favicon_url) return;
-    const existing = document.querySelector<HTMLLinkElement>("link[data-status-favicon]");
-    const link = existing ?? document.createElement("link");
-    link.rel = "icon";
-    link.href = data.favicon_url;
-    link.dataset.statusFavicon = "1";
-    if (!existing) document.head.appendChild(link);
-    return () => {
-      link.remove();
-    };
-  }, [data?.favicon_url]);
 
   const groups: StatusPageGroup[] = data?.settings?.groups ?? [];
   const showGroupFilter = groups.length > 1;
@@ -392,7 +384,7 @@ export function PublicStatusPage() {
       <header className="mb-8">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs uppercase tracking-[0.2em]" style={{ color: "var(--fg-muted)" }}>
-            {t("brand")}
+            {brandLabel}
           </p>
           <LocaleSwitcher compact />
         </div>
@@ -405,7 +397,7 @@ export function PublicStatusPage() {
             />
           ) : null}
           <h1 className="text-4xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
-            {data?.title ?? t("brand")}
+            {data?.title ?? brandLabel}
           </h1>
         </div>
         {data?.blurb ? (

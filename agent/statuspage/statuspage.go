@@ -211,7 +211,6 @@ h1 { font-size: 1.75rem; margin: 0 0 .35rem; letter-spacing: -0.02em; }
 </head>
 <body>
 <main>
-  <p class="meta">Agent-local status (read-only)</p>
   <div id="root"><p class="meta">Loading…</p></div>
 </main>
 <script>
@@ -225,6 +224,17 @@ const label = (s) => ({
 }[s] || s);
 let pollMs = 30000;
 let pollTimer = null;
+function setFavicon(url) {
+  if (!url) return;
+  let link = document.querySelector('link[data-status-favicon]');
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    link.dataset.statusFavicon = "1";
+    document.head.appendChild(link);
+  }
+  link.href = url;
+}
 function apiURL() {
   const q = new URLSearchParams(location.search);
   const out = new URLSearchParams();
@@ -240,7 +250,10 @@ async function load() {
     const res = await fetch(apiURL(), { cache: "no-store" });
     if (!res.ok) throw new Error("status " + res.status);
     const data = await res.json();
-    document.title = data.title || "Status";
+    const title = data.title || "Status";
+    const brand = data.brand_name || "";
+    document.title = brand && brand !== title ? (title + " · " + brand) : title;
+    setFavicon(data.favicon_url || "");
     const refresh = (data.settings && data.settings.refresh_interval_sec) || 30;
     if (refresh * 1000 !== pollMs) {
       pollMs = refresh * 1000;
@@ -256,8 +269,15 @@ async function load() {
         '</div><div class="strip">' + cells + '</div></div>' +
         '<span class="badge" style="color:' + color(c.status) + '">' + label(c.status) + '</span></div>';
     }).join("") || '<p class="meta">No components configured.</p>';
+    const brandLine = brand
+      ? '<p class="meta">' + escapeHtml(brand) + ' · agent-local (read-only)</p>'
+      : '<p class="meta">Agent-local status (read-only)</p>';
+    const logo = data.logo_url
+      ? '<img src="' + escapeHtml(data.logo_url) + '" alt="" style="height:2.5rem;width:auto;max-width:12rem;object-fit:contain;margin:0 0 .75rem;display:block"/>'
+      : "";
     root.innerHTML =
-      '<h1>' + escapeHtml(data.title || "Status") + '</h1>' +
+      brandLine + logo +
+      '<h1>' + escapeHtml(title) + '</h1>' +
       (data.blurb ? '<p class="blurb">' + escapeHtml(data.blurb) + '</p>' : '') +
       '<div class="banner" style="border-color:' + color(data.overall) + '"><strong style="color:' +
       color(data.overall) + '">' + escapeHtml(data.overall_label || label(data.overall)) +

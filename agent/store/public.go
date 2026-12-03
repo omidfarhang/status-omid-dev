@@ -113,6 +113,9 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 	return &models.PublicStatus{
 		Title:        cfg.Title,
 		Blurb:        cfg.Blurb,
+		BrandName:    cfg.BrandName,
+		LogoURL:      cfg.LogoURL,
+		FaviconURL:   cfg.FaviconURL,
 		Overall:      overall,
 		OverallLabel: label,
 		Components:   components,

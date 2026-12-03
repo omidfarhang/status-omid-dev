@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // HandleGetSettings returns key/value settings (auth required).
@@ -32,6 +33,12 @@ func (s *Server) HandleGetSettings(w http.ResponseWriter, r *http.Request) {
 	// Documented agent-local default (STATUS_RETENTION on the agent; not editable here).
 	out["agent_retention"] = "24h (STATUS_RETENTION, min 24h)"
 
+	for _, key := range []string{"brand_name", "logo_url", "favicon_url"} {
+		if _, ok := out[key]; !ok {
+			out[key] = ""
+		}
+	}
+
 	// Also include theme from current user for convenience.
 	if u, ok := UserFromContext(r.Context()); ok {
 		out["theme"] = u.Theme
@@ -44,6 +51,9 @@ type patchSettingsRequest struct {
 	PublicURL     *string `json:"public_url"`
 	RetentionDays *int    `json:"retention_days"`
 	Theme         *string `json:"theme"`
+	BrandName     *string `json:"brand_name"`
+	LogoURL       *string `json:"logo_url"`
+	FaviconURL    *string `json:"favicon_url"`
 }
 
 // HandlePatchSettings updates a subset of settings (auth required).
@@ -74,7 +84,8 @@ func (s *Server) HandlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	if (req.PublicURL != nil || req.RetentionDays != nil) && !u.CanWrite() {
+	brandingTouched := req.BrandName != nil || req.LogoURL != nil || req.FaviconURL != nil
+	if (req.PublicURL != nil || req.RetentionDays != nil || brandingTouched) && !u.CanWrite() {
 		writeError(w, http.StatusForbidden, "admin role required")
 		return
 	}
@@ -92,6 +103,24 @@ func (s *Server) HandlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := upsert("retention_days", strconv.Itoa(*req.RetentionDays)); err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to save retention_days")
+			return
+		}
+	}
+	if req.BrandName != nil {
+		if err := upsert("brand_name", strings.TrimSpace(*req.BrandName)); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to save brand_name")
+			return
+		}
+	}
+	if req.LogoURL != nil {
+		if err := upsert("logo_url", strings.TrimSpace(*req.LogoURL)); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to save logo_url")
+			return
+		}
+	}
+	if req.FaviconURL != nil {
+		if err := upsert("favicon_url", strings.TrimSpace(*req.FaviconURL)); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to save favicon_url")
 			return
 		}
 	}
@@ -121,7 +150,41 @@ func (s *Server) HandlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Inherited agent branding (and absolutized /media URLs) resolve at snapshot time.
+	if (brandingTouched || req.PublicURL != nil) && s.Store != nil {
+		_ = s.Store.BumpAllAgentConfigVersions(r.Context())
+		if s.Scheduler != nil {
+			s.Scheduler.NotifyChange()
+		}
+	}
+
 	s.HandleGetSettings(w, r)
+}
+
+// HandlePublicBranding returns instance brand name / logo / favicon (no auth).
+func (s *Server) HandlePublicBranding(w http.ResponseWriter, r *http.Request) {
+	out := map[string]string{
+		"brand_name":  "",
+		"logo_url":    "",
+		"favicon_url": "",
+	}
+	if s.DB != nil {
+		rows, err := s.DB.QueryContext(r.Context(), `
+			SELECT key, value FROM settings
+			WHERE key IN ('brand_name', 'logo_url', 'favicon_url')
+		`)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var k, v string
+				if err := rows.Scan(&k, &v); err != nil {
+					continue
+				}
+				out[k] = v
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // HandleOverview returns dashboard counts, recent problems, and history charts (auth required).
