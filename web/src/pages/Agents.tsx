@@ -175,7 +175,11 @@ function AgentForm({
   }
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6 max-w-2xl">
+    <form
+      onSubmit={(e) => void handleSubmit(e)}
+      className="max-w-2xl space-y-6 rounded-2xl border p-6"
+      style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+    >
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
       <label className="block text-sm">

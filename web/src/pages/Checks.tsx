@@ -636,7 +636,8 @@ function CheckForm({
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className={`space-y-6 ${form.type === "http_chain" ? "max-w-3xl" : "max-w-2xl"}`}
+      className={`space-y-6 rounded-2xl border p-6 ${form.type === "http_chain" ? "max-w-3xl" : "max-w-2xl"}`}
+      style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
     >
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
@@ -760,7 +761,7 @@ function CheckForm({
             <div
               key={idx}
               className="space-y-3 rounded-xl border p-4"
-              style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+              style={{ borderColor: "var(--border)", background: "var(--bg)" }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-medium">Step {idx + 1}</h3>
