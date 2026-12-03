@@ -62,11 +62,19 @@ func (s *Store) ListMaintenanceWindows(ctx context.Context) ([]models.Maintenanc
 		return nil, err
 	}
 	// Load check IDs after closing the parent cursor (SQLite single-conn safe).
+	windowIDs := make([]int64, len(out))
+	for i := range out {
+		windowIDs[i] = out[i].ID
+	}
+	byWindow, err := s.maintenanceWindowCheckIDsByWindowIDs(ctx, windowIDs)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC()
 	for i := range out {
-		ids, err := s.maintenanceWindowCheckIDs(ctx, out[i].ID)
-		if err != nil {
-			return nil, err
+		ids := byWindow[out[i].ID]
+		if ids == nil {
+			ids = []int64{}
 		}
 		out[i].CheckIDs = ids
 		out[i].Active = WindowIsActive(out[i], now)
@@ -134,27 +142,50 @@ func scanMaintenanceWindow(row scannable) (models.MaintenanceWindow, error) {
 }
 
 func (s *Store) maintenanceWindowCheckIDs(ctx context.Context, windowID int64) ([]int64, error) {
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT check_id FROM maintenance_window_checks
-		WHERE window_id = ?
-		ORDER BY check_id ASC
-	`, windowID)
+	byWindow, err := s.maintenanceWindowCheckIDsByWindowIDs(ctx, []int64{windowID})
+	if err != nil {
+		return nil, err
+	}
+	ids := byWindow[windowID]
+	if ids == nil {
+		ids = []int64{}
+	}
+	return ids, nil
+}
+
+// maintenanceWindowCheckIDsByWindowIDs loads covered checks for many windows in one query.
+func (s *Store) maintenanceWindowCheckIDsByWindowIDs(ctx context.Context, windowIDs []int64) (map[int64][]int64, error) {
+	out := make(map[int64][]int64, len(windowIDs))
+	for _, id := range windowIDs {
+		out[id] = []int64{}
+	}
+	if len(windowIDs) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(windowIDs))
+	args := make([]any, len(windowIDs))
+	for i, id := range windowIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
+		SELECT window_id, check_id
+		FROM maintenance_window_checks
+		WHERE window_id IN (%s)
+		ORDER BY window_id ASC, check_id ASC
+	`, strings.Join(placeholders, ",")), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var ids []int64
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var windowID, checkID int64
+		if err := rows.Scan(&windowID, &checkID); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		out[windowID] = append(out[windowID], checkID)
 	}
-	if ids == nil {
-		ids = []int64{}
-	}
-	return ids, rows.Err()
+	return out, rows.Err()
 }
 
 func normalizeMaintenanceInput(title, description, timezone, recurrence string, starts, ends time.Time, recUntil *time.Time, checkIDs []int64) (CreateMaintenanceWindowInput, error) {
@@ -549,21 +580,26 @@ func (s *Store) IsCheckInMaintenanceWindow(ctx context.Context, checkID int64, n
 	if err != nil {
 		return false, err
 	}
+	return checkCoveredByMaintenanceWindows(windows, checkID, now), nil
+}
+
+// checkCoveredByMaintenanceWindows reports coverage using a preloaded window list (no DB I/O).
+func checkCoveredByMaintenanceWindows(windows []models.MaintenanceWindow, checkID int64, now time.Time) bool {
 	now = now.UTC()
 	for _, w := range windows {
 		if !WindowIsActive(w, now) {
 			continue
 		}
 		if len(w.CheckIDs) == 0 {
-			return true, nil
+			return true
 		}
 		for _, id := range w.CheckIDs {
 			if id == checkID {
-				return true, nil
+				return true
 			}
 		}
 	}
-	return false, nil
+	return false
 }
 
 func (s *Store) listEnabledMaintenanceWindows(ctx context.Context) ([]models.MaintenanceWindow, error) {
@@ -589,10 +625,18 @@ func (s *Store) listEnabledMaintenanceWindows(ctx context.Context) ([]models.Mai
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	windowIDs := make([]int64, len(out))
 	for i := range out {
-		ids, err := s.maintenanceWindowCheckIDs(ctx, out[i].ID)
-		if err != nil {
-			return nil, err
+		windowIDs[i] = out[i].ID
+	}
+	byWindow, err := s.maintenanceWindowCheckIDsByWindowIDs(ctx, windowIDs)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		ids := byWindow[out[i].ID]
+		if ids == nil {
+			ids = []int64{}
 		}
 		out[i].CheckIDs = ids
 	}

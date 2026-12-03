@@ -900,10 +900,18 @@ func (s *Store) ListChecks(ctx context.Context, f ListChecksFilter) ([]models.Ch
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	checkIDs := make([]int64, len(out))
 	for i := range out {
-		ids, err := s.checkAgentIDs(ctx, out[i].ID)
-		if err != nil {
-			return nil, err
+		checkIDs[i] = out[i].ID
+	}
+	byCheck, err := s.checkAgentIDsByCheckIDs(ctx, checkIDs)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		ids := byCheck[out[i].ID]
+		if ids == nil {
+			ids = []int64{}
 		}
 		out[i].AgentIDs = ids
 	}
@@ -945,20 +953,50 @@ func scanCheck(row scannable) (models.Check, error) {
 }
 
 func (s *Store) checkAgentIDs(ctx context.Context, checkID int64) ([]int64, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT agent_id FROM check_assignments WHERE check_id = ? ORDER BY agent_id`, checkID)
+	byCheck, err := s.checkAgentIDsByCheckIDs(ctx, []int64{checkID})
+	if err != nil {
+		return nil, err
+	}
+	ids := byCheck[checkID]
+	if ids == nil {
+		ids = []int64{}
+	}
+	return ids, nil
+}
+
+// checkAgentIDsByCheckIDs loads assignees for many checks in one query.
+func (s *Store) checkAgentIDsByCheckIDs(ctx context.Context, checkIDs []int64) (map[int64][]int64, error) {
+	out := make(map[int64][]int64, len(checkIDs))
+	for _, id := range checkIDs {
+		out[id] = []int64{}
+	}
+	if len(checkIDs) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(checkIDs))
+	args := make([]any, len(checkIDs))
+	for i, id := range checkIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
+		SELECT check_id, agent_id
+		FROM check_assignments
+		WHERE check_id IN (%s)
+		ORDER BY check_id, agent_id
+	`, strings.Join(placeholders, ",")), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var ids []int64
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var checkID, agentID int64
+		if err := rows.Scan(&checkID, &agentID); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		out[checkID] = append(out[checkID], agentID)
 	}
-	return ids, rows.Err()
+	return out, rows.Err()
 }
 
 // GetCheck returns a check by id.

@@ -618,14 +618,27 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 		return nil, err
 	}
 
+	// Load maintenance windows once for the whole page (avoids N× window list queries).
+	maintWindows, err := s.listEnabledMaintenanceWindows(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	compareCheckIDs := make([]int64, 0, len(compareAgents))
+	for _, c := range checks {
+		if compareAgents[c.ID] {
+			compareCheckIDs = append(compareCheckIDs, c.ID)
+		}
+	}
+	agentViewsByCheck, err := s.publicAgentViewsForChecks(ctx, compareCheckIDs, interval, rangeStart, rangeEnd)
+	if err != nil {
+		return nil, err
+	}
+
 	for _, c := range checks {
 		state := c.State
 		if state != models.StateMaintenance {
-			inWindow, err := s.IsCheckInMaintenanceWindow(ctx, c.ID, now)
-			if err != nil {
-				return nil, err
-			}
-			if inWindow {
+			if checkCoveredByMaintenanceWindows(maintWindows, c.ID, now) {
 				state = models.StateMaintenance
 			}
 		}
@@ -642,14 +655,8 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 		if comp.DayStrip == nil {
 			comp.DayStrip = emptyHistoryStrip(interval, rangeStart, rangeEnd)
 		}
-		if compareAgents[c.ID] {
-			agents, err := s.publicAgentViews(ctx, c.ID, interval, rangeStart, rangeEnd)
-			if err != nil {
-				return nil, err
-			}
-			if len(agents) >= 2 {
-				comp.Agents = agents
-			}
+		if agents := agentViewsByCheck[c.ID]; len(agents) >= 2 {
+			comp.Agents = agents
 		}
 		out.Components = append(out.Components, comp)
 	}
@@ -676,81 +683,106 @@ func (s *Store) publicAgentViews(
 	interval string,
 	rangeStart, rangeEnd time.Time,
 ) ([]models.PublicAgentView, error) {
-	runtimes, err := s.ListRuntimesForCheck(ctx, checkID)
+	byCheck, err := s.publicAgentViewsForChecks(ctx, []int64{checkID}, interval, rangeStart, rangeEnd)
 	if err != nil {
 		return nil, err
 	}
-	// Also include assignees with no runtime yet.
-	agentIDs, err := s.listAssignmentAgentIDs(ctx, checkID)
-	if err != nil {
-		return nil, err
-	}
-	byID := map[int64]models.CheckRuntime{}
-	for _, rt := range runtimes {
-		byID[rt.AgentID] = rt
-	}
-	names, err := s.agentNamesByID(ctx, agentIDs)
-	if err != nil {
-		return nil, err
-	}
-
-	out := make([]models.PublicAgentView, 0, len(agentIDs))
-	for _, aid := range agentIDs {
-		strips, err := s.buildHistoryStrips(ctx, []int64{checkID}, interval, rangeStart, rangeEnd, aid)
-		if err != nil {
-			return nil, err
-		}
-		rt, hasRT := byID[aid]
-		state := models.StateUnknown
-		if hasRT && rt.LastOK != nil {
-			if *rt.LastOK {
-				state = models.StateUp
-				if rt.LastMessage != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(*rt.LastMessage)), "ssl_warn") {
-					state = models.StateWarn
-				}
-			} else {
-				state = models.StateDown
-			}
-		}
-		name := names[aid]
-		if name == "" && hasRT {
-			name = rt.AgentName
-		}
-		if name == "" {
-			name = fmt.Sprintf("Agent %d", aid)
-		}
-		strip := strips[checkID]
-		if strip == nil {
-			strip = emptyHistoryStrip(interval, rangeStart, rangeEnd)
-		}
-		out = append(out, models.PublicAgentView{
-			ID:       aid,
-			Name:     name,
-			State:    state,
-			Status:   mapCheckStateToPublic(state),
-			DayStrip: strip,
-		})
+	out := byCheck[checkID]
+	if out == nil {
+		out = []models.PublicAgentView{}
 	}
 	return out, nil
 }
 
-func (s *Store) listAssignmentAgentIDs(ctx context.Context, checkID int64) ([]int64, error) {
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT agent_id FROM check_assignments WHERE check_id = ? ORDER BY agent_id
-	`, checkID)
+// publicAgentViewsForChecks builds compare-agent strips for many checks with batched queries.
+// History strips are fetched once per distinct agent across the check set.
+func (s *Store) publicAgentViewsForChecks(
+	ctx context.Context,
+	checkIDs []int64,
+	interval string,
+	rangeStart, rangeEnd time.Time,
+) (map[int64][]models.PublicAgentView, error) {
+	out := make(map[int64][]models.PublicAgentView, len(checkIDs))
+	if len(checkIDs) == 0 {
+		return out, nil
+	}
+
+	assignments, err := s.checkAgentIDsByCheckIDs(ctx, checkIDs)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+	runtimesByCheck, err := s.listRuntimesForChecks(ctx, checkIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	allAgentIDs := make([]int64, 0)
+	checksByAgent := map[int64][]int64{}
+	for _, checkID := range checkIDs {
+		for _, aid := range assignments[checkID] {
+			if _, seen := checksByAgent[aid]; !seen {
+				allAgentIDs = append(allAgentIDs, aid)
+			}
+			checksByAgent[aid] = append(checksByAgent[aid], checkID)
+		}
+	}
+	names, err := s.agentNamesByID(ctx, allAgentIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	stripsByAgent := make(map[int64]map[int64][]models.PublicDayCell, len(checksByAgent))
+	for aid, cids := range checksByAgent {
+		strips, err := s.buildHistoryStrips(ctx, cids, interval, rangeStart, rangeEnd, aid)
+		if err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		stripsByAgent[aid] = strips
 	}
-	return ids, rows.Err()
+
+	for _, checkID := range checkIDs {
+		agentIDs := assignments[checkID]
+		runtimes := runtimesByCheck[checkID]
+		byID := map[int64]models.CheckRuntime{}
+		for _, rt := range runtimes {
+			byID[rt.AgentID] = rt
+		}
+		views := make([]models.PublicAgentView, 0, len(agentIDs))
+		for _, aid := range agentIDs {
+			rt, hasRT := byID[aid]
+			state := models.StateUnknown
+			if hasRT && rt.LastOK != nil {
+				if *rt.LastOK {
+					state = models.StateUp
+					if rt.LastMessage != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(*rt.LastMessage)), "ssl_warn") {
+						state = models.StateWarn
+					}
+				} else {
+					state = models.StateDown
+				}
+			}
+			name := names[aid]
+			if name == "" && hasRT {
+				name = rt.AgentName
+			}
+			if name == "" {
+				name = fmt.Sprintf("Agent %d", aid)
+			}
+			strip := stripsByAgent[aid][checkID]
+			if strip == nil {
+				strip = emptyHistoryStrip(interval, rangeStart, rangeEnd)
+			}
+			views = append(views, models.PublicAgentView{
+				ID:       aid,
+				Name:     name,
+				State:    state,
+				Status:   mapCheckStateToPublic(state),
+				DayStrip: strip,
+			})
+		}
+		out[checkID] = views
+	}
+	return out, nil
 }
 
 func (s *Store) agentNamesByID(ctx context.Context, ids []int64) (map[int64]string, error) {

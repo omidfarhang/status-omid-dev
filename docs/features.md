@@ -121,6 +121,8 @@ These remain intentionally out of scope for now:
 | First-class Slack/Discord apps | Webhooks cover current needs |
 | Mobile push notifications | Extra mobile/infra surface |
 | Billing / multi-tenant | Product is self-hosted single deployment |
+| Main multi-row batch result ingest | Per-result ingest is fine at current scale |
+| Admin checks/incidents list pagination | Admin polling stays simple until hundreds of checks |
 
 ## Known operator caveats
 

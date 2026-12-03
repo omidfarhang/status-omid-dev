@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
@@ -144,20 +146,45 @@ func (s *Store) UpsertRuntime(ctx context.Context, checkID, agentID int64, ok bo
 
 // ListRuntimesForCheck returns per-agent runtime rows.
 func (s *Store) ListRuntimesForCheck(ctx context.Context, checkID int64) ([]models.CheckRuntime, error) {
-	rows, err := s.DB.QueryContext(ctx, `
+	byCheck, err := s.listRuntimesForChecks(ctx, []int64{checkID})
+	if err != nil {
+		return nil, err
+	}
+	out := byCheck[checkID]
+	if out == nil {
+		out = []models.CheckRuntime{}
+	}
+	return out, nil
+}
+
+// listRuntimesForChecks loads per-agent runtime rows for many checks in one query.
+func (s *Store) listRuntimesForChecks(ctx context.Context, checkIDs []int64) (map[int64][]models.CheckRuntime, error) {
+	out := make(map[int64][]models.CheckRuntime, len(checkIDs))
+	for _, id := range checkIDs {
+		out[id] = []models.CheckRuntime{}
+	}
+	if len(checkIDs) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(checkIDs))
+	args := make([]any, len(checkIDs))
+	for i, id := range checkIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
 		SELECT r.check_id, r.agent_id, a.name, r.consecutive_failures, r.consecutive_successes,
 		       r.last_ok, r.last_latency_ms, r.last_message, r.last_checked_at
 		FROM check_runtime r
 		LEFT JOIN agents a ON a.id = r.agent_id
-		WHERE r.check_id = ?
-		ORDER BY a.name
-	`, checkID)
+		WHERE r.check_id IN (%s)
+		ORDER BY r.check_id, a.name
+	`, strings.Join(placeholders, ",")), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var out []models.CheckRuntime
 	for rows.Next() {
 		var rt models.CheckRuntime
 		var lastOK sql.NullInt64
@@ -188,7 +215,7 @@ func (s *Store) ListRuntimesForCheck(ctx context.Context, checkID int64) ([]mode
 			return nil, err
 		}
 		rt.LastCheckedAt = t
-		out = append(out, rt)
+		out[rt.CheckID] = append(out[rt.CheckID], rt)
 	}
 	return out, rows.Err()
 }

@@ -75,11 +75,15 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 		return nil, err
 	}
 	now := time.Now().UTC()
+	agentsByInc, err := s.confirmingAgentsByIncidents(ctx, incs, now)
+	if err != nil {
+		return nil, err
+	}
 	for i := range incs {
 		enrichIncident(&incs[i], now)
-		agents, err := s.confirmingAgents(ctx, incs[i])
-		if err != nil {
-			return nil, err
+		agents := agentsByInc[incs[i].ID]
+		if agents == nil {
+			agents = []string{}
 		}
 		incs[i].ConfirmingAgents = agents
 	}
@@ -157,37 +161,60 @@ func enrichIncident(inc *models.Incident, now time.Time) {
 }
 
 func (s *Store) confirmingAgents(ctx context.Context, inc models.Incident) ([]string, error) {
-	end := time.Now().UTC()
-	if inc.ResolvedAt != nil {
-		end = *inc.ResolvedAt
+	byInc, err := s.confirmingAgentsByIncidents(ctx, []models.Incident{inc}, time.Now().UTC())
+	if err != nil {
+		return nil, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT DISTINCT a.name
-		FROM results r
-		INNER JOIN agents a ON a.id = r.agent_id
-		WHERE r.check_id = ?
+	names := byInc[inc.ID]
+	if names == nil {
+		names = []string{}
+	}
+	return names, nil
+}
+
+// confirmingAgentsByIncidents loads failure-reporting agent names for many incidents in one query.
+func (s *Store) confirmingAgentsByIncidents(ctx context.Context, incs []models.Incident, now time.Time) (map[int64][]string, error) {
+	out := make(map[int64][]string, len(incs))
+	for _, inc := range incs {
+		out[inc.ID] = []string{}
+	}
+	if len(incs) == 0 {
+		return out, nil
+	}
+
+	placeholders := make([]string, len(incs))
+	args := make([]any, 0, len(incs)+1)
+	args = append(args, formatTime(now.UTC()))
+	for i, inc := range incs {
+		placeholders[i] = "?"
+		args = append(args, inc.ID)
+	}
+
+	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
+		SELECT DISTINCT i.id, a.name
+		FROM incidents i
+		INNER JOIN results r ON r.check_id = i.check_id
 		  AND r.ok = 0
-		  AND r.checked_at >= ?
-		  AND r.checked_at <= ?
-		ORDER BY a.name
-	`, inc.CheckID, formatTime(inc.OpenedAt), formatTime(end))
+		  AND r.checked_at >= i.opened_at
+		  AND r.checked_at <= COALESCE(i.resolved_at, ?)
+		INNER JOIN agents a ON a.id = r.agent_id
+		WHERE i.id IN (%s)
+		ORDER BY i.id, a.name
+	`, strings.Join(placeholders, ",")), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var names []string
 	for rows.Next() {
+		var incidentID int64
 		var name string
-		if err := rows.Scan(&name); err != nil {
+		if err := rows.Scan(&incidentID, &name); err != nil {
 			return nil, err
 		}
-		names = append(names, name)
+		out[incidentID] = append(out[incidentID], name)
 	}
-	if names == nil {
-		names = []string{}
-	}
-	return names, rows.Err()
+	return out, rows.Err()
 }
 
 // EnrichIncidents fills duration (and optionally confirming agents) for a slice.

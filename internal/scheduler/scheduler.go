@@ -80,6 +80,7 @@ func (e *Engine) IngestOutcome(ctx context.Context, checkID, agentID int64, ok b
 }
 
 // IngestResult persists a result (idempotent) and runs the state machine.
+// Batch multi-row ingest on main is deferred until check/agent volume warrants it.
 // Rejects results from agents that are not assigned to the check.
 func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) error {
 	check, err := e.Store.GetCheck(ctx, in.CheckID)
