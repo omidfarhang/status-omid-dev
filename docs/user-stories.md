@@ -305,7 +305,9 @@ Acceptance criteria use Given / When / Then. Stories describe **1.1.0** behavior
 - **Given** SSO is configured under Settings  
 - **When** I complete IdP login  
 - **Then** a session is created and I land in `/admin`  
-- **And** when local login is disabled, password login is rejected
+- **And** when local login is disabled, password login is rejected  
+- **And** OIDC links an existing local account by email only when the IdP asserts `email_verified`  
+- **And** under HA, OIDC start and callback may hit different replicas (shared DB state)
 
 ### US-17a — Local 2FA (TOTP and passkeys)
 
@@ -330,6 +332,7 @@ Acceptance criteria use Given / When / Then. Stories describe **1.1.0** behavior
 - **When** two server processes start  
 - **Then** exactly one reports `leader: true` on `/healthz` and runs the local checker / sweepers  
 - **And** admin sessions work on either replica  
+- **And** OIDC login start and callback work across replicas (shared login state)  
 - **And** config changes reach agents connected to either replica (WS push via fan-out or HTTP poll)  
 - **And** `HA_ENABLED` with SQLite fails at startup
 

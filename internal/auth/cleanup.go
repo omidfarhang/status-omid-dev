@@ -24,6 +24,9 @@ func StartSessionCleanup(ctx context.Context, st *Store) {
 		if err := st.DeleteExpiredWebAuthnSessions(ctx); err != nil {
 			log.Printf("webauthn session cleanup: %v", err)
 		}
+		if err := st.DeleteExpiredOIDCLoginStates(ctx); err != nil {
+			log.Printf("oidc state cleanup: %v", err)
+		}
 	}
 	run()
 	ticker := time.NewTicker(sessionCleanupInterval)

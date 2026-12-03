@@ -94,7 +94,7 @@ Rules:
 - First admin bootstrapped on first run (`/admin/setup`, atomic single-admin; optional `SETUP_TOKEN`); additional users under **Users**
 - Roles: **admin** (full) and **viewer** (read-only dashboard); mutations require admin
 - Optional **teams** with membership; checks/agents may be owned by a team (unowned = visible to all signed-in users)
-- SSO via **OIDC** and/or **SAML** (Settings → SSO); JIT user provisioning; optional disable of local password login
+- SSO via **OIDC** and/or **SAML** (Settings → SSO); JIT user provisioning; OIDC email-link / email persist only when `email_verified`; optional disable of local password login
 - Password change from Account (local accounts) rotates the session and revokes other sessions; admin password reset also clears sessions; login, main `/agent`, and inbound agent-control rate limits
 - Local **2FA** for password users: **TOTP** (Google Authenticator / Authy) and **passkeys** (WebAuthn); recovery codes; required after password at login when enrolled (SSO path relies on IdP MFA)
 - Agent enrollment tokens (shown at create/rotate; hashed at rest)
@@ -109,7 +109,7 @@ Rules:
 - Agents: GHCR image via `docker run` (optional Compose / binary) on remote hosts with persistent local DB volume
 - Main retention prune job (`RETENTION_DAYS`); agent retention via `STATUS_RETENTION`
 - Main store: **SQLite by default**; optional **Postgres** via `DATABASE_URL` / Compose `--profile postgres`
-- **HA / clustering** — multiple main replicas on shared Postgres (`HA_ENABLED`); leader election for local checker + sweepers; sessions in DB; agent WS config fan-out via `NOTIFY` (`deploy/docker-compose.ha.yml`)
+- **HA / clustering** — multiple main replicas on shared Postgres (`HA_ENABLED`); leader election for local checker + sweepers; sessions and OIDC login state in DB; agent WS config fan-out via `NOTIFY` (`deploy/docker-compose.ha.yml`)
 
 ## Later (deferred)
 

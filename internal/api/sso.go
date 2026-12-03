@@ -101,13 +101,13 @@ func (s *Server) HandleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	code := r.URL.Query().Get("code")
 	state := r.URL.Query().Get("state")
-	subject, email, name, preferred, err := s.OIDC.CompleteLogin(r.Context(), cfg, s.oidcRedirectURL(), code, state)
+	id, err := s.OIDC.CompleteLogin(r.Context(), cfg, s.oidcRedirectURL(), code, state)
 	if err != nil {
 		http.Redirect(w, r, "/admin/login?error=oidc_failed", http.StatusFound)
 		return
 	}
-	username := auth.UsernameFromOIDC(preferred, email, subject)
-	u, err := s.Auth.FindOrCreateSSOUser(r.Context(), models.AuthProviderOIDC, subject, username, email, name, cfg.DefaultRole)
+	username := auth.UsernameFromOIDC(id.PreferredUsername, id.Email, id.Subject)
+	u, err := s.Auth.FindOrCreateSSOUser(r.Context(), models.AuthProviderOIDC, id.Subject, username, id.Email, id.Name, cfg.DefaultRole, id.EmailVerified)
 	if err != nil {
 		http.Redirect(w, r, "/admin/login?error=provision_failed", http.StatusFound)
 		return
@@ -190,7 +190,8 @@ func (s *Server) HandleSAMLACS(w http.ResponseWriter, r *http.Request) {
 	if username == "" {
 		username = subject
 	}
-	u, err := s.Auth.FindOrCreateSSOUser(r.Context(), models.AuthProviderSAML, subject, username, email, display, cfg.DefaultRole)
+	// SAML emails come from the trusted IdP assertion (no separate email_verified claim).
+	u, err := s.Auth.FindOrCreateSSOUser(r.Context(), models.AuthProviderSAML, subject, username, email, display, cfg.DefaultRole, true)
 	if err != nil {
 		http.Redirect(w, r, "/admin/login?error=provision_failed", http.StatusFound)
 		return

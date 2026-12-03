@@ -15,24 +15,26 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// OIDCFlow holds a short-lived OAuth state for CSRF protection.
-type OIDCFlow struct {
-	State     string
-	Nonce     string
-	ExpiresAt time.Time
+// OIDCIdentity is the verified identity from an OIDC ID token.
+type OIDCIdentity struct {
+	Subject           string
+	Email             string
+	EmailVerified     bool
+	Name              string
+	PreferredUsername string
 }
 
-// OIDCManager caches the provider and pending login states.
+// OIDCManager caches the provider and persists pending login states in the DB.
 type OIDCManager struct {
 	mu       sync.Mutex
 	provider *oidc.Provider
 	issuer   string
-	states   map[string]OIDCFlow
+	store    *Store
 }
 
-// NewOIDCManager creates an empty OIDC manager.
-func NewOIDCManager() *OIDCManager {
-	return &OIDCManager{states: map[string]OIDCFlow{}}
+// NewOIDCManager creates an OIDC manager that stores login state in store.
+func NewOIDCManager(store *Store) *OIDCManager {
+	return &OIDCManager{store: store}
 }
 
 func (m *OIDCManager) getProvider(ctx context.Context, issuer string) (*oidc.Provider, error) {
@@ -72,10 +74,13 @@ func (m *OIDCManager) oauthConfig(cfg models.SSOConfig, redirectURL string, prov
 	}
 }
 
-// BeginLogin returns the IdP auth URL and stores state/nonce.
+// BeginLogin returns the IdP auth URL and stores state/nonce in the shared DB.
 func (m *OIDCManager) BeginLogin(ctx context.Context, cfg models.SSOConfig, redirectURL string) (authURL string, err error) {
 	if !cfg.OIDC.Enabled {
 		return "", fmt.Errorf("OIDC is not enabled")
+	}
+	if m.store == nil {
+		return "", fmt.Errorf("OIDC state store is not configured")
 	}
 	provider, err := m.getProvider(ctx, cfg.OIDC.Issuer)
 	if err != nil {
@@ -89,50 +94,49 @@ func (m *OIDCManager) BeginLogin(ctx context.Context, cfg models.SSOConfig, redi
 	if err != nil {
 		return "", err
 	}
-	m.mu.Lock()
-	m.pruneLocked()
-	m.states[state] = OIDCFlow{State: state, Nonce: nonce, ExpiresAt: time.Now().UTC().Add(10 * time.Minute)}
-	m.mu.Unlock()
+	expires := time.Now().UTC().Add(oidcLoginStateTTL)
+	if err := m.store.PutOIDCLoginState(ctx, state, nonce, expires); err != nil {
+		return "", fmt.Errorf("store oidc state: %w", err)
+	}
 
 	oc := m.oauthConfig(cfg, redirectURL, provider)
 	return oc.AuthCodeURL(state, oidc.Nonce(nonce)), nil
 }
 
 // CompleteLogin exchanges the code, verifies the ID token, and returns identity claims.
-func (m *OIDCManager) CompleteLogin(ctx context.Context, cfg models.SSOConfig, redirectURL, code, state string) (subject, email, name, preferredUsername string, err error) {
+func (m *OIDCManager) CompleteLogin(ctx context.Context, cfg models.SSOConfig, redirectURL, code, state string) (OIDCIdentity, error) {
+	var empty OIDCIdentity
 	if !cfg.OIDC.Enabled {
-		return "", "", "", "", fmt.Errorf("OIDC is not enabled")
+		return empty, fmt.Errorf("OIDC is not enabled")
 	}
-	m.mu.Lock()
-	flow, ok := m.states[state]
-	if ok {
-		delete(m.states, state)
+	if m.store == nil {
+		return empty, fmt.Errorf("OIDC state store is not configured")
 	}
-	m.mu.Unlock()
-	if !ok || time.Now().UTC().After(flow.ExpiresAt) {
-		return "", "", "", "", fmt.Errorf("invalid or expired OIDC state")
+	nonce, err := m.store.ConsumeOIDCLoginState(ctx, state)
+	if err != nil {
+		return empty, fmt.Errorf("invalid or expired OIDC state")
 	}
 
 	provider, err := m.getProvider(ctx, cfg.OIDC.Issuer)
 	if err != nil {
-		return "", "", "", "", err
+		return empty, err
 	}
 	oc := m.oauthConfig(cfg, redirectURL, provider)
 	token, err := oc.Exchange(ctx, code)
 	if err != nil {
-		return "", "", "", "", fmt.Errorf("token exchange: %w", err)
+		return empty, fmt.Errorf("token exchange: %w", err)
 	}
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok || rawIDToken == "" {
-		return "", "", "", "", fmt.Errorf("id_token missing from token response")
+		return empty, fmt.Errorf("id_token missing from token response")
 	}
 	verifier := provider.Verifier(&oidc.Config{ClientID: cfg.OIDC.ClientID})
 	idToken, err := verifier.Verify(ctx, rawIDToken)
 	if err != nil {
-		return "", "", "", "", fmt.Errorf("verify id_token: %w", err)
+		return empty, fmt.Errorf("verify id_token: %w", err)
 	}
-	if idToken.Nonce != flow.Nonce {
-		return "", "", "", "", fmt.Errorf("nonce mismatch")
+	if idToken.Nonce != nonce {
+		return empty, fmt.Errorf("nonce mismatch")
 	}
 
 	var claims struct {
@@ -142,18 +146,15 @@ func (m *OIDCManager) CompleteLogin(ctx context.Context, cfg models.SSOConfig, r
 		PreferredUsername string `json:"preferred_username"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
-		return "", "", "", "", fmt.Errorf("parse claims: %w", err)
+		return empty, fmt.Errorf("parse claims: %w", err)
 	}
-	return idToken.Subject, claims.Email, claims.Name, claims.PreferredUsername, nil
-}
-
-func (m *OIDCManager) pruneLocked() {
-	now := time.Now().UTC()
-	for k, v := range m.states {
-		if now.After(v.ExpiresAt) {
-			delete(m.states, k)
-		}
-	}
+	return OIDCIdentity{
+		Subject:           idToken.Subject,
+		Email:             claims.Email,
+		EmailVerified:     claims.EmailVerified,
+		Name:              claims.Name,
+		PreferredUsername: claims.PreferredUsername,
+	}, nil
 }
 
 func randomToken(n int) (string, error) {

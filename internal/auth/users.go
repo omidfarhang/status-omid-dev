@@ -343,40 +343,46 @@ func (s *Store) attachMFAFlags(ctx context.Context, u *models.User) error {
 }
 
 // FindOrCreateSSOUser links or provisions a user from an SSO identity.
-func (s *Store) FindOrCreateSSOUser(ctx context.Context, provider, subject, username, email, displayName, defaultRole string) (*models.User, error) {
+// emailVerified must be true to link an existing local account by email or to
+// persist/refresh the email claim (OIDC email_verified; SAML assertions are trusted).
+func (s *Store) FindOrCreateSSOUser(ctx context.Context, provider, subject, username, email, displayName, defaultRole string, emailVerified bool) (*models.User, error) {
 	if subject == "" {
 		return nil, fmt.Errorf("external subject is required")
+	}
+	trustedEmail := ""
+	if emailVerified {
+		trustedEmail = strings.TrimSpace(email)
 	}
 	u, err := s.GetUserByExternalSubject(ctx, provider, subject)
 	if err == nil {
 		if u.Disabled {
 			return nil, fmt.Errorf("account is disabled")
 		}
-		// Refresh profile fields from IdP when present.
+		// Refresh profile fields from IdP when present; email only when verified.
 		_, _ = s.DB.ExecContext(ctx, `
 			UPDATE users SET email = CASE WHEN ? != '' THEN ? ELSE email END,
 			                 display_name = CASE WHEN ? != '' THEN ? ELSE display_name END
 			WHERE id = ?
-		`, email, email, displayName, displayName, u.ID)
+		`, trustedEmail, trustedEmail, displayName, displayName, u.ID)
 		return s.GetUserByID(ctx, u.ID)
 	}
 	if !errors.Is(err, ErrNotFound) {
 		return nil, err
 	}
 
-	// Prefer matching an existing local user by email when unique.
-	if email != "" {
+	// Prefer matching an existing local user by verified email when unique.
+	if trustedEmail != "" {
 		var existingID int64
 		qerr := s.DB.QueryRowContext(ctx, `
 			SELECT id FROM users WHERE lower(email) = lower(?) AND (external_subject IS NULL OR external_subject = '')
 			LIMIT 1
-		`, email).Scan(&existingID)
+		`, trustedEmail).Scan(&existingID)
 		if qerr == nil {
 			_, err := s.DB.ExecContext(ctx, `
 				UPDATE users SET auth_provider = ?, external_subject = ?,
 				                 email = ?, display_name = CASE WHEN ? != '' THEN ? ELSE display_name END
 				WHERE id = ?
-			`, provider, subject, email, displayName, displayName, existingID)
+			`, provider, subject, trustedEmail, displayName, displayName, existingID)
 			if err != nil {
 				return nil, err
 			}
@@ -389,7 +395,10 @@ func (s *Store) FindOrCreateSSOUser(ctx context.Context, provider, subject, user
 
 	base := strings.TrimSpace(username)
 	if base == "" {
-		if email != "" {
+		if trustedEmail != "" {
+			base = strings.Split(trustedEmail, "@")[0]
+		} else if strings.TrimSpace(email) != "" {
+			// Unverified email may still suggest a username for a new JIT user.
 			base = strings.Split(email, "@")[0]
 		} else {
 			base = provider + "-" + subject
@@ -416,7 +425,7 @@ func (s *Store) FindOrCreateSSOUser(ctx context.Context, provider, subject, user
 	return s.CreateUser(ctx, CreateUserInput{
 		Username:     candidate,
 		Role:         role,
-		Email:        email,
+		Email:        trustedEmail,
 		DisplayName:  displayName,
 		AuthProvider: provider,
 		ExternalSub:  subject,

@@ -50,7 +50,7 @@ func (s *Server) NewRouter() http.Handler {
 	r.Use(s.CORS)
 
 	if s.OIDC == nil {
-		s.OIDC = auth.NewOIDCManager()
+		s.OIDC = auth.NewOIDCManager(s.Auth)
 	}
 	if s.SAML == nil {
 		s.SAML = auth.NewSAMLManager()

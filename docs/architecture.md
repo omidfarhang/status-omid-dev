@@ -226,6 +226,7 @@ Multiple main replicas share **Postgres** (`HA_ENABLED=true`). SQLite is single-
 | HTTP / agent API / WS | Every replica serves traffic behind a load balancer |
 | Leader election | Session-scoped Postgres advisory lock (`internal/ha`); only the leader runs local checker, offline sweeper, retention, session cleanup |
 | Sessions | Stored in Postgres — shared across replicas without sticky cookies (sticky still helps long-lived `/agent/ws`) |
+| OIDC login state | `oidc_login_states` in the shared DB — start on one replica, callback on another works without sticky sessions |
 | Config fan-out | Mutating replica `NOTIFY`s peers; each hub pushes snapshots to agents connected to that replica |
 | Health | `GET /healthz` reports `instance_id` and whether this process is leader |
 

@@ -122,6 +122,7 @@ Requires **Postgres**. SQLite is rejected when `HA_ENABLED=true`.
 | Store | Shared Postgres (`DATABASE_URL`) |
 | Singleton workers | Postgres advisory-lock leader election; only the leader runs local checker, offline sweeper, retention prune, session cleanup |
 | Sessions | Already in the DB — any replica can authenticate the same cookie (sticky sessions optional) |
+| OIDC login | State/nonce rows live in Postgres (`oidc_login_states`) so IdP callbacks need not stick to the replica that started login |
 | Secrets key | Same `SECRETS_ENCRYPTION_KEY` on every replica (required if any replica encrypts at rest) |
 | Agent WebSocket | Each replica has its own hub; config mutations `NOTIFY` peers so every hub can push snapshots |
 | Health | `GET /healthz` (or `/api/health`) returns `instance_id`, `leader`, `ha_enabled` |

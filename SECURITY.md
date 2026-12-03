@@ -40,6 +40,7 @@ Out of scope (unless there is a clear product bug):
 - Before first admin exists, anyone who can reach `/admin/setup` can claim the instance — set `SETUP_TOKEN` for internet-facing first boot (or keep the app loopback-only until bootstrap finishes)
 - Treat agent enrollment tokens as secrets; rotate compromised agents under Admin → Agents
 - Set `SECRETS_ENCRYPTION_KEY` (`openssl rand -base64 32`) so TOTP seeds and agent dial tokens are envelope-encrypted in the DB (share the same key across HA replicas)
+- OIDC: ensure the IdP sets `email_verified` for accounts you expect to link to existing local users; unverified emails are not used for account linking
 - Prefer binding any agent-local status page to loopback unless you intentionally expose it
 - For main→agent control: prefer `STATUS_CONTROL_LISTEN=127.0.0.1:8091` (or Docker host publish `127.0.0.1:8091:8091`) behind a TLS reverse proxy, and set `control_address` to `https://…`; the control HTTP plane is rate-limited per IP
 - Restrict who can create checks that hit internal network targets (admin-only in 1.1.0)
