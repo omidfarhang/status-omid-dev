@@ -193,12 +193,12 @@ Logical entities (see `internal/db/migrations` for schema):
 | `agents` | id, name, token_hash, labels, last_seen, version, online state, probe_address |
 | `checks` | type, config JSON, interval, timeout, retries, thresholds; agent-reachability stores target_agent_id + probe method |
 | `check_assignments` | check_id ↔ agent_id (source agents for execution) |
-| `results` | Time-series outcomes; retain raw for N days (`RETENTION_DAYS`) |
-| `incidents` | check_id, opened_at, resolved_at, status, summary |
+| `results` | Time-series outcomes; retain raw for N days (`RETENTION_DAYS`); SQLite uses WAL |
+| `incidents` | check_id, opened_at, resolved_at, status, summary; resolved rows pruned with retention |
 | `maintenance_windows` / `maintenance_window_checks` | Scheduled one-shot or recurring windows; empty check set = all checks; coexists with `checks.mute_until` |
 | `alert_channels` | SMTP, webhook endpoints |
 | `alert_rules` | What triggers which channel |
-| `alert_events` | Sent/attempted notifications for audit and dedupe |
+| `alert_events` | Sent/attempted notifications for audit and dedupe; pruned with retention |
 | `status_page` | Public page rows (slug, default flag, optional custom_host, branding, settings) |
 | `status_page_checks` | Which checks appear on each public page |
 | Agent status-page config | Per-agent: enabled (default false), bind, title, visible check ids—pushed in agent config snapshot |
@@ -228,7 +228,7 @@ Multiple main replicas share **Postgres** (`HA_ENABLED=true`). SQLite is single-
 | Sessions | Stored in Postgres — shared across replicas without sticky cookies (sticky still helps long-lived `/agent/ws`) |
 | OIDC login state | `oidc_login_states` in the shared DB — start on one replica, callback on another works without sticky sessions |
 | Config fan-out | Mutating replica `NOTIFY`s peers; each hub pushes snapshots to agents connected to that replica |
-| Health | `GET /healthz` reports `instance_id` and whether this process is leader |
+| Health | `GET /healthz` pings the DB and reports `instance_id`, leadership, and `db` |
 
 See [deploy.md](deploy.md) and `deploy/docker-compose.ha.yml`.
 

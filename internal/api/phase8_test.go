@@ -173,6 +173,64 @@ func TestRetentionPrune(t *testing.T) {
 		t.Fatalf("remaining = %d", remaining)
 	}
 
+	oldIncident, err := st.DB.ExecInsertID(ctx, `
+		INSERT INTO incidents (check_id, status, opened_at, resolved_at, summary)
+		VALUES (?, 'resolved', ?, ?, 'old outage')
+	`, checkID, old.Format(time.RFC3339Nano), old.Format(time.RFC3339Nano))
+	if err != nil {
+		t.Fatalf("insert old incident: %v", err)
+	}
+	_, err = st.DB.ExecContext(ctx, `
+		INSERT INTO incident_updates (incident_id, status, message)
+		VALUES (?, 'resolved', 'done')
+	`, oldIncident)
+	if err != nil {
+		t.Fatalf("insert incident update: %v", err)
+	}
+	freshOpened := fresh.Add(-time.Hour)
+	_, err = st.DB.ExecContext(ctx, `
+		INSERT INTO incidents (check_id, status, opened_at, resolved_at, summary)
+		VALUES (?, 'resolved', ?, ?, 'recent outage'),
+		       (?, 'open', ?, NULL, 'still open')
+	`, checkID, freshOpened.Format(time.RFC3339Nano), fresh.Format(time.RFC3339Nano),
+		checkID, freshOpened.Format(time.RFC3339Nano))
+	if err != nil {
+		t.Fatalf("insert recent/open incidents: %v", err)
+	}
+
+	_, err = st.DB.ExecContext(ctx, `
+		INSERT INTO alert_events (dedupe_key, status, detail, created_at)
+		VALUES ('old-alert', 'sent', 'old', ?),
+		       ('new-alert', 'sent', 'new', ?)
+	`, old.Format(time.RFC3339Nano), fresh.Format(time.RFC3339Nano))
+	if err != nil {
+		t.Fatalf("insert alert_events: %v", err)
+	}
+
+	cutoff := time.Now().UTC().Add(-24 * time.Hour)
+	ae, err := st.PruneAlertEvents(ctx, cutoff)
+	if err != nil {
+		t.Fatalf("prune alert_events: %v", err)
+	}
+	if ae != 1 {
+		t.Fatalf("pruned alert_events = %d, want 1", ae)
+	}
+	inc, err := st.PruneResolvedIncidents(ctx, cutoff)
+	if err != nil {
+		t.Fatalf("prune incidents: %v", err)
+	}
+	if inc != 1 {
+		t.Fatalf("pruned incidents = %d, want 1", inc)
+	}
+
+	var incidentsLeft, updatesLeft, alertsLeft int
+	_ = st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM incidents`).Scan(&incidentsLeft)
+	_ = st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM incident_updates`).Scan(&updatesLeft)
+	_ = st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alert_events`).Scan(&alertsLeft)
+	if incidentsLeft != 2 || updatesLeft != 0 || alertsLeft != 1 {
+		t.Fatalf("after prune incidents=%d updates=%d alerts=%d", incidentsLeft, updatesLeft, alertsLeft)
+	}
+
 	if days := st.RetentionDays(ctx, 30); days != 30 {
 		// default from migration seed is 30
 		t.Fatalf("RetentionDays = %d", days)

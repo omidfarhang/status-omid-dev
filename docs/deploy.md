@@ -102,7 +102,7 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | `COOKIE_SECURE` | Session cookie `Secure` flag. When `PUBLIC_URL` is `https`, Secure is forced on if unset; `COOKIE_SECURE=false` is rejected (fail-closed). Use `false` only with an `http` `PUBLIC_URL` (local HTTP). |
 | `SETUP_TOKEN` | Optional; when set, required to create the first admin |
 | `SECRETS_ENCRYPTION_KEY` | **Required in production**: 32-byte KEK (`openssl rand -base64 32`) to envelope-encrypt TOTP secrets and agent `token_secret` at rest. All HA replicas must share the same key. Losing the key makes encrypted fields unreadable — back it up with the DB. Leave unset only for local/dev (plaintext). |
-| `RETENTION_DAYS` | Raw results retention (default `30`) |
+| `RETENTION_DAYS` | Retention for raw results, `alert_events`, and resolved incidents (default `30`) |
 | `DATA_DIR` / `DATABASE_URL` | Default SQLite at `/data/status.db`; set `postgres://…` (or `postgresql://…`) for Postgres |
 | `POSTGRES_PASSWORD` | Only when using the `postgres` Compose profile |
 | `HA_ENABLED` | `true` for multi-replica main (Postgres required) |
@@ -140,7 +140,7 @@ Requires **Postgres**. SQLite is rejected when `HA_ENABLED=true`.
 | OIDC login | State/nonce rows live in Postgres (`oidc_login_states`) so IdP callbacks need not stick to the replica that started login |
 | Secrets key | Same `SECRETS_ENCRYPTION_KEY` on every replica (required if any replica encrypts at rest) |
 | Agent WebSocket | Each replica has its own hub; config mutations `NOTIFY` peers so every hub can push snapshots |
-| Health | `GET /healthz` (or `/api/health`) returns `instance_id`, `leader`, `ha_enabled` |
+| Health | `GET /healthz` (or `/api/health`) pings the DB and returns `instance_id`, `leader`, `ha_enabled`, `db` |
 
 Compose example with two replicas:
 
@@ -234,11 +234,11 @@ Confirm `GET /healthz` and the admin UI after restore. Agents re-sync over WS/HT
 
 ### External monitoring
 
-`/healthz` is a **liveness** endpoint for the process (and HA leader metadata). It is not a substitute for watching the public product.
+`/healthz` is a **readiness** probe: it pings the database and returns HA leader metadata (`ok`, `db`, `leader`, `instance_id`). HTTP 503 means the process is up but the DB is unreachable. It is not a substitute for watching the public product.
 
 From a checker **outside** this deployment (UptimeRobot, a second Status, cron + curl, etc.):
 
-1. `https://status.omid.dev/healthz` — expect HTTP 200
+1. `https://status.omid.dev/healthz` — expect HTTP 200 and `"db":"ok"`
 2. `https://status.omid.dev/` (or your public status page URL) — expect HTTP 200 and a sane body
 
 Alert on prolonged failure. Do not rely solely on in-process metrics (none are shipped in 1.2.0).

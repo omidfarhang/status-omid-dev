@@ -21,12 +21,31 @@ func TestOpenSQLiteMigrations(t *testing.T) {
 		t.Fatalf("dialect = %v, want SQLite", d.Dialect)
 	}
 
+	var mode string
+	if err := d.SQL.QueryRow(`PRAGMA journal_mode`).Scan(&mode); err != nil {
+		t.Fatalf("journal_mode: %v", err)
+	}
+	if mode != "wal" {
+		t.Fatalf("journal_mode = %q, want wal", mode)
+	}
+
 	var n int
 	if err := d.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n < 3 {
 		t.Fatalf("expected >= 3 migrations, got %d", n)
+	}
+
+	var idx int
+	if err := d.QueryRowContext(context.Background(), `
+		SELECT COUNT(*) FROM sqlite_master
+		WHERE type = 'index' AND name = 'results_checked_at_idx'
+	`).Scan(&idx); err != nil {
+		t.Fatal(err)
+	}
+	if idx != 1 {
+		t.Fatalf("results_checked_at_idx missing")
 	}
 
 	id, err := d.ExecInsertID(context.Background(), `

@@ -68,7 +68,9 @@ func Open(databaseURL string) (*DB, error) {
 		if err := os.MkdirAll(filepath.Dir(dsn), 0o755); err != nil {
 			return nil, fmt.Errorf("create data dir: %w", err)
 		}
-		fileDSN := "file:" + filepath.ToSlash(dsn) + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
+		// WAL improves concurrent readers under the single-writer MaxOpenConns(1) pool.
+		fileDSN := "file:" + filepath.ToSlash(dsn) +
+			"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)"
 		sqlDB, err = sql.Open("sqlite3", fileDSN)
 		if err != nil {
 			return nil, fmt.Errorf("open sqlite: %w", err)

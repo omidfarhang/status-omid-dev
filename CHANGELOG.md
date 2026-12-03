@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ops: production env checklist, SQLite/`status-data` backup-restore runbook, and external `/healthz` + public URL monitoring notes in `docs/deploy.md`; pin `IMAGE_TAG` and require `SECRETS_ENCRYPTION_KEY` guidance in `deploy/.env.example`; add `deploy/.env.agent.example`
 - `http.Server` sets `ReadTimeout` / `WriteTimeout` / `IdleTimeout` (in addition to existing `ReadHeaderTimeout`)
 - Public status JSON (`GET /api/public/status`) sends `Cache-Control: public, max-age=10`; Vite hashed `/assets/*` use long-lived `immutable` cache headers (HTML shell stays `no-cache`)
+- SQLite opens with `journal_mode=WAL`; retention prune batches deletes and also removes old `alert_events` / resolved incidents; migration adds `results(checked_at)` and `incidents(status, resolved_at)` indexes
+- `/healthz` (and `/api/health`) pings the database and returns `503` with `"db":"unavailable"` when the store is unreachable
 
 ## [1.2.0] - 2026-12-04
 
