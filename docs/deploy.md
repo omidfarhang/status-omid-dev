@@ -1,6 +1,6 @@
 # Build and deploy — Status
 
-Operations guide for Status **1.2.0** (control plane and agents).
+Operations guide for Status **1.3.0** (control plane and agents).
 
 **Pipeline:** GitHub Actions builds images → GHCR → server `docker compose pull && up -d` → host nginx terminates TLS.
 
@@ -44,10 +44,10 @@ Do **not** put Caddy/Traefik TLS inside this app’s Compose. Host nginx termina
 Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 
 - On push to `master`: build/push `beta` (+ short SHA)
-- On tags `v*`: build/push `latest` + the version tag (e.g. `v1.2.0`) (+ short SHA)
+- On tags `v*`: build/push `latest` + the version tag (e.g. `v1.3.0`) (+ short SHA)
 - Pull requests run tests only (no push).
 - Prefer **public** GHCR packages so the server can pull without a registry token. If private: `echo $TOKEN | docker login ghcr.io -u USER --password-stdin`.
-- **Pin `IMAGE_TAG` in production** to a release tag (e.g. `v1.2.0`) or a short SHA. Floating `latest` / `beta` is fine for casual tracking; Compose falls back to `latest` only when unset.
+- **Pin `IMAGE_TAG` in production** to a release tag (e.g. `v1.3.0`) or a short SHA. Floating `latest` / `beta` is fine for casual tracking; Compose falls back to `latest` only when unset.
 
 Dockerfiles:
 
@@ -80,7 +80,7 @@ Complete before treating an install as production:
 
 | Check | Action |
 |-------|--------|
-| Pin images | Set `IMAGE_TAG` to a release tag (e.g. `v1.2.0`) or CI short SHA — not floating `latest`/`beta` |
+| Pin images | Set `IMAGE_TAG` to a release tag (e.g. `v1.3.0`) or CI short SHA — not floating `latest`/`beta` |
 | Encrypt secrets at rest | Set `SECRETS_ENCRYPTION_KEY` (`openssl rand -base64 32`). Required for MFA / main→agent dial secrets in prod; store the key with backups |
 | Public origin | `PUBLIC_URL=https://…` and `COOKIE_SECURE` compatible (Secure forced when URL is https) |
 | First-boot gate | Set `SETUP_TOKEN` if `/admin/setup` is reachable before the first admin exists |
@@ -241,7 +241,7 @@ From a checker **outside** this deployment (UptimeRobot, a second Status, cron +
 1. `https://status.omid.dev/healthz` — expect HTTP 200 and `"db":"ok"`
 2. `https://status.omid.dev/` (or your public status page URL) — expect HTTP 200 and a sane body
 
-Alert on prolonged failure. Do not rely solely on in-process metrics (none are shipped in 1.2.0).
+Alert on prolonged failure. Do not rely solely on in-process metrics (none are shipped in 1.3.0).
 
 ## Agents (remote hosts)
 
@@ -364,7 +364,7 @@ make test
 
 Optional: build images locally with `docker build -f deploy/Dockerfile.server .` for iteration. Production path remains **pull from GHCR**.
 
-## Explicit non-goals for deploy (1.2.0)
+## Explicit non-goals for deploy (1.3.0)
 
 - Auto-SSH deploy from Actions (manual pull/up on the server)
 - TLS certificates managed inside this app’s Compose
@@ -376,5 +376,5 @@ Optional: build images locally with `docker build -f deploy/Dockerfile.server .`
 
 - [Architecture](architecture.md) — runtime components and agent protocol
 - [PRD](prd.md) — product goals and constraints
-- [Features](features.md) — 1.2.0 vs deferred capabilities
+- [Features](features.md) — 1.3.0 vs deferred capabilities
 - [SECURITY.md](../SECURITY.md) — reporting and operator hardening tips

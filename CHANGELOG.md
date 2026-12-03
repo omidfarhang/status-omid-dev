@@ -7,12 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-04
+
 ### Security
 
 - Per-IP rate limit on `GET /api/public/status` and `GET /api/public/status/{slug}`; optional nginx `limit_req` on `/api/public/` in reverse-proxy examples
 
 ### Changed
 
+- CI publishes GHCR images on `master` as `beta` and on `v*` tags as `latest` (+ version tag)
 - Ops: production env checklist, SQLite/`status-data` backup-restore runbook, and external `/healthz` + public URL monitoring notes in `docs/deploy.md`; pin `IMAGE_TAG` and require `SECRETS_ENCRYPTION_KEY` guidance in `deploy/.env.example`; add `deploy/.env.agent.example`
 - `http.Server` sets `ReadTimeout` / `WriteTimeout` / `IdleTimeout` (in addition to existing `ReadHeaderTimeout`)
 - Public status JSON (`GET /api/public/status`) sends `Cache-Control: public, max-age=10`; Vite hashed `/assets/*` use long-lived `immutable` cache headers (HTML shell stays `no-cache`)
