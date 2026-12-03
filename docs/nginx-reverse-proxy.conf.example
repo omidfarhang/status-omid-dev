@@ -4,11 +4,16 @@
 # Prerequisites:
 #   - certbot / Let's Encrypt certificates for status.omid.dev
 #   - upstream matches APP_PORT (default 8080)
+#   - this file is included from the http {} context (limit_req_zone / upstream require it)
 
 upstream status_omid_dev {
     server 127.0.0.1:8080;
     keepalive 32;
 }
+
+# Optional defense in depth for public status polls (app also rate-limits /api/public/status).
+# ~10 req/s sustained with a short burst; tune if many clients share one egress IP.
+limit_req_zone $binary_remote_addr zone=status_public_api:10m rate=10r/s;
 
 server {
     listen 80;
@@ -37,6 +42,20 @@ server {
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
     # SPA uses React inline styles; brand logos may be remote https URLs.
     add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'; upgrade-insecure-requests" always;
+
+    # Public status / branding JSON — edge rate limit (optional; comment out limit_req to disable).
+    location /api/public/ {
+        limit_req zone=status_public_api burst=40 nodelay;
+        limit_req_status 429;
+        proxy_pass http://status_omid_dev;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_read_timeout 60s;
+    }
 
     location / {
         proxy_pass http://status_omid_dev;

@@ -122,6 +122,9 @@ func main() {
 		Addr:              cfg.ListenAddr,
 		Handler:           srv.NewRouter(),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second, // headers + body (JSON 1 MiB / media ~2 MiB)
+		WriteTimeout:      60 * time.Second, // cleared on WebSocket Hijack
+		IdleTimeout:       90 * time.Second,
 	}
 
 	go func() {

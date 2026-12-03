@@ -171,6 +171,7 @@ Ship examples:
 - Let’s Encrypt paths (commented placeholders)
 - `proxy_http_version 1.1` + `Upgrade` / `Connection` for `/agent/ws`
 - Long `proxy_read_timeout` for agent sockets
+- Optional `limit_req` on `/api/public/` (zone `status_public_api`) as edge defense in depth; the Go app also rate-limits `/api/public/status` per IP — comment out `limit_req` if many clients share one egress IP
 - Security headers on the HTTPS `server`: HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (the Go app also sets these for defense in depth; HSTS at nginx is authoritative at the edge)
 
 ## Backup and restore

@@ -7,6 +7,10 @@ import (
 	"time"
 )
 
+// publicStatusRateLimit is the per-IP ceiling for GET /api/public/status(+/{slug}) per minute.
+// Default public refresh is ≥10s (~6/min); this leaves headroom for tabs and shared NATs.
+const publicStatusRateLimit = 120
+
 // ipLimiter is a simple per-IP sliding-window rate limiter.
 type ipLimiter struct {
 	mu     sync.Mutex

@@ -70,8 +70,10 @@ func (s *Server) NewRouter() http.Handler {
 		r.With(authLimit).Post("/login/mfa/webauthn/finish", s.HandleWebAuthnLoginFinish)
 		r.Post("/logout", s.HandleLogout)
 		r.Get("/me", s.HandleMe)
-		r.Get("/public/status", s.HandlePublicStatus)
-		r.Get("/public/status/{slug}", s.HandlePublicStatusBySlug)
+		// Public status is polled by browsers; per-IP limit stops abuse without blocking normal refresh.
+		publicStatusLimit := RateLimit(publicStatusRateLimit, time.Minute)
+		r.With(publicStatusLimit).Get("/public/status", s.HandlePublicStatus)
+		r.With(publicStatusLimit).Get("/public/status/{slug}", s.HandlePublicStatusBySlug)
 		r.Get("/public/branding", s.HandlePublicBranding)
 		r.Get("/auth/sso", s.HandleSSOStatus)
 		r.With(authLimit).Get("/auth/oidc/start", s.HandleOIDCStart)

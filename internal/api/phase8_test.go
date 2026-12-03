@@ -210,3 +210,33 @@ func TestLoginRateLimit(t *testing.T) {
 		t.Fatal("expected rate limit on login")
 	}
 }
+
+func TestPublicStatusRateLimit(t *testing.T) {
+	// Public status limiter is 120/min — shared across /status and /status/{slug}.
+	h := newTestServer(t)
+	const ip = "203.0.113.77:12345"
+	saw429 := false
+	for i := 0; i < 125; i++ {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/public/status", nil)
+		req.RemoteAddr = ip
+		h.ServeHTTP(rec, req)
+		if rec.Code == http.StatusTooManyRequests {
+			saw429 = true
+			break
+		}
+		if rec.Code != http.StatusOK {
+			t.Fatalf("req %d: unexpected status %d body=%s", i+1, rec.Code, rec.Body.String())
+		}
+	}
+	if !saw429 {
+		t.Fatal("expected rate limit on public status")
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/public/status/any-slug", nil)
+	req.RemoteAddr = ip
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on slug route after limit, got %d", rec.Code)
+	}
+}
