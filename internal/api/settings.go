@@ -4,9 +4,18 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/omidfarhang/status-omid-dev/internal/auth"
 )
 
+// settingKeysSecret are omitted from GET /api/settings for all roles.
+// Admins load SSO via GET /api/settings/sso (secrets redacted there).
+var settingKeysSecret = map[string]struct{}{
+	auth.SSOConfigKey: {},
+}
+
 // HandleGetSettings returns key/value settings (auth required).
+// Secret keys such as sso_config are never included; use the admin SSO endpoints instead.
 func (s *Server) HandleGetSettings(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.DB.QueryContext(r.Context(), `SELECT key, value FROM settings ORDER BY key`)
 	if err != nil {
@@ -21,6 +30,9 @@ func (s *Server) HandleGetSettings(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(&k, &v); err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to read settings")
 			return
+		}
+		if _, secret := settingKeysSecret[k]; secret {
+			continue
 		}
 		out[k] = v
 	}
