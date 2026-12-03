@@ -42,7 +42,7 @@ make test
 
 ## Deploy (production)
 
-CI builds and pushes images to GHCR on `master` / `v*` tags. On the server:
+CI publishes GHCR images: `master` → `beta`, `v*` tags → `latest` (+ version). On the server:
 
 ```bash
 cd deploy

@@ -39,7 +39,7 @@ Do not commit `bin/`, `data/`, `web/node_modules/`, or local `.env` files.
 2. Run `make test` (and exercise the UI path you touched) before opening a PR.
 3. Describe **what** changed and **why**; link related issues.
 4. For deploy/docs changes, update [`docs/deploy.md`](docs/deploy.md) or the README when behavior users rely on changes.
-5. CI must pass (SPA build + Go tests). Image publish runs only on `master` / `v*` tags.
+5. CI must pass (SPA build + Go tests). Image publish: `master` → `beta`, `v*` tags → `latest` (+ version).
 
 ## Issue reports
 

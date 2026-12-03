@@ -43,12 +43,11 @@ Do **not** put Caddy/Traefik TLS inside this app’s Compose. Host nginx termina
 
 Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 
-- On push to `master` and tags `v*`: build/push
-  - `ghcr.io/omidfarhang/status-omid-dev/server:${IMAGE_TAG:-latest}` (+ short SHA tag)
-  - `ghcr.io/omidfarhang/status-omid-dev/agent:${IMAGE_TAG:-latest}` (+ short SHA tag)
+- On push to `master`: build/push `beta` (+ short SHA)
+- On tags `v*`: build/push `latest` + the version tag (e.g. `v1.2.0`) (+ short SHA)
 - Pull requests run tests only (no push).
 - Prefer **public** GHCR packages so the server can pull without a registry token. If private: `echo $TOKEN | docker login ghcr.io -u USER --password-stdin`.
-- Production Compose references those image names; **no `--build` on the server**.
+- Production Compose defaults to `IMAGE_TAG=latest` (tagged releases). Set `IMAGE_TAG=beta` to track `master`.
 
 Dockerfiles:
 
@@ -68,7 +67,7 @@ docker compose up -d
 # Point host nginx at 127.0.0.1:$APP_PORT — see nginx-reverse-proxy.conf.example
 ```
 
-**After each merge to `master`** (wait for Actions to finish)
+**After a tagged release** (`IMAGE_TAG=latest`, default) or **to track `master`** (`IMAGE_TAG=beta` in `.env`) — wait for Actions to finish:
 
 ```bash
 cd deploy
@@ -82,7 +81,7 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | Variable | Purpose |
 |----------|---------|
 | `APP_PORT` | Host port published to loopback (default `8080`) |
-| `IMAGE_TAG` | GHCR tag (default `latest`) |
+| `IMAGE_TAG` | GHCR tag: `latest` (default, tagged releases), `beta` (`master`), or a version/`sha` |
 | `PUBLIC_URL` | `https://status.omid.dev` |
 | `COOKIE_SECURE` | Session cookie `Secure` flag. When `PUBLIC_URL` is `https`, Secure is forced on if unset; `COOKIE_SECURE=false` is rejected (fail-closed). Use `false` only with an `http` `PUBLIC_URL` (local HTTP). |
 | `SETUP_TOKEN` | Optional; when set, required to create the first admin |

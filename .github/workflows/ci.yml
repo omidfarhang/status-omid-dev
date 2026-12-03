@@ -8,7 +8,7 @@ on:
     branches: [master]
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 env:
@@ -57,15 +57,32 @@ jobs:
       - name: Image metadata
         id: meta
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
-          else
-            TAG="latest"
-          fi
           SHA_SHORT="${GITHUB_SHA::12}"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "sha=${SHA_SHORT}" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG}" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/}"
+            CHANNEL="latest"
+          else
+            VERSION="beta"
+            CHANNEL="beta"
+          fi
+          {
+            echo "version=${VERSION}"
+            echo "sha=${SHA_SHORT}"
+            echo "server_tags<<EOF"
+            echo "${IMAGE_PREFIX}/server:${CHANNEL}"
+            echo "${IMAGE_PREFIX}/server:${SHA_SHORT}"
+            if [[ "${CHANNEL}" == "latest" ]]; then
+              echo "${IMAGE_PREFIX}/server:${VERSION}"
+            fi
+            echo "EOF"
+            echo "agent_tags<<EOF"
+            echo "${IMAGE_PREFIX}/agent:${CHANNEL}"
+            echo "${IMAGE_PREFIX}/agent:${SHA_SHORT}"
+            if [[ "${CHANNEL}" == "latest" ]]; then
+              echo "${IMAGE_PREFIX}/agent:${VERSION}"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4
 
@@ -83,9 +100,7 @@ jobs:
           push: true
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/server:${{ steps.meta.outputs.tag }}
-            ${{ env.IMAGE_PREFIX }}/server:${{ steps.meta.outputs.sha }}
+          tags: ${{ steps.meta.outputs.server_tags }}
 
       - name: Build and push agent
         uses: docker/build-push-action@v7
@@ -95,6 +110,52 @@ jobs:
           push: true
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/agent:${{ steps.meta.outputs.tag }}
-            ${{ env.IMAGE_PREFIX }}/agent:${{ steps.meta.outputs.sha }}
+          tags: ${{ steps.meta.outputs.agent_tags }}
+
+  release:
+    needs: [test, publish]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build release notes from CHANGELOG
+        id: notes
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF#refs/tags/}"
+          VERSION="${TAG#v}"
+          BODY_FILE="${RUNNER_TEMP}/release-notes.md"
+
+          awk -v ver="$VERSION" '
+            BEGIN { found = 0 }
+            $0 ~ "^## \\[" ver "\\]" { found = 1; next }
+            found && $0 ~ /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > "$BODY_FILE"
+
+          if [[ ! -s "$BODY_FILE" ]]; then
+            echo "No CHANGELOG.md section found for version ${VERSION} (expected '## [${VERSION}]')" >&2
+            exit 1
+          fi
+
+          # Trim leading/trailing blank lines
+          sed -i -e :a -e '/./,$!d;/^\n*$/{$d;N;};/\n$/ba' "$BODY_FILE"
+
+          {
+            echo ""
+            echo "### Images"
+            echo ""
+            echo "- \`${IMAGE_PREFIX}/server:${TAG}\`"
+            echo "- \`${IMAGE_PREFIX}/agent:${TAG}\`"
+          } >> "$BODY_FILE"
+
+          echo "path=${BODY_FILE}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: ${{ steps.notes.outputs.path }}
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

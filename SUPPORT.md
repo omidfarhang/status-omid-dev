@@ -13,7 +13,7 @@
 ## Before opening an issue
 
 1. Search existing issues for duplicates.
-2. Confirm you are on a recent `master` build or GHCR `latest` / tagged image.
+2. Confirm you are on a recent GHCR image (`latest` for releases, `beta` for `master`, or a version tag).
 3. Collect version (git SHA or image tag), component (server vs agent), and redacted logs.
 
 This project is maintained in spare time. There is no guaranteed SLA for responses or fixes.

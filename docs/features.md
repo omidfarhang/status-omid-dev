@@ -103,7 +103,7 @@ Rules:
 
 ### Build and deploy (ops)
 
-- GitHub Actions builds `server` and `agent` images to GHCR on `master` / `v*` tags
+- GitHub Actions builds `server` and `agent` images to GHCR (`master` → `beta`, `v*` → `latest` + version)
 - Main: Docker Compose pulls images; binds `127.0.0.1:${APP_PORT:-8080}`; no production `--build` on the VPS
 - Host nginx terminates HTTPS for `status.omid.dev` (WebSocket-capable)
 - Agents: GHCR image via `docker run` (optional Compose / binary) on remote hosts with persistent local DB volume
