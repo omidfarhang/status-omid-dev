@@ -187,10 +187,23 @@ Acceptance criteria use Given / When / Then. Stories describe **1.0.0** behavior
 
 **Acceptance**
 
-- **Given** the admin configured the status page and selected checks  
+- **Given** the admin configured the default status page and selected checks  
 - **When** I open `/` (not `/admin`)  
 - **Then** I see an overall summary, per-check component rows with status, a history strip, and past incidents  
 - **And** I cannot access admin configuration from that page  
+
+### US-14e — Multiple public status pages
+
+**As** an admin, **I want** multiple public status pages with their own slugs, optional custom hosts, branding, and check sets **so that** I can publish separate surfaces (e.g. product vs infrastructure) without one shared page.
+
+**Acceptance**
+
+- **Given** I am on `/admin/status-page`  
+- **When** I create additional pages with slug, title/blurb, checks, optional logo/favicon, and optional custom host  
+- **Then** each non-default page is available at `/s/{slug}` and `GET /api/public/status/{slug}`  
+- **And** the page marked default continues to serve `/` and `GET /api/public/status`  
+- **And** a request whose `Host` / `X-Forwarded-Host` matches a page’s custom host resolves to that page at `/`  
+- **And** I can edit or delete non-default pages; the sole default page cannot be deleted until another page is marked default  
 
 ### US-14d — Status page history controls and groups
 
@@ -198,9 +211,9 @@ Acceptance criteria use Given / When / Then. Stories describe **1.0.0** behavior
 
 **Acceptance**
 
-- **Given** I am on `/admin/status-page`  
+- **Given** I am editing a status page under `/admin/status-page/:id`  
 - **When** I set refresh interval, default/allowed intervals and windows, and groups  
-- **Then** those settings persist and appear on `GET /api/public/status`  
+- **Then** those settings persist and appear on that page’s public payload  
 - **And** visitors may only select intervals/windows from the allowlist (disallowed query params fall back to defaults)  
 - **And** visitors can seek the active window earlier/later and reset to live  
 - **And** when a group has compare-agents enabled, multi-assigned checks show per-agent history strips  

@@ -4,36 +4,194 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"strings"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
-// PublicStatusOpts controls history resolution for the public payload.
+var (
+	// ErrStatusPageSlugTaken is returned when a slug collides with another page.
+	ErrStatusPageSlugTaken = errors.New("status page slug already in use")
+	// ErrStatusPageHostTaken is returned when a custom host collides with another page.
+	ErrStatusPageHostTaken = errors.New("status page custom host already in use")
+	// ErrStatusPageLastDefault is returned when deleting or unsetting the only default page.
+	ErrStatusPageLastDefault = errors.New("cannot remove the only default status page")
+)
+
+// PublicStatusOpts controls history resolution and which page to load.
 type PublicStatusOpts struct {
 	Interval string
 	Window   string
 	End      time.Time // zero = now
+	Slug     string    // when set, load that page (takes precedence over Host)
+	Host     string    // optional Host / X-Forwarded-Host; used when Slug empty
 }
 
-// GetStatusPageConfig returns title, blurb, ordered check IDs, and settings for the main status page.
+// StatusPageWriteInput is create/update payload for a status page.
+type StatusPageWriteInput struct {
+	Slug       string
+	Title      string
+	Blurb      string
+	IsDefault  bool
+	CustomHost string
+	LogoURL    string
+	FaviconURL string
+	CheckIDs   []int64
+	Settings   models.StatusPageSettings
+}
+
+// GetStatusPageConfig returns the default public status page (legacy helper).
 func (s *Store) GetStatusPageConfig(ctx context.Context) (*models.StatusPageConfig, error) {
-	var title, blurb, settingsRaw string
-	err := s.DB.QueryRowContext(ctx, `SELECT title, blurb, settings_json FROM status_page WHERE id = 1`).Scan(&title, &blurb, &settingsRaw)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return &models.StatusPageConfig{
-				Title:    "Status",
-				Blurb:    "",
-				CheckIDs: []int64{},
-				Settings: models.DefaultStatusPageSettings(),
-			}, nil
-		}
+	return s.GetDefaultStatusPage(ctx)
+}
+
+// GetDefaultStatusPage returns the page marked is_default, or the lowest-id page as fallback.
+func (s *Store) GetDefaultStatusPage(ctx context.Context) (*models.StatusPageConfig, error) {
+	cfg, err := s.getStatusPageRow(ctx, `SELECT id, slug, title, blurb, is_default, custom_host, logo_url, favicon_url, settings_json
+		FROM status_page WHERE is_default = 1 ORDER BY id ASC LIMIT 1`)
+	if err == nil {
+		return cfg, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
 		return nil, err
 	}
-	ids, err := s.statusPageCheckIDs(ctx)
+	cfg, err = s.getStatusPageRow(ctx, `SELECT id, slug, title, blurb, is_default, custom_host, logo_url, favicon_url, settings_json
+		FROM status_page ORDER BY id ASC LIMIT 1`)
+	if errors.Is(err, ErrNotFound) {
+		return &models.StatusPageConfig{
+			Slug:     "default",
+			Title:    "Status",
+			Blurb:    "",
+			IsDefault: true,
+			CheckIDs: []int64{},
+			Settings: models.DefaultStatusPageSettings(),
+		}, nil
+	}
+	return cfg, err
+}
+
+// ListStatusPages returns all status pages ordered by default first, then title.
+func (s *Store) ListStatusPages(ctx context.Context) ([]models.StatusPageConfig, error) {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT id, slug, title, blurb, is_default, custom_host, logo_url, favicon_url, settings_json
+		FROM status_page
+		ORDER BY is_default DESC, title ASC, id ASC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	type rawPage struct {
+		id, isDefaultInt                int64
+		slug, title, blurb, settingsRaw string
+		logoURL, faviconURL             string
+		customHost                      sql.NullString
+	}
+	var raw []rawPage
+	for rows.Next() {
+		var p rawPage
+		if err := rows.Scan(
+			&p.id, &p.slug, &p.title, &p.blurb, &p.isDefaultInt,
+			&p.customHost, &p.logoURL, &p.faviconURL, &p.settingsRaw,
+		); err != nil {
+			return nil, err
+		}
+		raw = append(raw, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	out := make([]models.StatusPageConfig, 0, len(raw))
+	for _, p := range raw {
+		ids, err := s.statusPageCheckIDs(ctx, p.id)
+		if err != nil {
+			return nil, err
+		}
+		if ids == nil {
+			ids = []int64{}
+		}
+		settings, err := parseStatusPageSettingsJSON(p.settingsRaw, ids)
+		if err != nil {
+			settings = models.DefaultStatusPageSettings()
+		}
+		host := ""
+		if p.customHost.Valid {
+			host = p.customHost.String
+		}
+		out = append(out, models.StatusPageConfig{
+			ID:         p.id,
+			Slug:       p.slug,
+			Title:      p.title,
+			Blurb:      p.blurb,
+			IsDefault:  p.isDefaultInt != 0,
+			CustomHost: host,
+			LogoURL:    p.logoURL,
+			FaviconURL: p.faviconURL,
+			CheckIDs:   ids,
+			Settings:   settings,
+		})
+	}
+	return out, nil
+}
+
+// GetStatusPage returns one page by id.
+func (s *Store) GetStatusPage(ctx context.Context, id int64) (*models.StatusPageConfig, error) {
+	return s.getStatusPageRow(ctx, `SELECT id, slug, title, blurb, is_default, custom_host, logo_url, favicon_url, settings_json
+		FROM status_page WHERE id = ?`, id)
+}
+
+// GetStatusPageBySlug returns one page by slug.
+func (s *Store) GetStatusPageBySlug(ctx context.Context, slug string) (*models.StatusPageConfig, error) {
+	slug = NormalizeStatusPageSlug(slug)
+	if slug == "" {
+		return nil, ErrNotFound
+	}
+	return s.getStatusPageRow(ctx, `SELECT id, slug, title, blurb, is_default, custom_host, logo_url, favicon_url, settings_json
+		FROM status_page WHERE slug = ?`, slug)
+}
+
+// GetStatusPageByHost returns the page mapped to a custom host (hostname, no port).
+func (s *Store) GetStatusPageByHost(ctx context.Context, host string) (*models.StatusPageConfig, error) {
+	host = NormalizeStatusPageHost(host)
+	if host == "" {
+		return nil, ErrNotFound
+	}
+	return s.getStatusPageRow(ctx, `SELECT id, slug, title, blurb, is_default, custom_host, logo_url, favicon_url, settings_json
+		FROM status_page WHERE lower(custom_host) = ?`, host)
+}
+
+func (s *Store) getStatusPageRow(ctx context.Context, query string, args ...any) (*models.StatusPageConfig, error) {
+	row := s.DB.QueryRowContext(ctx, query, args...)
+	cfg, err := s.scanStatusPage(ctx, row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return cfg, err
+}
+
+type statusPageScanner interface {
+	Scan(dest ...any) error
+}
+
+func (s *Store) scanStatusPage(ctx context.Context, row statusPageScanner) (*models.StatusPageConfig, error) {
+	var (
+		id                              int64
+		slug, title, blurb, settingsRaw string
+		logoURL, faviconURL             string
+		customHost                      sql.NullString
+		isDefaultInt                    int
+	)
+	err := row.Scan(&id, &slug, &title, &blurb, &isDefaultInt, &customHost, &logoURL, &faviconURL, &settingsRaw)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := s.statusPageCheckIDs(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +202,22 @@ func (s *Store) GetStatusPageConfig(ctx context.Context) (*models.StatusPageConf
 	if err != nil {
 		settings = models.DefaultStatusPageSettings()
 	}
-	return &models.StatusPageConfig{Title: title, Blurb: blurb, CheckIDs: ids, Settings: settings}, nil
+	host := ""
+	if customHost.Valid {
+		host = customHost.String
+	}
+	return &models.StatusPageConfig{
+		ID:         id,
+		Slug:       slug,
+		Title:      title,
+		Blurb:      blurb,
+		IsDefault:  isDefaultInt != 0,
+		CustomHost: host,
+		LogoURL:    logoURL,
+		FaviconURL: faviconURL,
+		CheckIDs:   ids,
+		Settings:   settings,
+	}, nil
 }
 
 func parseStatusPageSettingsJSON(raw string, published []int64) (models.StatusPageSettings, error) {
@@ -59,12 +232,12 @@ func parseStatusPageSettingsJSON(raw string, published []int64) (models.StatusPa
 	return NormalizeStatusPageSettings(parsed, published)
 }
 
-func (s *Store) statusPageCheckIDs(ctx context.Context) ([]int64, error) {
+func (s *Store) statusPageCheckIDs(ctx context.Context, pageID int64) ([]int64, error) {
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT check_id FROM status_page_checks
-		WHERE status_page_id = 1
+		WHERE status_page_id = ?
 		ORDER BY sort_order ASC, check_id ASC
-	`)
+	`, pageID)
 	if err != nil {
 		return nil, err
 	}
@@ -80,17 +253,53 @@ func (s *Store) statusPageCheckIDs(ctx context.Context) ([]int64, error) {
 	return ids, rows.Err()
 }
 
-// UpdateStatusPageConfig sets title, blurb, settings, and the ordered list of visible checks.
-func (s *Store) UpdateStatusPageConfig(ctx context.Context, cfg models.StatusPageConfig) (*models.StatusPageConfig, error) {
-	title := strings.TrimSpace(cfg.Title)
-	if title == "" {
-		title = "Status"
+// NormalizeStatusPageSlug lowercases and slugifies a page slug.
+func NormalizeStatusPageSlug(s string) string {
+	s = slugifyGroup(s)
+	if len(s) > 64 {
+		s = strings.Trim(s[:64], "-")
 	}
-	blurb := cfg.Blurb
+	return s
+}
+
+// NormalizeStatusPageHost returns a lowercase hostname without port.
+func NormalizeStatusPageHost(host string) string {
+	host = strings.TrimSpace(strings.ToLower(host))
+	if host == "" {
+		return ""
+	}
+	// X-Forwarded-Host may be a comma-separated list.
+	if i := strings.IndexByte(host, ','); i >= 0 {
+		host = strings.TrimSpace(host[:i])
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(host, ".")
+	return host
+}
+
+func normalizeStatusPageWrite(in StatusPageWriteInput) (StatusPageWriteInput, error) {
+	out := in
+	out.Title = strings.TrimSpace(in.Title)
+	if out.Title == "" {
+		out.Title = "Status"
+	}
+	out.Blurb = in.Blurb
+	out.Slug = NormalizeStatusPageSlug(in.Slug)
+	if out.Slug == "" {
+		out.Slug = NormalizeStatusPageSlug(out.Title)
+	}
+	if out.Slug == "" {
+		out.Slug = "status"
+	}
+	out.CustomHost = NormalizeStatusPageHost(in.CustomHost)
+	out.LogoURL = strings.TrimSpace(in.LogoURL)
+	out.FaviconURL = strings.TrimSpace(in.FaviconURL)
 
 	seen := map[int64]struct{}{}
-	checkIDs := make([]int64, 0, len(cfg.CheckIDs))
-	for _, checkID := range cfg.CheckIDs {
+	out.CheckIDs = make([]int64, 0, len(in.CheckIDs))
+	for _, checkID := range in.CheckIDs {
 		if checkID <= 0 {
 			continue
 		}
@@ -98,14 +307,69 @@ func (s *Store) UpdateStatusPageConfig(ctx context.Context, cfg models.StatusPag
 			continue
 		}
 		seen[checkID] = struct{}{}
-		checkIDs = append(checkIDs, checkID)
+		out.CheckIDs = append(out.CheckIDs, checkID)
 	}
+	settings, err := NormalizeStatusPageSettings(in.Settings, out.CheckIDs)
+	if err != nil {
+		return out, err
+	}
+	out.Settings = settings
+	return out, nil
+}
 
-	settings, err := NormalizeStatusPageSettings(cfg.Settings, checkIDs)
+func (s *Store) replaceStatusPageChecks(ctx context.Context, tx dbTx, pageID int64, checkIDs []int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM status_page_checks WHERE status_page_id = ?`, pageID); err != nil {
+		return err
+	}
+	order := 0
+	for _, checkID := range checkIDs {
+		var exists int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM checks WHERE id = ?`, checkID).Scan(&exists)
+		if err == sql.ErrNoRows {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO status_page_checks (status_page_id, check_id, sort_order)
+			VALUES (?, ?, ?)
+		`, pageID, checkID, order)
+		if err != nil {
+			return err
+		}
+		order++
+	}
+	return nil
+}
+
+// dbTx is the subset of *db.Tx we need (avoid import cycle noise).
+type dbTx interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	ExecInsertID(ctx context.Context, query string, args ...any) (int64, error)
+}
+
+func (s *Store) clearOtherDefaults(ctx context.Context, tx dbTx, keepID int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE status_page SET is_default = 0 WHERE id <> ? AND is_default = 1`, keepID)
+	return err
+}
+
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unique") || strings.Contains(msg, "duplicate")
+}
+
+// CreateStatusPage inserts a new public status page.
+func (s *Store) CreateStatusPage(ctx context.Context, in StatusPageWriteInput) (*models.StatusPageConfig, error) {
+	norm, err := normalizeStatusPageWrite(in)
 	if err != nil {
 		return nil, err
 	}
-	settingsJSON, err := json.Marshal(settings)
+	settingsJSON, err := json.Marshal(norm.Settings)
 	if err != nil {
 		return nil, err
 	}
@@ -116,57 +380,195 @@ func (s *Store) UpdateStatusPageConfig(ctx context.Context, cfg models.StatusPag
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	_, err = tx.ExecContext(ctx, `
-		INSERT INTO status_page (id, title, blurb, settings_json)
-		VALUES (1, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET
-			title = excluded.title,
-			blurb = excluded.blurb,
-			settings_json = excluded.settings_json
-	`, title, blurb, string(settingsJSON))
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM status_page`).Scan(&count); err != nil {
+		return nil, err
+	}
+	isDefault := norm.IsDefault || count == 0
+	defVal := 0
+	if isDefault {
+		defVal = 1
+	}
+
+	var host any
+	if norm.CustomHost != "" {
+		host = norm.CustomHost
+	}
+
+	id, err := tx.ExecInsertID(ctx, `
+		INSERT INTO status_page (slug, title, blurb, is_default, custom_host, logo_url, favicon_url, settings_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	`, norm.Slug, norm.Title, norm.Blurb, defVal, host, norm.LogoURL, norm.FaviconURL, string(settingsJSON))
+	if err != nil {
+		if isUniqueViolation(err) {
+			if strings.Contains(strings.ToLower(err.Error()), "host") {
+				return nil, ErrStatusPageHostTaken
+			}
+			return nil, ErrStatusPageSlugTaken
+		}
+		return nil, err
+	}
+	if isDefault {
+		if err := s.clearOtherDefaults(ctx, tx, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.replaceStatusPageChecks(ctx, tx, id, norm.CheckIDs); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.GetStatusPage(ctx, id)
+}
+
+// UpdateStatusPage replaces fields and check associations for a page.
+func (s *Store) UpdateStatusPage(ctx context.Context, id int64, in StatusPageWriteInput) (*models.StatusPageConfig, error) {
+	existing, err := s.GetStatusPage(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	norm, err := normalizeStatusPageWrite(in)
+	if err != nil {
+		return nil, err
+	}
+	settingsJSON, err := json.Marshal(norm.Settings)
 	if err != nil {
 		return nil, err
 	}
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM status_page_checks WHERE status_page_id = 1`); err != nil {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = tx.Rollback() }()
 
-	order := 0
-	for _, checkID := range checkIDs {
-		var exists int
-		err := tx.QueryRowContext(ctx, `SELECT 1 FROM checks WHERE id = ?`, checkID).Scan(&exists)
-		if err == sql.ErrNoRows {
-			continue
-		}
-		if err != nil {
+	isDefault := norm.IsDefault
+	if existing.IsDefault && !norm.IsDefault {
+		var others int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM status_page WHERE is_default = 1 AND id <> ?`, id).Scan(&others); err != nil {
 			return nil, err
 		}
-		_, err = tx.ExecContext(ctx, `
-			INSERT INTO status_page_checks (status_page_id, check_id, sort_order)
-			VALUES (1, ?, ?)
-		`, checkID, order)
-		if err != nil {
-			return nil, err
+		if others == 0 {
+			return nil, ErrStatusPageLastDefault
 		}
-		order++
+	}
+	defVal := 0
+	if isDefault {
+		defVal = 1
+	}
+	var host any
+	if norm.CustomHost != "" {
+		host = norm.CustomHost
 	}
 
+	_, err = tx.ExecContext(ctx, `
+		UPDATE status_page SET
+			slug = ?, title = ?, blurb = ?, is_default = ?, custom_host = ?,
+			logo_url = ?, favicon_url = ?, settings_json = ?
+		WHERE id = ?
+	`, norm.Slug, norm.Title, norm.Blurb, defVal, host, norm.LogoURL, norm.FaviconURL, string(settingsJSON), id)
+	if err != nil {
+		if isUniqueViolation(err) {
+			if strings.Contains(strings.ToLower(err.Error()), "host") {
+				return nil, ErrStatusPageHostTaken
+			}
+			return nil, ErrStatusPageSlugTaken
+		}
+		return nil, err
+	}
+	if isDefault {
+		if err := s.clearOtherDefaults(ctx, tx, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.replaceStatusPageChecks(ctx, tx, id, norm.CheckIDs); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return s.GetStatusPageConfig(ctx)
+	return s.GetStatusPage(ctx, id)
 }
 
-// PublicStatus builds the unauthenticated GitHub Status–like payload.
+// DeleteStatusPage removes a page. Refuses when it is the only page or the sole default.
+func (s *Store) DeleteStatusPage(ctx context.Context, id int64) error {
+	existing, err := s.GetStatusPage(ctx, id)
+	if err != nil {
+		return err
+	}
+	var count int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM status_page`).Scan(&count); err != nil {
+		return err
+	}
+	if count <= 1 {
+		return ErrStatusPageLastDefault
+	}
+	if existing.IsDefault {
+		return ErrStatusPageLastDefault
+	}
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM status_page WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UpdateStatusPageConfig updates the default page's content (legacy helper).
+func (s *Store) UpdateStatusPageConfig(ctx context.Context, cfg models.StatusPageConfig) (*models.StatusPageConfig, error) {
+	def, err := s.GetDefaultStatusPage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := StatusPageWriteInput{
+		Slug:       def.Slug,
+		Title:      cfg.Title,
+		Blurb:      cfg.Blurb,
+		IsDefault:  true,
+		CustomHost: def.CustomHost,
+		LogoURL:    def.LogoURL,
+		FaviconURL: def.FaviconURL,
+		CheckIDs:   cfg.CheckIDs,
+		Settings:   cfg.Settings,
+	}
+	if def.ID == 0 {
+		return s.CreateStatusPage(ctx, in)
+	}
+	return s.UpdateStatusPage(ctx, def.ID, in)
+}
+
+// ResolvePublicStatusPage picks a page from slug, host, or default.
+func (s *Store) ResolvePublicStatusPage(ctx context.Context, slug, host string) (*models.StatusPageConfig, error) {
+	slug = NormalizeStatusPageSlug(slug)
+	if slug != "" {
+		return s.GetStatusPageBySlug(ctx, slug)
+	}
+	host = NormalizeStatusPageHost(host)
+	if host != "" {
+		cfg, err := s.GetStatusPageByHost(ctx, host)
+		if err == nil {
+			return cfg, nil
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
+	}
+	return s.GetDefaultStatusPage(ctx)
+}
+
+// PublicStatus builds the unauthenticated GitHub Status–like payload for the default page.
 func (s *Store) PublicStatus(ctx context.Context, now time.Time) (*models.PublicStatus, error) {
 	return s.PublicStatusWithOpts(ctx, now, PublicStatusOpts{})
 }
 
-// PublicStatusWithOpts builds the public payload for a specific history view.
+// PublicStatusWithOpts builds the public payload for a specific page and history view.
 func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts PublicStatusOpts) (*models.PublicStatus, error) {
 	now = now.UTC()
-	cfg, err := s.GetStatusPageConfig(ctx)
+	cfg, err := s.ResolvePublicStatusPage(ctx, opts.Slug, opts.Host)
 	if err != nil {
 		return nil, err
 	}
@@ -180,8 +582,12 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 	}
 
 	out := &models.PublicStatus{
+		ID:          cfg.ID,
+		Slug:        cfg.Slug,
 		Title:       cfg.Title,
 		Blurb:       cfg.Blurb,
+		LogoURL:     cfg.LogoURL,
+		FaviconURL:  cfg.FaviconURL,
 		Components:  []models.PublicComponent{},
 		Incidents:   []models.PublicIncident{},
 		Settings:    publicViewSettings(cfg.Settings),

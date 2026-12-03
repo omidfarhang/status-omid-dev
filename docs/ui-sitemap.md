@@ -6,7 +6,7 @@ Admin and public IA for the Status **1.0.0** web UI (`web/`). Public status is a
 
 | Surface | Base path | Auth |
 |---------|-----------|------|
-| **Public status** | `/` (site root) | None |
+| **Public status** | `/` (default) · `/s/{slug}` | None |
 | **Admin app** | `/admin/*` | Session (after bootstrap) |
 | **First-run setup** | `/admin/setup` | None until first admin exists |
 | **Login** | `/admin/login` | None |
@@ -18,7 +18,7 @@ Public visitors hitting `/` see the status page. Admins use `/admin`. Unauthenti
 
 Top-level:
 
-**Overview · Checks · Agents · Incidents · Maintenance · Alerts · Status page · Users (admin) · Teams · Settings**
+**Overview · Checks · Agents · Incidents · Maintenance · Alerts · Status pages · Users (admin) · Teams · Settings**
 
 Responsive layout: usable tables and stacked panels on small screens; no separate mobile IA.
 
@@ -94,7 +94,8 @@ Calm summary home (not an ops-dense wall):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/status-page` | Title, blurb, published checks + order; refresh interval; default/allowed history intervals & windows; component groups (optional compare-agents); preview link to `/` |
+| `/admin/status-page` | List pages; create new page (slug/title) |
+| `/admin/status-page/:id` | Per-page: slug, default flag, custom host, logo/favicon, title, blurb, published checks + order; refresh/history allowlists; groups (optional compare-agents); preview `/` or `/s/{slug}` |
 
 Not a second top-level “agent status” nav item—agent page config stays under the agent.
 
@@ -116,13 +117,18 @@ Not a second top-level “agent status” nav item—agent page config stays und
 
 ---
 
-## Public status page — `/` (GitHub Status–like)
+## Public status pages — `/` and `/s/{slug}` (GitHub Status–like)
 
 Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state, per-component rows, day-level history, past incidents—not a bare badge list.
 
+- **Default page** at `/` (and `GET /api/public/status`)
+- **Named pages** at `/s/{slug}` (and `GET /api/public/status/{slug}`)
+- **Custom host** pages resolve when `Host` / `X-Forwarded-Host` matches
+
 ### Layout (main)
 
-1. **Header** — product/title from config  
+1. **Header** — optional logo + product/title from config  
+ 
 2. **Quiet toolbar** (only when useful) — group filter, allowed interval/window selects, earlier/later/live seek; URL query sync (`interval`, `window`, `end`, `group`)  
 3. **Current overall status** — single summary (e.g. all operational / degraded / major outage style wording mapped to our states) plus subtle “as of” timestamp  
 4. **Scheduled maintenance** — active and upcoming windows that affect published components (when any exist)  
@@ -163,10 +169,10 @@ Accepted IA decisions that the current UI follows:
 | S3 | Agent-to-agent as check type |
 | S4 | Incidents top-level; also surface on check |
 | S5 | Alerts = Channels + Rules |
-| S6 | One Status page nav (main); agent page under agent |
+| S6 | One Status pages nav (main); agent page under agent |
 | S7 | Theme toggle / light-dark supported |
 | S8 | Responsive admin, not a separate mobile product |
-| S9 | Nav: Overview · Checks · Agents · Incidents · Maintenance · Alerts · Status page · Users · Teams · Settings |
+| S9 | Nav: Overview · Checks · Agents · Incidents · Maintenance · Alerts · Status pages · Users · Teams · Settings |
 | S10 | Empty states with primary CTA |
 | S11 | Per-agent results on multi-assigned check detail |
 | S12 | Public page GitHub Status–like (components, day history, past incidents) |

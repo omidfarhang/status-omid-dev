@@ -57,7 +57,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
     { to: "/admin/incidents", label: "Incidents", icon: IconIncidents },
     { to: "/admin/maintenance", label: "Maintenance", icon: IconMaintenance },
     { to: "/admin/alerts", label: "Alerts", icon: IconAlerts },
-    { to: "/admin/status-page", label: "Status page", icon: IconStatusPage },
+    { to: "/admin/status-page", label: "Status pages", icon: IconStatusPage },
     ...(isAdmin ? [{ to: "/admin/users", label: "Users", icon: IconUsers } satisfies NavItem] : []),
     { to: "/admin/teams", label: "Teams", icon: IconTeams },
     ...(isAdmin ? [{ to: "/admin/settings", label: "Settings", icon: IconSettings } satisfies NavItem] : []),

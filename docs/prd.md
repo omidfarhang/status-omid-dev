@@ -24,7 +24,7 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 | G3a | Support agent-to-agent monitoring: from main, define checks where agent A probes whether it can reach agent B |
 | G4 | Dashboard: live status, latency, uptime %, incident timeline |
 | G5 | Alerts via email (SMTP) and generic webhook (Slack/Discord via webhook URL) |
-| G6 | Public read-only status page on main at `/` (GitHub Status–like) for selected checks; admin under `/admin` |
+| G6 | Public read-only status pages on main at `/` (default) and `/s/{slug}` (GitHub Status–like), optional custom Host; admin under `/admin` |
 | G6a | Optional per-agent public status page (disabled by default), served from the agent’s local database |
 | G7 | Self-hosted; agents initiate outbound control to main (NAT/firewall friendly) |
 | G8 | Agents keep a durable local store so hours of results survive main outages and replay on reconnect |

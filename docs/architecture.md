@@ -158,11 +158,11 @@ This does not require agents to open a control API to each other—only the same
 
 | Page | Where | Default | Data source |
 |------|-------|---------|-------------|
-| Main status page | Main server at **`/`** | Configured by admin | Main DB (global) |
+| Main status pages | Main server at **`/`** (default) and **`/s/{slug}`**; optional custom Host | Configured by admin | Main DB (global) |
 | Admin UI | Main server at **`/admin/*`** | Auth required | Main DB |
 | Agent status page | Each agent | **Disabled** | That agent’s local DB only |
 
-Main public page is GitHub Status–like (components, day history, past incidents)—see [ui-sitemap.md](ui-sitemap.md). Enabling an agent status page is an admin opt-in pushed in config: listen address/port, title, which of *this agent’s* checks to show.
+Main public pages are GitHub Status–like (components, day history, past incidents)—see [ui-sitemap.md](ui-sitemap.md). Enabling an agent status page is an admin opt-in pushed in config: listen address/port, title, which of *this agent’s* checks to show.
 
 ## Data model
 
@@ -181,8 +181,8 @@ Logical entities (see `internal/db/migrations` for schema):
 | `alert_channels` | SMTP, webhook endpoints |
 | `alert_rules` | What triggers which channel |
 | `alert_events` | Sent/attempted notifications for audit and dedupe |
-| `status_page` | Main public page settings |
-| `status_page_checks` | Which checks appear on main’s public page |
+| `status_page` | Public page rows (slug, default flag, optional custom_host, branding, settings) |
+| `status_page_checks` | Which checks appear on each public page |
 | Agent status-page config | Per-agent: enabled (default false), bind, title, visible check ids—pushed in agent config snapshot |
 
 **On each agent (local DB):** config meta, assigned checks, results (with acked/pending), optional local status settings.

@@ -5,7 +5,7 @@ import { api, type MeResponse, type User } from "@/lib/api";
 import { applyTheme, loadStoredTheme } from "@/lib/theme";
 import { AccountPage, OverviewPage, SettingsPage } from "@/pages/AdminPages";
 import { TeamsPage, UsersPage } from "@/pages/UsersTeams";
-import { StatusPageAdmin } from "@/pages/StatusPage";
+import { StatusPageAdmin, StatusPagesList } from "@/pages/StatusPage";
 import {
   AgentCreatePage,
   AgentDetailPage,
@@ -86,6 +86,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<PublicStatusPage />} />
+      <Route path="/s/:slug" element={<PublicStatusPage />} />
 
       <Route
         path="/admin/setup"
@@ -149,7 +150,8 @@ export default function App() {
         <Route path="incidents/:id" element={<IncidentDetailPage />} />
         <Route path="maintenance" element={<MaintenancePage />} />
         <Route path="alerts/*" element={<AlertsRoutes />} />
-        <Route path="status-page" element={<StatusPageAdmin />} />
+        <Route path="status-page" element={<StatusPagesList />} />
+        <Route path="status-page/:id" element={<StatusPageAdmin />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="teams" element={<TeamsPage />} />
         <Route path="account" element={<AccountPage />} />

@@ -275,3 +275,91 @@ func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
 		t.Fatalf("expected clamp to defaults, got iv=%s win=%s", pub.Interval, pub.Window)
 	}
 }
+
+func TestMultiStatusPagesAPI(t *testing.T) {
+	h := newTestServer(t)
+	cookie := authedClient(t, h)
+
+	body := bytes.NewBufferString(`{
+		"slug":"payments",
+		"title":"Payments",
+		"blurb":"Card rails",
+		"custom_host":"pay-status.example.com",
+		"logo_url":"https://cdn.example.com/logo.png",
+		"favicon_url":"https://cdn.example.com/favicon.ico",
+		"check_ids":[],
+		"settings":{"refresh_interval_sec":30,"default_interval":"1d","allowed_intervals":["1d"],"default_window":"90d","allowed_windows":["90d"],"groups":[]}
+	}`)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/status-pages", body)
+	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var created models.StatusPageConfig
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Slug != "payments" || created.CustomHost != "pay-status.example.com" {
+		t.Fatalf("created=%#v", created)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/status-pages", nil)
+	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status=%d", rec.Code)
+	}
+	var list []models.StatusPageConfig
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) < 2 {
+		t.Fatalf("expected >=2 pages, got %d", len(list))
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/public/status/payments", nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public by slug status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var pub models.PublicStatus
+	if err := json.Unmarshal(rec.Body.Bytes(), &pub); err != nil {
+		t.Fatal(err)
+	}
+	if pub.Title != "Payments" || pub.Slug != "payments" || pub.LogoURL == "" {
+		t.Fatalf("public=%#v", pub)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/public/status", nil)
+	req.Host = "pay-status.example.com"
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public by host status=%d", rec.Code)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &pub); err != nil {
+		t.Fatal(err)
+	}
+	if pub.ID != created.ID {
+		t.Fatalf("host resolved id=%d want %d", pub.ID, created.ID)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/public/status", nil)
+	req.Header.Set("X-Forwarded-Host", "pay-status.example.com")
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public by xfh status=%d", rec.Code)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &pub); err != nil {
+		t.Fatal(err)
+	}
+	if pub.ID != created.ID {
+		t.Fatalf("xfh resolved id=%d want %d", pub.ID, created.ID)
+	}
+}

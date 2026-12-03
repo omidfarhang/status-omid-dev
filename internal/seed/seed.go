@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -16,7 +17,7 @@ import (
 
 const (
 	settingsKey     = "demo_seeded"
-	settingsVersion = "2"
+	settingsVersion = "3"
 	demoNamePrefix  = "Demo — "
 )
 
@@ -43,7 +44,7 @@ type demoCheck struct {
 }
 
 // SeedDemo inserts demo checks, synthetic history, sample incidents, and publishes
-// them on the public status page. Idempotent via settings.demo_seeded=2.
+// three public status pages. Idempotent via settings.demo_seeded=3.
 // Caller must ensure the built-in Local agent exists.
 func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 	var out Result
@@ -189,7 +190,7 @@ func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 		}
 	}
 
-	if err := publishStatusPage(ctx, st, checkIDs); err != nil {
+	if err := publishStatusPages(ctx, st, checkIDs); err != nil {
 		return out, err
 	}
 	out.StatusPage = true
@@ -216,28 +217,83 @@ func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 	return out, nil
 }
 
-func publishStatusPage(ctx context.Context, st *store.Store, checkIDs []int64) error {
-	_, err := st.UpdateStatusPageConfig(ctx, models.StatusPageConfig{
-		Title:    "Demo Status",
-		Blurb:    "Local demo public status page — sample components, history, and incidents.",
-		CheckIDs: checkIDs,
-	})
+func publishStatusPages(ctx context.Context, st *store.Store, checkIDs []int64) error {
+	websiteIDs, networkIDs := splitDemoCheckIDs(checkIDs)
+
+	def, err := st.GetDefaultStatusPage(ctx)
 	if err != nil {
-		return fmt.Errorf("status page: %w", err)
+		return fmt.Errorf("get default status page: %w", err)
+	}
+	if _, err := st.UpdateStatusPage(ctx, def.ID, store.StatusPageWriteInput{
+		Slug:      "default",
+		Title:     "Demo Status",
+		Blurb:     "Local demo public status page — all sample components, history, and incidents.",
+		IsDefault: true,
+		CheckIDs:  checkIDs,
+		Settings:  models.DefaultStatusPageSettings(),
+	}); err != nil {
+		return fmt.Errorf("default status page: %w", err)
+	}
+
+	pages := []store.StatusPageWriteInput{
+		{
+			Slug:     "website",
+			Title:    "Demo Website",
+			Blurb:    "HTTP and TLS checks for the public website.",
+			CheckIDs: websiteIDs,
+			Settings: models.DefaultStatusPageSettings(),
+		},
+		{
+			Slug:     "network",
+			Title:    "Demo Network",
+			Blurb:    "DNS and TCP connectivity from the demo vantage.",
+			CheckIDs: networkIDs,
+			Settings: models.DefaultStatusPageSettings(),
+		},
+	}
+	for _, in := range pages {
+		existing, err := st.GetStatusPageBySlug(ctx, in.Slug)
+		if err == nil {
+			in.IsDefault = existing.IsDefault
+			in.CustomHost = existing.CustomHost
+			in.LogoURL = existing.LogoURL
+			in.FaviconURL = existing.FaviconURL
+			if _, err := st.UpdateStatusPage(ctx, existing.ID, in); err != nil {
+				return fmt.Errorf("status page %q: %w", in.Slug, err)
+			}
+			continue
+		}
+		if !errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("lookup status page %q: %w", in.Slug, err)
+		}
+		if _, err := st.CreateStatusPage(ctx, in); err != nil {
+			return fmt.Errorf("create status page %q: %w", in.Slug, err)
+		}
 	}
 	return nil
 }
 
-func repairStatusPage(ctx context.Context, st *store.Store, out *Result) error {
-	cfg, err := st.GetStatusPageConfig(ctx)
-	if err != nil {
-		return fmt.Errorf("get status page: %w", err)
+// splitDemoCheckIDs partitions seeded checks by creation order into website vs network pages.
+// Order matches SeedDemo demos: HTTP, TCP, DNS, SSL, unreachable HTTP.
+func splitDemoCheckIDs(checkIDs []int64) (website, network []int64) {
+	for i, id := range checkIDs {
+		switch i {
+		case 1, 2: // TCP, DNS
+			network = append(network, id)
+		default: // HTTP, SSL, unreachable HTTP, and any extras
+			website = append(website, id)
+		}
 	}
-	if len(cfg.CheckIDs) > 0 && cfg.Title != "" && cfg.Title != "Status" {
-		// Already customized; only bump version.
-		return nil
+	if website == nil {
+		website = []int64{}
 	}
+	if network == nil {
+		network = []int64{}
+	}
+	return website, network
+}
 
+func repairStatusPage(ctx context.Context, st *store.Store, out *Result) error {
 	checks, err := st.ListChecks(ctx, store.ListChecksFilter{})
 	if err != nil {
 		return fmt.Errorf("list checks: %w", err)
@@ -249,10 +305,27 @@ func repairStatusPage(ctx context.Context, st *store.Store, out *Result) error {
 		}
 	}
 	if len(ids) == 0 {
-		// No demo checks to publish; still allow version bump by caller.
 		return nil
 	}
-	if err := publishStatusPage(ctx, st, ids); err != nil {
+
+	pages, err := st.ListStatusPages(ctx)
+	if err != nil {
+		return fmt.Errorf("list status pages: %w", err)
+	}
+	needPublish := len(pages) < 3
+	if !needPublish {
+		def, err := st.GetDefaultStatusPage(ctx)
+		if err != nil {
+			return err
+		}
+		if len(def.CheckIDs) == 0 || def.Title == "" || def.Title == "Status" {
+			needPublish = true
+		}
+	}
+	if !needPublish {
+		return nil
+	}
+	if err := publishStatusPages(ctx, st, ids); err != nil {
 		return err
 	}
 	out.StatusPage = true

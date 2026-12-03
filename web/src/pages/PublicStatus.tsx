@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   api,
   type PublicComponent,
@@ -230,6 +230,7 @@ const selectClass = "rounded-md border px-2 py-1 text-sm";
 const selectStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
 export function PublicStatusPage() {
+  const { slug: slugParam } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<PublicStatusData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -238,6 +239,7 @@ export function PublicStatusPage() {
   const window = searchParams.get("window") ?? undefined;
   const end = searchParams.get("end") ?? undefined;
   const groupFilter = searchParams.get("group") ?? "";
+  const slug = slugParam?.trim() || undefined;
 
   useEffect(() => {
     let cancelled = false;
@@ -245,7 +247,7 @@ export function PublicStatusPage() {
 
     const load = () =>
       api
-        .publicStatus({ interval, window, end })
+        .publicStatus({ interval, window, end, slug })
         .then((d) => {
           if (cancelled) return;
           setData(d);
@@ -263,7 +265,20 @@ export function PublicStatusPage() {
       cancelled = true;
       if (timer) globalThis.clearInterval(timer);
     };
-  }, [interval, window, end]);
+  }, [interval, window, end, slug]);
+
+  useEffect(() => {
+    if (!data?.favicon_url) return;
+    const existing = document.querySelector<HTMLLinkElement>("link[data-status-favicon]");
+    const link = existing ?? document.createElement("link");
+    link.rel = "icon";
+    link.href = data.favicon_url;
+    link.dataset.statusFavicon = "1";
+    if (!existing) document.head.appendChild(link);
+    return () => {
+      link.remove();
+    };
+  }, [data?.favicon_url]);
 
   const groups: StatusPageGroup[] = data?.settings?.groups ?? [];
   const showGroupFilter = groups.length > 1;
@@ -365,9 +380,18 @@ export function PublicStatusPage() {
         <p className="mb-2 text-xs uppercase tracking-[0.2em]" style={{ color: "var(--fg-muted)" }}>
           System status
         </p>
-        <h1 className="text-4xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
-          {data?.title ?? "Status"}
-        </h1>
+        <div className="flex flex-wrap items-center gap-4">
+          {data?.logo_url ? (
+            <img
+              src={data.logo_url}
+              alt=""
+              className="h-10 w-auto max-w-[12rem] object-contain"
+            />
+          ) : null}
+          <h1 className="text-4xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+            {data?.title ?? "Status"}
+          </h1>
+        </div>
         {data?.blurb ? (
           <p className="mt-3 max-w-xl text-base" style={{ color: "var(--fg-muted)" }}>
             {data.blurb}

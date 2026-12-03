@@ -65,6 +65,7 @@ func (s *Server) NewRouter() http.Handler {
 		r.Post("/logout", s.HandleLogout)
 		r.Get("/me", s.HandleMe)
 		r.Get("/public/status", s.HandlePublicStatus)
+		r.Get("/public/status/{slug}", s.HandlePublicStatusBySlug)
 		r.Get("/auth/sso", s.HandleSSOStatus)
 		r.With(authLimit).Get("/auth/oidc/start", s.HandleOIDCStart)
 		r.With(authLimit).Get("/auth/oidc/callback", s.HandleOIDCCallback)
@@ -93,6 +94,8 @@ func (s *Server) NewRouter() http.Handler {
 			r.Get("/maintenance-windows", s.HandleListMaintenanceWindows)
 			r.Get("/maintenance-windows/{id}", s.HandleGetMaintenanceWindow)
 			r.Get("/status-page", s.HandleGetStatusPage)
+			r.Get("/status-pages", s.HandleListStatusPages)
+			r.Get("/status-pages/{id}", s.HandleGetStatusPageByID)
 			r.Get("/teams", s.HandleListTeams)
 			r.Get("/teams/{id}", s.HandleGetTeam)
 			r.Get("/users/{id}", s.HandleGetUser)
@@ -131,6 +134,9 @@ func (s *Server) NewRouter() http.Handler {
 				r.Delete("/maintenance-windows/{id}", s.HandleDeleteMaintenanceWindow)
 
 				r.Put("/status-page", s.HandlePutStatusPage)
+				r.Post("/status-pages", s.HandleCreateStatusPage)
+				r.Put("/status-pages/{id}", s.HandleUpdateStatusPage)
+				r.Delete("/status-pages/{id}", s.HandleDeleteStatusPage)
 
 				r.Get("/users", s.HandleListUsers)
 				r.Post("/users", s.HandleCreateUser)

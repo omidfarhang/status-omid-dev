@@ -64,9 +64,11 @@ Rules:
 
 ### Public status pages
 
-**Main (control plane)** — served at site root `/` (admin is `/admin`)
+**Main (control plane)** — one or more pages; default at `/`, others at `/s/{slug}` (admin is `/admin`)
 
-- Custom title, blurb; admin selects which checks appear
+- Multiple named pages, each with its own title, blurb, check selection, groups, and history allowlists
+- Public URLs by **slug** (`/s/{slug}`) and optional **custom Host** mapping (`Host` / `X-Forwarded-Host` → page); default page also at `/`
+- Optional per-page **logo** and **favicon** URLs
 - **GitHub Status–like:** overall summary, per-check component rows, history strip, past incidents with updates
 - Admin controls **refresh interval**, **default + allowed** history intervals (`realtime` / `1m` / `1h` / `1d`) and windows (`6h` / `24h` / `7d` / `30d` / `90d`)
 - Admin-defined **component groups** (optional); per-group **compare agents** expands multi-assigned checks into per-agent strips

@@ -457,12 +457,18 @@ func DefaultStatusPageSettings() StatusPageSettings {
 	}
 }
 
-// StatusPageConfig is the admin-editable main status page settings.
+// StatusPageConfig is one admin-editable public status page.
 type StatusPageConfig struct {
-	Title    string             `json:"title"`
-	Blurb    string             `json:"blurb"`
-	CheckIDs []int64            `json:"check_ids"`
-	Settings StatusPageSettings `json:"settings"`
+	ID         int64              `json:"id"`
+	Slug       string             `json:"slug"`
+	Title      string             `json:"title"`
+	Blurb      string             `json:"blurb"`
+	IsDefault  bool               `json:"is_default"`
+	CustomHost string             `json:"custom_host,omitempty"`
+	LogoURL    string             `json:"logo_url,omitempty"`
+	FaviconURL string             `json:"favicon_url,omitempty"`
+	CheckIDs   []int64            `json:"check_ids"`
+	Settings   StatusPageSettings `json:"settings"`
 }
 
 // PublicDayCell is one bucket in a component's history strip.
@@ -518,8 +524,12 @@ type PublicStatusViewSettings struct {
 
 // PublicStatus is the unauthenticated public status page payload.
 type PublicStatus struct {
+	ID                   int64                     `json:"id,omitempty"`
+	Slug                 string                    `json:"slug,omitempty"`
 	Title                string                    `json:"title"`
 	Blurb                string                    `json:"blurb"`
+	LogoURL              string                    `json:"logo_url,omitempty"`
+	FaviconURL           string                    `json:"favicon_url,omitempty"`
 	Overall              string                    `json:"overall"`
 	OverallLabel         string                    `json:"overall_label"`
 	Components           []PublicComponent         `json:"components"`

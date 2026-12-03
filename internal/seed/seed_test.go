@@ -66,15 +66,33 @@ func TestSeedDemoIdempotent(t *testing.T) {
 		}
 	}
 
-	cfg, err := st.GetStatusPageConfig(ctx)
+	pages, err := st.ListStatusPages(ctx)
 	if err != nil {
-		t.Fatalf("status page config: %v", err)
+		t.Fatalf("list status pages: %v", err)
 	}
-	if cfg.Title != "Demo Status" {
-		t.Fatalf("status page title = %q", cfg.Title)
+	if len(pages) != 3 {
+		t.Fatalf("status pages = %d, want 3", len(pages))
 	}
-	if len(cfg.CheckIDs) != first.Checks {
-		t.Fatalf("status page checks = %d, want %d", len(cfg.CheckIDs), first.Checks)
+	bySlug := map[string]models.StatusPageConfig{}
+	for _, p := range pages {
+		bySlug[p.Slug] = p
+	}
+	def := bySlug["default"]
+	if !def.IsDefault || def.Title != "Demo Status" {
+		t.Fatalf("default page = %#v", def)
+	}
+	if len(def.CheckIDs) != first.Checks {
+		t.Fatalf("default page checks = %d, want %d", len(def.CheckIDs), first.Checks)
+	}
+	if _, ok := bySlug["website"]; !ok {
+		t.Fatal("missing website status page")
+	}
+	if _, ok := bySlug["network"]; !ok {
+		t.Fatal("missing network status page")
+	}
+	if len(bySlug["website"].CheckIDs) == 0 || len(bySlug["network"].CheckIDs) == 0 {
+		t.Fatalf("expected non-empty website/network pages: website=%v network=%v",
+			bySlug["website"].CheckIDs, bySlug["network"].CheckIDs)
 	}
 
 	pub, err := st.PublicStatus(ctx, time.Now().UTC())
@@ -83,6 +101,13 @@ func TestSeedDemoIdempotent(t *testing.T) {
 	}
 	if len(pub.Components) != first.Checks {
 		t.Fatalf("public components = %d, want %d", len(pub.Components), first.Checks)
+	}
+	pubWeb, err := st.PublicStatusWithOpts(ctx, time.Now().UTC(), store.PublicStatusOpts{Slug: "website"})
+	if err != nil {
+		t.Fatalf("public website: %v", err)
+	}
+	if pubWeb.Title != "Demo Website" || len(pubWeb.Components) == 0 {
+		t.Fatalf("website public = title=%q comps=%d", pubWeb.Title, len(pubWeb.Components))
 	}
 	if len(pub.Incidents) < 1 {
 		t.Fatal("expected public incidents")
@@ -171,6 +196,13 @@ func TestSeedDemoRepairsStatusPage(t *testing.T) {
 	}
 	if res.Skipped || !res.Repaired || !res.StatusPage {
 		t.Fatalf("unexpected repair result %#v", res)
+	}
+	pages, err := st.ListStatusPages(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != 3 {
+		t.Fatalf("status pages after repair = %d, want 3", len(pages))
 	}
 	cfg, err := st.GetStatusPageConfig(ctx)
 	if err != nil {

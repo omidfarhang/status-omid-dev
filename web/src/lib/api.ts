@@ -129,8 +129,12 @@ export type PublicStatusViewSettings = {
 };
 
 export type PublicStatus = {
+  id?: number;
+  slug?: string;
   title: string;
   blurb: string;
+  logo_url?: string;
+  favicon_url?: string;
   overall: string;
   overall_label: string;
   components: PublicComponent[];
@@ -173,8 +177,26 @@ export type MaintenanceWindowInput = {
 };
 
 export type StatusPageConfig = {
+  id: number;
+  slug: string;
   title: string;
   blurb: string;
+  is_default: boolean;
+  custom_host?: string;
+  logo_url?: string;
+  favicon_url?: string;
+  check_ids: number[];
+  settings: StatusPageSettings;
+};
+
+export type StatusPageInput = {
+  slug: string;
+  title: string;
+  blurb: string;
+  is_default: boolean;
+  custom_host?: string;
+  logo_url?: string;
+  favicon_url?: string;
   check_ids: number[];
   settings: StatusPageSettings;
 };
@@ -446,17 +468,32 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
     }),
-  publicStatus: (params?: { interval?: string; window?: string; end?: string }) => {
+  publicStatus: (params?: { interval?: string; window?: string; end?: string; slug?: string }) => {
     const q = new URLSearchParams();
     if (params?.interval) q.set("interval", params.interval);
     if (params?.window) q.set("window", params.window);
     if (params?.end) q.set("end", params.end);
     const qs = q.toString();
-    return request<PublicStatus>(`/api/public/status${qs ? `?${qs}` : ""}`);
+    const slug = params?.slug?.trim();
+    const path = slug
+      ? `/api/public/status/${encodeURIComponent(slug)}`
+      : "/api/public/status";
+    return request<PublicStatus>(`${path}${qs ? `?${qs}` : ""}`);
   },
   getStatusPage: () => request<StatusPageConfig>("/api/status-page"),
-  putStatusPage: (body: StatusPageConfig) =>
+  putStatusPage: (body: StatusPageInput) =>
     request<StatusPageConfig>("/api/status-page", { method: "PUT", body: JSON.stringify(body) }),
+  listStatusPages: () => request<StatusPageConfig[]>("/api/status-pages"),
+  getStatusPageById: (id: number) => request<StatusPageConfig>(`/api/status-pages/${id}`),
+  createStatusPage: (body: StatusPageInput) =>
+    request<StatusPageConfig>("/api/status-pages", { method: "POST", body: JSON.stringify(body) }),
+  updateStatusPage: (id: number, body: StatusPageInput) =>
+    request<StatusPageConfig>(`/api/status-pages/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deleteStatusPage: (id: number) =>
+    request<{ status: string }>(`/api/status-pages/${id}`, { method: "DELETE" }),
   overview: (window = "7d") => request<Overview>(`/api/overview?window=${encodeURIComponent(window)}`),
   settings: () => request<Record<string, string>>("/api/settings"),
   patchSettings: (body: { public_url?: string; retention_days?: number; theme?: string }) =>
