@@ -77,6 +77,8 @@ type User struct {
 	CreatedAt        time.Time `json:"created_at"`
 	TeamIDs          []int64   `json:"team_ids,omitempty"`
 	HasPassword      bool      `json:"has_password"`
+	TotpEnabled      bool      `json:"totp_enabled"`
+	PasskeyCount     int       `json:"passkey_count"`
 }
 
 // IsAdmin reports whether the user has the admin role.

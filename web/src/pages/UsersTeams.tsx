@@ -1,5 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { IconMoreVertical } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
 import { api, type Team, type User } from "@/lib/api";
 
@@ -7,6 +9,182 @@ const fieldClass = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)", color: "var(--fg)" };
 
 type Ctx = { user: User; isAdmin: boolean };
+
+function Badge({ label, color }: { label: string; color: string }) {
+  return (
+    <span
+      className="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium capitalize"
+      style={{
+        color,
+        background: `color-mix(in oklab, ${color} 14%, transparent)`,
+      }}
+    >
+      {label}
+    </span>
+  );
+}
+
+function roleBadge(role: string) {
+  const color = role === "admin" ? "var(--accent)" : "var(--fg-muted)";
+  return <Badge label={role || "viewer"} color={color} />;
+}
+
+function statusBadge(disabled: boolean) {
+  return disabled ? (
+    <Badge label="disabled" color="var(--danger)" />
+  ) : (
+    <Badge label="active" color="var(--ok)" />
+  );
+}
+
+function mfaLabel(u: User): string {
+  const totp = Boolean(u.totp_enabled);
+  const passkey = (u.passkey_count ?? 0) > 0;
+  if (totp && passkey) return "both";
+  if (totp) return "totp";
+  if (passkey) return "passkey";
+  return "off";
+}
+
+function mfaBadge(u: User) {
+  const label = mfaLabel(u);
+  const color =
+    label === "off" ? "var(--fg-muted)" : label === "both" ? "var(--ok)" : "var(--accent)";
+  return <Badge label={label} color={color} />;
+}
+
+function UserRowMenu({
+  user,
+  isSelf,
+  onToggleDisabled,
+  onDelete,
+}: {
+  user: User;
+  isSelf: boolean;
+  onToggleDisabled: () => void;
+  onDelete: () => void;
+}) {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const menuWidth = 176;
+
+  useLayoutEffect(() => {
+    if (!open || !buttonRef.current) {
+      setMenuPos(null);
+      return;
+    }
+    const rect = buttonRef.current.getBoundingClientRect();
+    const left = Math.min(
+      Math.max(8, rect.right - menuWidth),
+      window.innerWidth - menuWidth - 8,
+    );
+    setMenuPos({ top: rect.bottom + 8, left });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: MouseEvent) {
+      const target = e.target as Node;
+      if (buttonRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    function onReposition() {
+      setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onReposition);
+    window.addEventListener("scroll", onReposition, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onReposition);
+      window.removeEventListener("scroll", onReposition, true);
+    };
+  }, [open]);
+
+  return (
+    <div className="flex justify-end">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-md border transition hover:opacity-90"
+        style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
+        aria-label={`Actions for ${user.username}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <IconMoreVertical size={16} />
+      </button>
+      {open && menuPos
+        ? createPortal(
+            <div
+              ref={menuRef}
+              id={menuId}
+              role="menu"
+              className="fixed z-50 w-44 overflow-hidden rounded-lg border py-1 shadow-lg"
+              style={{
+                top: menuPos.top,
+                left: menuPos.left,
+                borderColor: "var(--border)",
+                background: "var(--bg-elevated)",
+                color: "var(--fg)",
+              }}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="flex w-full px-3 py-2 text-start text-sm hover:opacity-100"
+                style={{ color: "var(--fg)" }}
+                onClick={() => {
+                  setOpen(false);
+                  navigate(`/admin/users/${user.id}`);
+                }}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="flex w-full px-3 py-2 text-start text-sm hover:opacity-100"
+                style={{ color: "var(--fg)" }}
+                onClick={() => {
+                  setOpen(false);
+                  onToggleDisabled();
+                }}
+              >
+                {user.disabled ? "Enable" : "Disable"}
+              </button>
+              {!isSelf ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full px-3 py-2 text-start text-sm hover:opacity-100"
+                  style={{ color: "var(--danger)" }}
+                  onClick={() => {
+                    setOpen(false);
+                    onDelete();
+                  }}
+                >
+                  Delete
+                </button>
+              ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
 
 export function UsersPage() {
   const { user: me, isAdmin } = useOutletContext<Ctx>();
@@ -54,16 +232,6 @@ export function UsersPage() {
     setError(null);
     try {
       await api.updateUser(u.id, { disabled: !u.disabled });
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "update failed");
-    }
-  }
-
-  async function setUserRole(u: User, next: string) {
-    setError(null);
-    try {
-      await api.updateUser(u.id, { role: next });
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "update failed");
@@ -127,14 +295,16 @@ export function UsersPage() {
       </form>
 
       <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
-        <table className="w-full min-w-[640px] text-left text-sm">
+        <table className="w-full min-w-[720px] text-left text-sm">
           <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
             <tr>
               <th className="px-4 py-3 font-medium">User</th>
+              <th className="px-4 py-3 font-medium">Email</th>
               <th className="px-4 py-3 font-medium">Role</th>
               <th className="px-4 py-3 font-medium">Provider</th>
               <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Actions</th>
+              <th className="px-4 py-3 font-medium">2Fa</th>
+              <th className="px-4 py-3 font-medium text-end">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -142,40 +312,230 @@ export function UsersPage() {
               <tr key={u.id} className="border-t" style={{ borderColor: "var(--border)" }}>
                 <td className="px-4 py-3">
                   <div className="font-medium">{u.username}</div>
-                  <div className="text-xs" style={{ color: "var(--fg-muted)" }}>
-                    {u.email || u.display_name || "—"}
-                  </div>
+                  {u.display_name ? (
+                    <div className="text-xs" style={{ color: "var(--fg-muted)" }}>
+                      {u.display_name}
+                    </div>
+                  ) : null}
                 </td>
-                <td className="px-4 py-3">
-                  <select
-                    className="rounded-md border px-2 py-1"
-                    style={fieldStyle}
-                    value={u.role}
-                    onChange={(e) => void setUserRole(u, e.target.value)}
-                  >
-                    <option value="admin">admin</option>
-                    <option value="viewer">viewer</option>
-                  </select>
+                <td className="px-4 py-3" style={{ color: u.email ? "var(--fg)" : "var(--fg-muted)" }}>
+                  {u.email || "—"}
                 </td>
-                <td className="px-4 py-3">{u.auth_provider}</td>
-                <td className="px-4 py-3">{u.disabled ? "disabled" : "active"}</td>
+                <td className="px-4 py-3">{roleBadge(u.role)}</td>
+                <td className="px-4 py-3 capitalize">{u.auth_provider}</td>
+                <td className="px-4 py-3">{statusBadge(u.disabled)}</td>
+                <td className="px-4 py-3">{mfaBadge(u)}</td>
                 <td className="px-4 py-3">
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" className="underline-offset-2 hover:underline" onClick={() => void toggleDisabled(u)}>
-                      {u.disabled ? "Enable" : "Disable"}
-                    </button>
-                    {u.id !== me.id ? (
-                      <button type="button" className="underline-offset-2 hover:underline" style={{ color: "var(--danger)" }} onClick={() => void removeUser(u)}>
-                        Delete
-                      </button>
-                    ) : null}
-                  </div>
+                  <UserRowMenu
+                    user={u}
+                    isSelf={u.id === me.id}
+                    onToggleDisabled={() => void toggleDisabled(u)}
+                    onDelete={() => void removeUser(u)}
+                  />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+export function UserEditPage() {
+  const { user: me, isAdmin } = useOutletContext<Ctx>();
+  const { id: idParam } = useParams();
+  const navigate = useNavigate();
+  const id = Number(idParam);
+  const [user, setUser] = useState<User | null>(null);
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("viewer");
+  const [disabled, setDisabled] = useState(false);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isAdmin || !id) return;
+    api
+      .getUser(id)
+      .then((u) => {
+        setUser(u);
+        setUsername(u.username);
+        setDisplayName(u.display_name || "");
+        setEmail(u.email || "");
+        setRole(u.role || "viewer");
+        setDisabled(u.disabled);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [id, isAdmin]);
+
+  if (!isAdmin) {
+    return <p style={{ color: "var(--danger)" }}>Admin role required.</p>;
+  }
+
+  async function onSave(e: FormEvent) {
+    e.preventDefault();
+    if (!user) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const body: {
+        username: string;
+        role: string;
+        email: string;
+        display_name: string;
+        disabled: boolean;
+        password?: string;
+      } = {
+        username,
+        role,
+        email,
+        display_name: displayName,
+        disabled,
+      };
+      if (password.trim()) body.password = password;
+      const updated = await api.updateUser(user.id, body);
+      setUser(updated);
+      setPassword("");
+      navigate("/admin/users");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDelete() {
+    if (!user || user.id === me.id) return;
+    if (!globalThis.confirm(`Delete user ${user.username}?`)) return;
+    setError(null);
+    try {
+      await api.deleteUser(user.id);
+      navigate("/admin/users");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "delete failed");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={user ? `Edit ${user.username}` : "Edit user"}
+        subtitle="Update profile, role, status, and optional password reset."
+        crumbs={[
+          { label: "Users", to: "/admin/users" },
+          { label: user?.username ?? `#${id}` },
+        ]}
+      />
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {!user ? (
+        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+      ) : (
+        <form
+          className="space-y-4 rounded-2xl border p-6"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+          onSubmit={(e) => void onSave(e)}
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Username</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+              />
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Display name</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Email</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Role</span>
+              <select className={fieldClass} style={fieldStyle} value={role} onChange={(e) => setRole(e.target.value)}>
+                <option value="viewer">Viewer</option>
+                <option value="admin">Admin</option>
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>Provider</span>
+              <input className={fieldClass} style={fieldStyle} value={user.auth_provider} disabled />
+            </label>
+            <label className="block text-sm">
+              <span style={{ color: "var(--fg-muted)" }}>2Fa</span>
+              <div className="mt-2">{mfaBadge(user)}</div>
+            </label>
+            <label className="block text-sm sm:col-span-2">
+              <span style={{ color: "var(--fg-muted)" }}>New password (optional)</span>
+              <input
+                className={fieldClass}
+                style={fieldStyle}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={8}
+                placeholder={user.has_password ? "Leave blank to keep current" : "Set a password"}
+              />
+            </label>
+            <label className="inline-flex items-center gap-2 text-sm sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={disabled}
+                disabled={user.id === me.id}
+                onChange={(e) => setDisabled(e.target.checked)}
+              />
+              Disabled
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+            >
+              {busy ? "Saving…" : "Save changes"}
+            </button>
+            <button
+              type="button"
+              className="rounded-md border px-4 py-2 text-sm"
+              style={{ borderColor: "var(--border)" }}
+              onClick={() => navigate("/admin/users")}
+            >
+              Cancel
+            </button>
+            {user.id !== me.id ? (
+              <button
+                type="button"
+                className="ms-auto rounded-md px-4 py-2 text-sm"
+                style={{ color: "var(--danger)" }}
+                onClick={() => void onDelete()}
+              >
+                Delete user
+              </button>
+            ) : null}
+          </div>
+        </form>
+      )}
     </div>
   );
 }

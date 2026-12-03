@@ -56,6 +56,7 @@ func (s *Store) GetUserByID(ctx context.Context, id int64) (*models.User, error)
 		return nil, err
 	}
 	_ = s.attachTeamIDs(ctx, u)
+	_ = s.attachMFAFlags(ctx, u)
 	return u, nil
 }
 
@@ -116,6 +117,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]models.User, error) {
 	}
 	for i := range out {
 		_ = s.attachTeamIDs(ctx, &out[i])
+		_ = s.attachMFAFlags(ctx, &out[i])
 	}
 	return out, nil
 }
@@ -324,6 +326,20 @@ func (s *Store) attachTeamIDs(ctx context.Context, u *models.User) error {
 	}
 	u.TeamIDs = ids
 	return rows.Err()
+}
+
+func (s *Store) attachMFAFlags(ctx context.Context, u *models.User) error {
+	totpOn, err := s.TOTPEnabled(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	u.TotpEnabled = totpOn
+	n, err := s.CountWebAuthnCredentials(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	u.PasskeyCount = n
+	return nil
 }
 
 // FindOrCreateSSOUser links or provisions a user from an SSO identity.

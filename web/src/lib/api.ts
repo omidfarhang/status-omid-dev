@@ -9,6 +9,8 @@ export type User = {
   external_subject?: string;
   disabled: boolean;
   has_password: boolean;
+  totp_enabled?: boolean;
+  passkey_count?: number;
   team_ids?: number[];
   created_at: string;
 };
@@ -473,6 +475,7 @@ export const api = {
   putSSOConfig: (body: SSOConfig) =>
     request<SSOConfig>("/api/settings/sso", { method: "PUT", body: JSON.stringify(body) }),
   listUsers: () => request<User[]>("/api/users"),
+  getUser: (id: number) => request<User>(`/api/users/${id}`),
   createUser: (body: {
     username: string;
     password: string;
