@@ -171,7 +171,7 @@ Control direction (set on the agent in admin UI):
 
 | Mode | Agent env | Network |
 |------|-----------|---------|
-| **Main → agent** (default for new) | `STATUS_CONTROL_LISTEN` + `STATUS_TOKEN` | Publish control port; main must reach `control_address` |
+| **Main → agent** (default for new) | `STATUS_CONTROL_LISTEN` + `STATUS_TOKEN` | Control listener reachable from main; prefer TLS + `https://` `control_address` |
 | **Agent → main** | `STATUS_URL` + `STATUS_TOKEN` | Outbound HTTPS/WSS to main (NAT-friendly) |
 
 Set **exactly one** of `STATUS_CONTROL_LISTEN` or `STATUS_URL`.
@@ -180,13 +180,13 @@ Agent requirements:
 
 - Persistent volume/dir for the **minimal local DB** (`DATA_DIR`, multi-hour replay)
 - For agent→main: outbound HTTPS/WSS to main
-- For main→agent: published control listen port (e.g. `8091`) reachable from main
+- For main→agent: control listen port reachable from main (prefer loopback + TLS reverse proxy; set admin `control_address` to `https://…`)
 - Optional published port **only if** the agent-local status page is enabled (off by default; configure under `/admin/agents/:id/status-page`)
 - ICMP may need `CAP_NET_RAW` / `setcap` (see below)
 
 ### `docker run` agent (preferred)
 
-Main → agent (matches UI default):
+Main → agent (matches UI default). Host publish defaults to **loopback** (SSH tunnel, same-host main, or a local TLS proxy). Inside the container the process still listens on `0.0.0.0` so Docker port mapping works. Prefer terminating TLS on the host and setting the agent’s `control_address` to `https://…`.
 
 ```bash
 docker pull ghcr.io/omidfarhang/status-omid-dev/agent:latest
@@ -196,11 +196,13 @@ docker run -d --restart unless-stopped \
   -e STATUS_TOKEN=... \
   -e DATA_DIR=/data \
   -e STATUS_RETENTION=24h \
-  -p 8091:8091 \
+  -p 127.0.0.1:8091:8091 \
   -v status-agent-data:/data \
   --cap-add=NET_RAW \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
+
+To expose the control port on a reachable interface (firewall to main only), change the publish to e.g. `-p 8091:8091`. Do not leave bare HTTP open on the public internet when you can put TLS in front instead.
 
 Agent → main (NAT-friendly):
 
@@ -245,7 +247,7 @@ sudo install -m 755 status-agent /usr/local/bin/status-agent
 sudo setcap cap_net_raw+ep /usr/local/bin/status-agent   # optional, for ICMP
 ```
 
-Environment: `STATUS_TOKEN`, plus either `STATUS_CONTROL_LISTEN` (main→agent) or `STATUS_URL` (agent→main); optional `DATA_DIR` (default `./agent-data`), optional `STATUS_RETENTION` (Go duration for local acked/unacked results, default/min `24h`, e.g. `48h`), optional `STATUS_LABELS` (JSON object reported on hello/heartbeat, e.g. `{"region":"eu"}`).
+Environment: `STATUS_TOKEN`, plus either `STATUS_CONTROL_LISTEN` (main→agent; **prefer `127.0.0.1:8091`** behind a TLS reverse proxy, and set `control_address` to `https://…`) or `STATUS_URL` (agent→main); optional `DATA_DIR` (default `./agent-data`), optional `STATUS_RETENTION` (Go duration for local acked/unacked results, default/min `24h`, e.g. `48h`), optional `STATUS_LABELS` (JSON object reported on hello/heartbeat, e.g. `{"region":"eu"}`). Use `0.0.0.0:8091` only when intentionally exposing the control listener.
 
 ### ICMP / `setcap`
 

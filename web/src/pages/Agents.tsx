@@ -21,16 +21,19 @@ function installSnippet(
   publicURL: string,
   token: string,
   direction: AgentControlDirection,
+  /** Inside the container; Docker publish needs 0.0.0.0. Prefer host bind 127.0.0.1. */
   controlListen = "0.0.0.0:8091",
 ): string {
   const base = (publicURL || window.location.origin).replace(/\/$/, "");
   if (direction === "main_to_agent") {
+    // Host publish defaults to loopback (tunnel / local TLS proxy). Inside Docker the
+    // process must still listen on 0.0.0.0 for the published port to work.
     return `docker run -d --restart unless-stopped \\
   --name status-agent \\
   -e STATUS_CONTROL_LISTEN=${controlListen} \\
   -e STATUS_TOKEN=${token} \\
   -e DATA_DIR=/data \\
-  -p 8091:8091 \\
+  -p 127.0.0.1:8091:8091 \\
   -v status-agent-data:/data \\
   --cap-add=NET_RAW \\
   ghcr.io/omidfarhang/status-omid-dev/agent:latest`;
@@ -133,7 +136,8 @@ function TokenReveal({
           <code>.env.agent</code>, or the agent binary with{" "}
           {direction === "main_to_agent" ? (
             <>
-              <code>STATUS_CONTROL_LISTEN</code>, <code>STATUS_TOKEN</code>
+              <code>STATUS_CONTROL_LISTEN</code> (prefer{" "}
+              <code>127.0.0.1:8091</code> behind a TLS proxy), <code>STATUS_TOKEN</code>
             </>
           ) : (
             <>
@@ -142,8 +146,16 @@ function TokenReveal({
           )}
           , optional <code>DATA_DIR</code> (default <code>./agent-data</code>), optional{" "}
           <code>STATUS_RETENTION</code> (default/min <code>24h</code>), and optional{" "}
-          <code>STATUS_LABELS</code> (JSON object). ICMP checks may need{" "}
-          <code>setcap cap_net_raw+ep</code> on the binary (or{" "}
+          <code>STATUS_LABELS</code> (JSON object).
+          {direction === "main_to_agent" ? (
+            <>
+              {" "}
+              The snippet publishes control on host loopback; for remote main use a TLS
+              reverse proxy and set control address to <code>https://…</code>, or publish a
+              reachable interface and firewall it.
+            </>
+          ) : null}{" "}
+          ICMP checks may need <code>setcap cap_net_raw+ep</code> on the binary (or{" "}
           <code>--cap-add=NET_RAW</code> for Docker). See{" "}
           <a
             href="https://github.com/omidfarhang/status-omid-dev/blob/master/docs/deploy.md"
@@ -317,11 +329,13 @@ function AgentForm({
               setControlTouched(true);
               setForm({ ...form, control_address: e.target.value });
             }}
-            placeholder="host:8091 or http://host:8091"
+            placeholder="https://agent.example:8091"
             required
           />
           <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-            Address main uses to reach this agent&apos;s control listener. Prefills from probe
+            Address main uses to reach this agent&apos;s control listener. Prefer{" "}
+            <code>https://</code> (TLS reverse proxy in front of loopback listen). Also
+            accepts <code>host:8091</code> / <code>http://…</code>. Prefills from probe
             address when empty.
           </span>
         </label>

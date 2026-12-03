@@ -95,7 +95,7 @@ Rules:
 - Roles: **admin** (full) and **viewer** (read-only dashboard); mutations require admin
 - Optional **teams** with membership; checks/agents may be owned by a team (unowned = visible to all signed-in users)
 - SSO via **OIDC** and/or **SAML** (Settings → SSO); JIT user provisioning; optional disable of local password login
-- Password change from Account (local accounts) rotates the session and revokes other sessions; admin password reset also clears sessions; login and agent rate limits
+- Password change from Account (local accounts) rotates the session and revokes other sessions; admin password reset also clears sessions; login, main `/agent`, and inbound agent-control rate limits
 - Local **2FA** for password users: **TOTP** (Google Authenticator / Authy) and **passkeys** (WebAuthn); recovery codes; required after password at login when enrolled (SSO path relies on IdP MFA)
 - Agent enrollment tokens (shown at create/rotate; hashed at rest)
 - TLS at **host nginx** (see [deploy.md](deploy.md))

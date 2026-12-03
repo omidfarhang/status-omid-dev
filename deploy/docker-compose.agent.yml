@@ -29,8 +29,10 @@ services:
     cap_add:
       - NET_RAW
     # Required when using STATUS_CONTROL_LISTEN (main→agent).
+    # Prefer host loopback + TLS reverse proxy; set control_address to https://...
+    # Inside the container still use STATUS_CONTROL_LISTEN=0.0.0.0:8091 for publish.
     # ports:
-    #   - "${CONTROL_PORT:-8091}:8091"
+    #   - "127.0.0.1:${CONTROL_PORT:-8091}:8091"
     # Uncomment when the agent status page is enabled and listens on 0.0.0.0:8090.
     # Prefer binding the page to 127.0.0.1 inside the agent config when possible.
     # ports:

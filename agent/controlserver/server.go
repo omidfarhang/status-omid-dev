@@ -42,6 +42,10 @@ type Server struct {
 	OnConfig     func()
 	OnStatusPage func(models.AgentStatusPageConfig)
 
+	// RateLimit and RateWindow override the default per-IP control HTTP limits when > 0.
+	RateLimit  int
+	RateWindow time.Duration
+
 	mu       sync.Mutex
 	ws       *websocket.Conn
 	wsLive   bool
@@ -50,7 +54,13 @@ type Server struct {
 	listener net.Listener
 }
 
-// New builds an inbound control server. listenAddr is host:port (e.g. 0.0.0.0:8091).
+// DefaultListenAddr is the recommended STATUS_CONTROL_LISTEN bind (loopback).
+// Prefer a TLS reverse proxy in front and set control_address to https://....
+// Use 0.0.0.0 only when intentionally exposing the control port (e.g. Docker
+// publish); restrict with host bind / firewall.
+const DefaultListenAddr = "127.0.0.1:8091"
+
+// New builds an inbound control server. listenAddr is host:port (prefer 127.0.0.1:8091).
 func New(listenAddr, token, version string, st *store.Store) (*Server, error) {
 	addr := strings.TrimSpace(listenAddr)
 	if addr == "" {
@@ -112,6 +122,16 @@ func (s *Server) Start(ctx context.Context) {
 	mux.HandleFunc("/control/ack", s.requireAuth(s.handleAck))
 	mux.HandleFunc("/control/hello", s.requireAuth(s.handleHello))
 
+	limit := s.RateLimit
+	if limit <= 0 {
+		limit = defaultRateLimit
+	}
+	window := s.RateWindow
+	if window <= 0 {
+		window = defaultRateWindow
+	}
+	handler := rateLimit(limit, window, mux)
+
 	ln, err := net.Listen("tcp", s.ListenAddr)
 	if err != nil {
 		log.Printf("agent control: listen %s: %v", s.ListenAddr, err)
@@ -120,7 +140,7 @@ func (s *Server) Start(ctx context.Context) {
 	s.mu.Lock()
 	s.listener = ln
 	s.httpSrv = &http.Server{
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	srv := s.httpSrv

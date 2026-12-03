@@ -72,7 +72,7 @@ flowchart TB
 - Main is the **source of truth** for check definitions and alert config; agents store a **cache** of their assigned config plus local results.
 - Agents authenticate with enrollment tokens (bearer on both directions).
 - Each remote agent has a **control direction**:
-  - **`main_to_agent` (default for new agents)** — main dials the agent’s control listener (`control_address`). The agent must expose that port to main (not NAT-friendly unless port-forwarded).
+  - **`main_to_agent` (default for new agents)** — main dials the agent’s control listener (`control_address`). Prefer loopback listen + TLS reverse proxy and an `https://` address; bare `0.0.0.0` publish is intentional exposure only (not NAT-friendly unless port-forwarded).
   - **`agent_to_main`** — agent dials main outbound (works behind NAT/firewalls). Existing agents keep this mode after upgrade.
 - Main public status page is unauthenticated read-only; admin UI requires session auth.
 - Local password login can require a second factor (TOTP and/or WebAuthn passkey) when enrolled; SSO sessions rely on the IdP.
@@ -109,7 +109,7 @@ Both directions prefer WebSocket and fall back to HTTP. Message kinds and config
 2. Main `GET /control/results` then `POST /control/ack`.
 3. Successful contact updates agent `last_seen` / online on main.
 
-`control_address` is separate from `probe_address` (reachability). The UI prefills control address from probe address when empty. Main stores `token_secret` (envelope-encrypted when `SECRETS_ENCRYPTION_KEY` is set) so it can dial; rotate the token if switching an older agent to main→agent.
+`control_address` is separate from `probe_address` (reachability). Prefer `https://host…` (WSS); bare `host:port` still defaults to HTTP for compatibility. The UI prefills control address from probe address when empty. Main stores `token_secret` (envelope-encrypted when `SECRETS_ENCRYPTION_KEY` is set) so it can dial; rotate the token if switching an older agent to main→agent. The agent control listener rate-limits HTTP per client IP.
 
 **Latency target:** config changes visible in under 5 seconds on healthy WS; ≤ 60 seconds on HTTP fallback.
 
