@@ -478,6 +478,7 @@ type FormState = {
   dns_name: string;
   record_type: string;
   expected: string;
+  dns_server: string;
   // ssl
   warn_days: number;
   crit_days: number;
@@ -509,6 +510,7 @@ const emptyForm = (localAgentId?: number): FormState => ({
   dns_name: "",
   record_type: "A",
   expected: "",
+  dns_server: "",
   warn_days: 30,
   crit_days: 7,
   target_agent_id: 0,
@@ -624,6 +626,7 @@ function toInput(form: FormState): CheckInput {
         name: form.dns_name,
         record_type: form.record_type,
         expected: form.expected || undefined,
+        server: form.dns_server.trim() || undefined,
       };
       break;
     case "ssl":
@@ -1238,12 +1241,13 @@ function CheckForm({
       {form.type === "dns" ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm sm:col-span-2">
-            Name
+            Hostname to resolve
             <input
               className={field}
               style={fieldStyle}
               value={form.dns_name}
               onChange={(e) => setForm({ ...form, dns_name: e.target.value })}
+              placeholder="e.g. example.com"
               required
             />
           </label>
@@ -1270,6 +1274,16 @@ function CheckForm({
               value={form.expected}
               onChange={(e) => setForm({ ...form, expected: e.target.value })}
               placeholder="Exact match against one returned record"
+            />
+          </label>
+          <label className="block text-sm sm:col-span-2">
+            Resolver (optional)
+            <input
+              className={field}
+              style={fieldStyle}
+              value={form.dns_server}
+              onChange={(e) => setForm({ ...form, dns_server: e.target.value })}
+              placeholder="e.g. 1.1.1.1 or 8.8.8.8:53 — blank uses the agent’s system resolver"
             />
           </label>
         </div>
@@ -1588,6 +1602,7 @@ export function CheckEditPage() {
           dns_name: String(cfg.name ?? ""),
           record_type: String(cfg.record_type ?? "A"),
           expected: String(cfg.expected ?? ""),
+          dns_server: String(cfg.server ?? ""),
           warn_days: Number(cfg.warn_days ?? 30),
           crit_days: Number(cfg.crit_days ?? 7),
           target_agent_id: Number(cfg.target_agent_id ?? 0),
