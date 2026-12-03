@@ -249,7 +249,7 @@ HTTP, TCP, DNS, and SSL must work without this capability.
 - Rate-limit agent and login endpoints to reduce abuse.
 - Agent status page: off by default; when enabled, expose only read-only status; do not serve admin APIs or tokens on that listener.
 
-## Future architecture (out of 1.0.0)
+## Future architecture (out of 1.1.0)
 
 - First-class chat integrations beyond webhooks
 - Horizontal result storage (object store / TSDB) for very long retention

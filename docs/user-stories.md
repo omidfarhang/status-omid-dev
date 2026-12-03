@@ -1,6 +1,6 @@
 # User Stories — Status
 
-Acceptance criteria use Given / When / Then. Stories describe **1.0.0** behavior and are useful for regression / QA unless marked **Later**.
+Acceptance criteria use Given / When / Then. Stories describe **1.1.0** behavior and are useful for regression / QA unless marked **Later**.
 
 ## Agents and enrollment
 

@@ -2,7 +2,7 @@
 
 Self-hosted uptime and network status monitoring from a single control plane, with agents on remote hosts.
 
-This document defines **Status 1.0.0**. Implementation lives in this repository; see [architecture.md](architecture.md) and [deploy.md](deploy.md) for how it runs.
+This document defines **Status 1.1.0**. Implementation lives in this repository; see [architecture.md](architecture.md) and [deploy.md](deploy.md) for how it runs.
 
 ## Problem
 
@@ -26,10 +26,10 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 | G5 | Alerts via email (SMTP) and generic webhook (Slack/Discord via webhook URL) |
 | G6 | Public read-only status pages on main at `/` (default) and `/s/{slug}` (GitHub Status–like), optional custom Host; admin under `/admin` |
 | G6a | Optional per-agent public status page (disabled by default), served from the agent’s local database |
-| G7 | Self-hosted; agents initiate outbound control to main (NAT/firewall friendly) |
+| G7 | Self-hosted; per-agent control direction — agent→main (NAT/firewall friendly) or main→agent |
 | G8 | Agents keep a durable local store so hours of results survive main outages and replay on reconnect |
 
-## Non-goals (1.0.0)
+## Non-goals (1.1.0)
 
 - Full APM, application metrics, or log aggregation (not a Datadog replacement)
 - Synthetic browser scripts / full user-journey automation (HTTP request chains are supported; browser automation is not)
@@ -74,13 +74,13 @@ Comparable products for framing: Uptime Kuma (single-node UX), Prometheus blackb
 - Main runs in Docker Compose on Linux; agents via GHCR image or binary/systemd on remote hosts
 - TLS termination at **host nginx** (not inside app Compose); WebSocket-aware proxy to the published localhost port
 - ICMP may require `CAP_NET_RAW` or elevated privileges; HTTP/TCP/DNS must remain usable without it
-- Agents always initiate outbound **control** connections to main (NAT-friendly)
+- Control direction is per-agent: **agent→main** (outbound, NAT-friendly) or **main→agent** (main dials `control_address`)
 - Main is the source of truth for check definitions; agents cache assigned config and store results locally
 - An agent may optionally listen for an inbound **status page** only; that listener is off by default and is not a control channel from main
 
 ## Related docs
 
-- [Feature list](features.md) — 1.0.0 vs later
+- [Feature list](features.md) — 1.1.0 vs later
 - [Architecture](architecture.md) — components and agent protocol
 - [User stories](user-stories.md) — acceptance criteria
 - [UI sitemap](ui-sitemap.md) — admin + public IA
