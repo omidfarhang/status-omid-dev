@@ -425,10 +425,14 @@ const (
 const (
 	StatusIntervalRealtime = "realtime"
 	StatusInterval1m       = "1m"
+	StatusInterval5m       = "5m"
+	StatusInterval15m      = "15m"
 	StatusInterval1h       = "1h"
 	StatusInterval1d       = "1d"
 
+	StatusWindow1h  = "1h"
 	StatusWindow6h  = "6h"
+	StatusWindow12h = "12h"
 	StatusWindow24h = "24h"
 	StatusWindow7d  = "7d"
 	StatusWindow30d = "30d"
@@ -528,6 +532,7 @@ type PublicStatusViewSettings struct {
 	DefaultWindow      string            `json:"default_window"`
 	AllowedWindows     []string          `json:"allowed_windows"`
 	Groups             []StatusPageGroup `json:"groups"`
+	RetentionDays      int               `json:"retention_days,omitempty"`
 }
 
 // PublicStatus is the unauthenticated public status page payload.

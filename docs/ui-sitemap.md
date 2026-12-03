@@ -135,11 +135,11 @@ Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state,
 
 1. **Header** — optional logo + product/title from config  
  
-2. **Quiet toolbar** (only when useful) — group filter, allowed interval/window selects, earlier/later/live seek; URL query sync (`interval`, `window`, `end`, `group`)  
+2. **Quiet toolbar** — group filter when multiple groups; interval/window selects from allowlist (windows filtered by active interval max); earlier/later/live seek pages by one window within retention; URL query sync (`interval`, `window`, `end`, `group`)  
 3. **Current overall status** — single summary (e.g. all operational / degraded / major outage style wording mapped to our states) plus subtle “as of” timestamp  
 4. **Scheduled maintenance** — active and upcoming windows that affect published components (when any exist)  
 5. **Component list** — grouped by admin sections when configured; each check as a row: name, current status, history strip for the active interval/window; optional nested **by agent** strips when the group has compare-agents  
-6. **Uptime history** — green / incident / no-data cells at the chosen resolution; hover for bucket detail  
+6. **Uptime history** — full-width green / incident / no-data cells at the chosen resolution (no horizontal scroll); hover for bucket detail; seek moves the visible window through time  
 7. **Past incidents** — reverse-chronological, grouped by day (filtered to the selected group when active), with status updates when stored  
 
 No admin chrome. No login. Charts here are status-history strips + incident narrative, not admin analytics.

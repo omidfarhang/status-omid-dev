@@ -112,10 +112,13 @@
     },
     "windows": {
       "60m": "Last 60 min",
+      "1h": "Last 1 hour",
       "6h": "Last 6 hours",
+      "12h": "Last 12 hours",
       "24h": "Last 24 hours",
       "7d": "Last 7 days",
-      "30d": "Last 30 days"
+      "30d": "Last 30 days",
+      "90d": "Last 90 days"
     },
     "states": {
       "all": "All states",

@@ -128,6 +128,7 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 			DefaultWindow:      settings.DefaultWindow,
 			AllowedWindows:     settings.AllowedWindows,
 			Groups:             []models.StatusPageGroup{},
+			RetentionDays:      retentionDays,
 		},
 		Interval:    interval,
 		Window:      window,
@@ -177,10 +178,16 @@ func localComponentStatus(latest *Result, c models.Check) (status, state string)
 	return models.PublicMajorOutage, models.StateDown
 }
 
+const historyStripCellCap = 2200
+
 func historyBucketDuration(interval string) time.Duration {
 	switch interval {
 	case models.StatusInterval1m, models.StatusIntervalRealtime:
 		return time.Minute
+	case models.StatusInterval5m:
+		return 5 * time.Minute
+	case models.StatusInterval15m:
+		return 15 * time.Minute
 	case models.StatusInterval1h:
 		return time.Hour
 	default:
@@ -193,6 +200,12 @@ func truncateBucket(t time.Time, interval string) time.Time {
 	switch interval {
 	case models.StatusInterval1m, models.StatusIntervalRealtime:
 		return t.Truncate(time.Minute)
+	case models.StatusInterval5m:
+		t = t.Truncate(time.Minute)
+		return t.Add(-time.Duration(t.Minute()%5) * time.Minute)
+	case models.StatusInterval15m:
+		t = t.Truncate(time.Minute)
+		return t.Add(-time.Duration(t.Minute()%15) * time.Minute)
 	case models.StatusInterval1h:
 		return t.Truncate(time.Hour)
 	default:
@@ -277,7 +290,7 @@ func (s *Store) historyStrip(
 			}
 		}
 		out = append(out, cell)
-		if len(out) >= 1000 {
+		if len(out) >= historyStripCellCap {
 			break
 		}
 	}

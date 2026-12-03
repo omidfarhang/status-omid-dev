@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { ThemeCycleButton } from "@/components/ThemeCycleButton";
 import {
   api,
+  nearestWindowUnderMax,
+  sortStatusIntervals,
+  STATUS_INTERVAL_MAX_WINDOW_MS,
+  statusWindowMs,
+  windowsForInterval,
   type PublicComponent,
   type PublicDayCell,
   type PublicIncident,
@@ -75,20 +81,7 @@ function formatBucket(date: string): string {
 }
 
 function parseWindowMs(window: string): number {
-  switch (window) {
-    case "6h":
-      return 6 * 3600_000;
-    case "24h":
-      return 24 * 3600_000;
-    case "7d":
-      return 7 * 24 * 3600_000;
-    case "30d":
-      return 30 * 24 * 3600_000;
-    case "90d":
-      return 90 * 24 * 3600_000;
-    default:
-      return 24 * 3600_000;
-  }
+  return statusWindowMs(window);
 }
 
 function groupIncidentsByDay(incidents: PublicIncident[]): { day: string; items: PublicIncident[] }[] {
@@ -110,24 +103,47 @@ function HistoryStrip({
   rangeLabel: { start: string; end: string };
 }) {
   const { t } = useTranslation();
-  const [hover, setHover] = useState<PublicDayCell | null>(null);
+  const [tip, setTip] = useState<{ cell: PublicDayCell; x: number; y: number } | null>(null);
+
+  const showTip = (cell: PublicDayCell, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const pad = 8;
+    const x = Math.min(Math.max(r.left + r.width / 2, pad), window.innerWidth - pad);
+    setTip({ cell, x, y: r.top });
+  };
+
+  const hideTip = () => setTip(null);
+
+  useEffect(() => {
+    if (!tip) return;
+    const clear = () => setTip(null);
+    window.addEventListener("scroll", clear, true);
+    window.addEventListener("resize", clear);
+    return () => {
+      window.removeEventListener("scroll", clear, true);
+      window.removeEventListener("resize", clear);
+    };
+  }, [tip]);
 
   return (
     <div className="relative">
-      <div className="flex gap-px overflow-x-auto" aria-label={t("public.uptimeHistory")}>
+      <div
+        className="flex w-full gap-px"
+        aria-label={t("public.uptimeHistory")}
+        onMouseLeave={hideTip}
+      >
         {cells.map((cell) => (
           <button
             key={cell.date}
             type="button"
-            className="h-8 w-[5px] shrink-0 rounded-[1px] transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1"
+            className="h-8 min-w-0 flex-1 rounded-[1px] transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1"
             style={{ background: dayColor(cell.status) }}
-            title={`${formatBucket(cell.date)} — ${cell.status}${
+            aria-label={`${formatBucket(cell.date)} — ${cell.status}${
               cell.uptime_pct != null ? ` (${cell.uptime_pct.toFixed(1)}%)` : ""
             }`}
-            onMouseEnter={() => setHover(cell)}
-            onMouseLeave={() => setHover(null)}
-            onFocus={() => setHover(cell)}
-            onBlur={() => setHover(null)}
+            onMouseEnter={(e) => showTip(cell, e.currentTarget)}
+            onFocus={(e) => showTip(cell, e.currentTarget)}
+            onBlur={hideTip}
           />
         ))}
       </div>
@@ -135,24 +151,35 @@ function HistoryStrip({
         <span>{rangeLabel.start}</span>
         <span>{rangeLabel.end}</span>
       </div>
-      {hover ? (
-        <div
-          className="pointer-events-none absolute start-0 top-full z-10 mt-1 rounded-md border px-2 py-1 text-xs shadow-sm"
-          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)", color: "var(--fg)" }}
-        >
-          <div className="font-medium">{formatBucket(hover.date)}</div>
-          <div style={{ color: "var(--fg-muted)" }}>
-            {hover.status === "no_data"
-              ? t("public.unknown")
-              : hover.status === "incident"
-                ? `${t("overview.incidents")}${hover.incident_count ? ` ×${hover.incident_count}` : ""}`
-                : t("public.operational")}
-            {hover.uptime_pct != null
-              ? ` · ${t("public.uptimePct", { pct: hover.uptime_pct.toFixed(1) })}`
-              : ""}
-          </div>
-        </div>
-      ) : null}
+      {tip
+        ? createPortal(
+            <div
+              className="pointer-events-none fixed z-50 max-w-xs rounded-md border px-2 py-1 text-xs shadow-md"
+              style={{
+                left: tip.x,
+                top: tip.y - 8,
+                transform: "translate(-50%, -100%)",
+                borderColor: "var(--border)",
+                background: "var(--bg-elevated)",
+                color: "var(--fg)",
+              }}
+              role="tooltip"
+            >
+              <div className="font-medium whitespace-nowrap">{formatBucket(tip.cell.date)}</div>
+              <div style={{ color: "var(--fg-muted)" }}>
+                {tip.cell.status === "no_data"
+                  ? t("public.unknown")
+                  : tip.cell.status === "incident"
+                    ? `${t("overview.incidents")}${tip.cell.incident_count ? ` ×${tip.cell.incident_count}` : ""}`
+                    : t("public.operational")}
+                {tip.cell.uptime_pct != null
+                  ? ` · ${t("public.uptimePct", { pct: tip.cell.uptime_pct.toFixed(1) })}`
+                  : ""}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
@@ -289,12 +316,27 @@ export function PublicStatusPage() {
   }, [interval, window, end, slug]);
 
   const groups: StatusPageGroup[] = data?.settings?.groups ?? [];
+  const activeInterval = data?.interval ?? interval ?? data?.settings?.default_interval ?? "1d";
+  const activeWindow = data?.window ?? window ?? data?.settings?.default_window ?? "90d";
+  const intervalChoices = useMemo(() => {
+    const allowed = data?.settings?.allowed_intervals ?? [];
+    return sortStatusIntervals(allowed.length ? allowed : [activeInterval]);
+  }, [data?.settings?.allowed_intervals, activeInterval]);
+  const windowChoices = useMemo(() => {
+    const allowed = data?.settings?.allowed_windows ?? [];
+    return windowsForInterval(allowed.length ? allowed : [activeWindow], activeInterval);
+  }, [data?.settings?.allowed_windows, activeInterval, activeWindow]);
   const showGroupFilter = groups.length > 1;
-  const showInterval = (data?.settings?.allowed_intervals?.length ?? 0) > 1;
-  const showWindow = (data?.settings?.allowed_windows?.length ?? 0) > 1;
-  const canSeek = Boolean(end) || (data?.window != null && data.window !== "90d");
-  const showToolbar = showGroupFilter || showInterval || showWindow || canSeek;
-
+  const showInterval = intervalChoices.length > 1;
+  const showWindow = windowChoices.length > 1;
+  const retentionDays = data?.settings?.retention_days ?? 30;
+  const canSeekBack = useMemo(() => {
+    const endAt = end ? new Date(end) : data?.end ? new Date(data.end) : new Date();
+    const winMs = parseWindowMs(activeWindow);
+    const nextEnd = endAt.getTime() - winMs;
+    const retentionStart = Date.now() - retentionDays * 24 * 3600_000;
+    return nextEnd + winMs > retentionStart + 60_000;
+  }, [end, data?.end, activeWindow, retentionDays]);
   const activeCheckIds = useMemo(() => {
     if (!groupFilter) return null;
     const g = groups.find((x) => x.id === groupFilter);
@@ -373,13 +415,30 @@ export function PublicStatusPage() {
       return;
     }
     const base = end ? new Date(end) : data?.end ? new Date(data.end) : new Date();
-    const ms = parseWindowMs(data?.window ?? window ?? "24h");
+    const ms = parseWindowMs(activeWindow);
     const next = new Date(base.getTime() + dir * ms);
     if (next.getTime() >= Date.now() - 60_000) {
       patchParams({ end: null });
       return;
     }
+    if (dir < 0) {
+      const retentionStart = Date.now() - retentionDays * 24 * 3600_000;
+      if (next.getTime() < retentionStart) {
+        patchParams({ end: new Date(Math.max(retentionStart + ms, next.getTime())).toISOString() });
+        return;
+      }
+    }
     patchParams({ end: next.toISOString() });
+  };
+
+  const onIntervalChange = (nextInterval: string) => {
+    const allowed = data?.settings?.allowed_windows ?? [];
+    const maxMs = STATUS_INTERVAL_MAX_WINDOW_MS[nextInterval] ?? 90 * 24 * 3600_000;
+    const current = window ?? data?.window ?? data?.settings?.default_window ?? "90d";
+    const nextWindow = nearestWindowUnderMax(allowed.length ? allowed : [current], maxMs, current);
+    const patch: Record<string, string | null> = { interval: nextInterval };
+    if (nextWindow !== current) patch.window = nextWindow;
+    patchParams(patch);
   };
 
   return (
@@ -419,87 +478,86 @@ export function PublicStatusPage() {
         <p style={{ color: "var(--fg-muted)" }}>{t("loading")}</p>
       ) : (
         <>
-          {showToolbar ? (
-            <div
-              className="mb-6 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm"
-              style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-            >
-              {showGroupFilter ? (
-                <select
-                  className={selectClass}
-                  style={selectStyle}
-                  value={groupFilter}
-                  aria-label={t("public.group")}
-                  onChange={(e) => patchParams({ group: e.target.value || null })}
-                >
-                  <option value="">{t("public.allGroups")}</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-              {showInterval ? (
-                <select
-                  className={selectClass}
-                  style={selectStyle}
-                  value={interval ?? data.interval}
-                  aria-label={t("public.interval")}
-                  onChange={(e) => patchParams({ interval: e.target.value })}
-                >
-                  {data.settings.allowed_intervals.map((iv) => (
-                    <option key={iv} value={iv}>
-                      {iv}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-              {showWindow ? (
-                <select
-                  className={selectClass}
-                  style={selectStyle}
-                  value={window ?? data.window}
-                  aria-label={t("public.window")}
-                  onChange={(e) => patchParams({ window: e.target.value })}
-                >
-                  {data.settings.allowed_windows.map((w) => (
-                    <option key={w} value={w}>
-                      {w}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-              <div className="ms-auto flex items-center gap-1">
-                <button
-                  type="button"
-                  className="rounded border px-2 py-1 text-xs"
-                  style={{ borderColor: "var(--border)" }}
-                  onClick={() => seek(-1)}
-                >
-                  {t("public.earlier")}
-                </button>
-                <button
-                  type="button"
-                  className="rounded border px-2 py-1 text-xs"
-                  style={{ borderColor: "var(--border)" }}
-                  onClick={() => seek(1)}
-                  disabled={!end}
-                >
-                  {t("public.later")}
-                </button>
-                <button
-                  type="button"
-                  className="rounded border px-2 py-1 text-xs"
-                  style={{ borderColor: "var(--border)" }}
-                  onClick={() => seek(0)}
-                  disabled={!end}
-                >
-                  {t("public.live")}
-                </button>
-              </div>
+          <div
+            className="mb-6 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm"
+            style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+          >
+            {showGroupFilter ? (
+              <select
+                className={selectClass}
+                style={selectStyle}
+                value={groupFilter}
+                aria-label={t("public.group")}
+                onChange={(e) => patchParams({ group: e.target.value || null })}
+              >
+                <option value="">{t("public.allGroups")}</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {showInterval ? (
+              <select
+                className={selectClass}
+                style={selectStyle}
+                value={intervalChoices.includes(interval ?? data.interval) ? (interval ?? data.interval) : intervalChoices[0]}
+                aria-label={t("public.interval")}
+                onChange={(e) => onIntervalChange(e.target.value)}
+              >
+                {intervalChoices.map((iv) => (
+                  <option key={iv} value={iv}>
+                    {iv}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {showWindow ? (
+              <select
+                className={selectClass}
+                style={selectStyle}
+                value={windowChoices.includes(window ?? data.window) ? (window ?? data.window) : windowChoices[0]}
+                aria-label={t("public.window")}
+                onChange={(e) => patchParams({ window: e.target.value })}
+              >
+                {windowChoices.map((w) => (
+                  <option key={w} value={w}>
+                    {w}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            <div className="ms-auto flex items-center gap-1">
+              <button
+                type="button"
+                className="rounded border px-2 py-1 text-xs disabled:opacity-40"
+                style={{ borderColor: "var(--border)" }}
+                onClick={() => seek(-1)}
+                disabled={!canSeekBack}
+              >
+                {t("public.earlier")}
+              </button>
+              <button
+                type="button"
+                className="rounded border px-2 py-1 text-xs disabled:opacity-40"
+                style={{ borderColor: "var(--border)" }}
+                onClick={() => seek(1)}
+                disabled={!end}
+              >
+                {t("public.later")}
+              </button>
+              <button
+                type="button"
+                className="rounded border px-2 py-1 text-xs disabled:opacity-40"
+                style={{ borderColor: "var(--border)" }}
+                onClick={() => seek(0)}
+                disabled={!end}
+              >
+                {t("public.live")}
+              </button>
             </div>
-          ) : null}
+          </div>
 
           <section
             className="mb-8 rounded-2xl border px-5 py-6"

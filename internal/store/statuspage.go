@@ -590,7 +590,7 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 		FaviconURL:  cfg.FaviconURL,
 		Components:  []models.PublicComponent{},
 		Incidents:   []models.PublicIncident{},
-		Settings:    publicViewSettings(cfg.Settings),
+		Settings:    publicViewSettingsWithRetention(cfg.Settings, retentionDays),
 		Interval:    interval,
 		Window:      window,
 		End:         rangeEnd,
@@ -880,10 +880,16 @@ type histAgg struct {
 	incidents int
 }
 
+const historyStripCellCap = 2200
+
 func historyBucketDuration(interval string) time.Duration {
 	switch interval {
 	case models.StatusInterval1m, models.StatusIntervalRealtime:
 		return time.Minute
+	case models.StatusInterval5m:
+		return 5 * time.Minute
+	case models.StatusInterval15m:
+		return 15 * time.Minute
 	case models.StatusInterval1h:
 		return time.Hour
 	default:
@@ -896,6 +902,12 @@ func truncateBucket(t time.Time, interval string) time.Time {
 	switch interval {
 	case models.StatusInterval1m, models.StatusIntervalRealtime:
 		return t.Truncate(time.Minute)
+	case models.StatusInterval5m:
+		t = t.Truncate(time.Minute)
+		return t.Add(-time.Duration(t.Minute()%5) * time.Minute)
+	case models.StatusInterval15m:
+		t = t.Truncate(time.Minute)
+		return t.Add(-time.Duration(t.Minute()%15) * time.Minute)
 	case models.StatusInterval1h:
 		return t.Truncate(time.Hour)
 	default:
@@ -923,7 +935,7 @@ func emptyHistoryStrip(interval string, start, end time.Time) []models.PublicDay
 			Date:   bucketKey(t, interval),
 			Status: models.DayNoData,
 		})
-		if len(out) >= 1000 {
+		if len(out) >= historyStripCellCap {
 			break
 		}
 	}
@@ -980,8 +992,8 @@ func (s *Store) buildHistoryStrips(
 
 	var bucketExpr string
 	switch interval {
-	case models.StatusInterval1m, models.StatusIntervalRealtime:
-		// YYYY-MM-DDTHH:MM → rebuild as RFC3339 minute key in Go after scan.
+	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval5m, models.StatusInterval15m:
+		// YYYY-MM-DDTHH:MM → rebuild as RFC3339 minute/5m/15m key in Go after scan.
 		bucketExpr = "substr(checked_at, 1, 16)"
 	case models.StatusInterval1h:
 		bucketExpr = "substr(checked_at, 1, 13)"
@@ -1017,8 +1029,9 @@ func (s *Store) buildHistoryStrips(
 			a = &histAgg{}
 			m[key] = a
 		}
-		a.total = total
-		a.ok = ok
+		// 5m/15m roll up multiple minute SQL buckets into one cell.
+		a.total += total
+		a.ok += ok
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1136,11 +1149,11 @@ func normalizeBucketKey(raw, interval string) string {
 				return t.UTC().Format(time.RFC3339)
 			}
 		}
-	case models.StatusInterval1m, models.StatusIntervalRealtime:
+	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval5m, models.StatusInterval15m:
 		if len(raw) >= 16 {
 			t, err := time.Parse("2006-01-02T15:04", raw[:16])
 			if err == nil {
-				return t.UTC().Format(time.RFC3339)
+				return bucketKey(t.UTC(), interval)
 			}
 		}
 	}

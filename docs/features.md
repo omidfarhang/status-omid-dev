@@ -72,9 +72,10 @@ Rules:
 - Public URLs by **slug** (`/s/{slug}`) and optional **custom Host** mapping (`Host` / `X-Forwarded-Host` → page); default page also at `/`
 - Optional per-page **logo** and **favicon** URLs
 - **GitHub Status–like:** overall summary, per-check component rows, history strip, past incidents with updates
-- Admin controls **refresh interval**, **default + allowed** history intervals (`realtime` / `1m` / `1h` / `1d`) and windows (`6h` / `24h` / `7d` / `30d` / `90d`)
+- Admin controls **refresh interval**, **default + allowed** history intervals (`realtime` / `1m` / `5m` / `15m` / `1h` / `1d`) and windows (`1h` / `6h` / `12h` / `24h` / `7d` / `30d` / `90d`)
+- Interval is primary: fine intervals clamp the max window (e.g. `1m` ≤ 24h, `5m` ≤ 7d, `1h` ≤ 30d, `1d` ≤ 90d); the public toolbar only offers windows that fit the active interval
 - Admin-defined **component groups** (optional); per-group **compare agents** expands multi-assigned checks into per-agent strips
-- Visitors get a quiet toolbar (only when more than one option exists): filter by group, switch interval/window within the allowlist, seek earlier/later, sync to URL query
+- Visitors get a quiet toolbar: filter by group, switch interval/window within the allowlist, seek earlier/later by one window page (including `90d`), sync to URL query; history strips are full-width with no horizontal scroll
 - Defaults remain daily / 90 days / 30s refresh so existing pages stay uncluttered
 - No admin chrome; no login required
 

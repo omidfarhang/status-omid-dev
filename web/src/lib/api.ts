@@ -150,6 +150,7 @@ export type PublicStatusViewSettings = {
   default_window: string;
   allowed_windows: string[];
   groups: StatusPageGroup[];
+  retention_days?: number;
 };
 
 export type PublicStatus = {
@@ -248,8 +249,71 @@ export type InstanceBranding = {
   favicon_url: string;
 };
 
-export const STATUS_INTERVALS = ["realtime", "1m", "1h", "1d"] as const;
-export const STATUS_WINDOWS = ["6h", "24h", "7d", "30d", "90d"] as const;
+export const STATUS_INTERVALS = ["realtime", "1m", "5m", "15m", "1h", "1d"] as const;
+export const STATUS_WINDOWS = ["1h", "6h", "12h", "24h", "7d", "30d", "90d"] as const;
+
+/** Max lookback per history interval (mirrors server maxWindowForInterval). */
+export const STATUS_INTERVAL_MAX_WINDOW_MS: Record<string, number> = {
+  realtime: 24 * 3600_000,
+  "1m": 24 * 3600_000,
+  "5m": 7 * 24 * 3600_000,
+  "15m": 30 * 24 * 3600_000,
+  "1h": 30 * 24 * 3600_000,
+  "1d": 90 * 24 * 3600_000,
+};
+
+export const STATUS_WINDOW_MS: Record<(typeof STATUS_WINDOWS)[number], number> = {
+  "1h": 3600_000,
+  "6h": 6 * 3600_000,
+  "12h": 12 * 3600_000,
+  "24h": 24 * 3600_000,
+  "7d": 7 * 24 * 3600_000,
+  "30d": 30 * 24 * 3600_000,
+  "90d": 90 * 24 * 3600_000,
+};
+
+export function statusWindowMs(window: string): number {
+  return STATUS_WINDOW_MS[window as keyof typeof STATUS_WINDOW_MS] ?? 24 * 3600_000;
+}
+
+function orderIndex(order: readonly string[], value: string): number {
+  const i = order.indexOf(value);
+  return i >= 0 ? i : order.length;
+}
+
+/** Sort intervals finest → coarsest (canonical catalog order). */
+export function sortStatusIntervals(values: string[]): string[] {
+  return [...values].sort((a, b) => orderIndex(STATUS_INTERVALS, a) - orderIndex(STATUS_INTERVALS, b));
+}
+
+/** Sort windows shortest → longest (canonical catalog order). */
+export function sortStatusWindows(values: string[]): string[] {
+  return [...values].sort((a, b) => orderIndex(STATUS_WINDOWS, a) - orderIndex(STATUS_WINDOWS, b));
+}
+
+/** Windows from an allowlist that fit under the interval's max span. */
+export function windowsForInterval(allowedWindows: string[], interval: string): string[] {
+  const maxMs = STATUS_INTERVAL_MAX_WINDOW_MS[interval] ?? 90 * 24 * 3600_000;
+  return sortStatusWindows(allowedWindows.filter((w) => statusWindowMs(w) <= maxMs));
+}
+
+/** Nearest allowed window at or below maxMs (prefer closest duration). */
+export function nearestWindowUnderMax(allowedWindows: string[], maxMs: number, preferred?: string): string {
+  const fit = allowedWindows
+    .map((w) => ({ w, ms: statusWindowMs(w) }))
+    .filter((x) => x.ms <= maxMs)
+    .sort((a, b) => a.ms - b.ms);
+  if (fit.length === 0) {
+    return preferred || allowedWindows[0] || "24h";
+  }
+  if (preferred) {
+    const prefMs = statusWindowMs(preferred);
+    if (prefMs <= maxMs && allowedWindows.includes(preferred)) return preferred;
+  }
+  // Closest to max without exceeding.
+  return fit.reduce((best, cur) => (cur.ms > best.ms ? cur : best)).w;
+}
+
 /** Admin overview history windows (longer ranges need matching retention). */
 export const ADMIN_STATS_WINDOWS = ["24h", "7d", "30d", "90d", "1y"] as const;
 /** Check detail history presets (plus custom from/to). */

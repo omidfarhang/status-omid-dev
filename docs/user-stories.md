@@ -225,7 +225,9 @@ Acceptance criteria use Given / When / Then. Stories describe **1.0.0** behavior
 - **When** I set refresh interval, default/allowed intervals and windows, and groups  
 - **Then** those settings persist and appear on that page’s public payload  
 - **And** visitors may only select intervals/windows from the allowlist (disallowed query params fall back to defaults)  
-- **And** visitors can seek the active window earlier/later and reset to live  
+- **And** choosing a fine interval clamps or filters windows that exceed that interval’s max span (interval is never coarsened)  
+- **And** visitors can seek the active window earlier/later by one window length (including the default 90d page) within retention and reset to live  
+- **And** history strips fit the row width without horizontal scrolling  
 - **And** when a group has compare-agents enabled, multi-assigned checks show per-agent history strips  
 
 ### US-14b — Per-check mute

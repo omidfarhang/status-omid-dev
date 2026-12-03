@@ -94,3 +94,71 @@ func TestResolvePublicHistoryHourlyWindow(t *testing.T) {
 		t.Fatalf("range=%s", end.Sub(start))
 	}
 }
+
+func TestResolvePublicHistoryClampsWindowForFineInterval(t *testing.T) {
+	settings := models.DefaultStatusPageSettings()
+	settings.AllowedIntervals = []string{models.StatusInterval5m, models.StatusInterval1m}
+	settings.DefaultInterval = models.StatusInterval5m
+	settings.AllowedWindows = []string{models.StatusWindow1h, models.StatusWindow90d}
+	settings.DefaultWindow = models.StatusWindow1h
+
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	iv, win, start, end, err := ResolvePublicHistory(settings, models.StatusInterval1m, models.StatusWindow90d, time.Time{}, now, 90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if iv != models.StatusInterval1m {
+		t.Fatalf("interval rewritten unexpectedly: %s", iv)
+	}
+	if win != models.StatusWindow24h {
+		t.Fatalf("expected nearest max window 24h, got %s", win)
+	}
+	if end.Sub(start) != 24*time.Hour {
+		t.Fatalf("range=%s", end.Sub(start))
+	}
+}
+
+func TestNormalizeAcceptsNewIntervalsAndWindows(t *testing.T) {
+	out, err := NormalizeStatusPageSettings(models.StatusPageSettings{
+		DefaultInterval:  models.StatusInterval15m,
+		AllowedIntervals: []string{models.StatusInterval5m, models.StatusInterval15m},
+		DefaultWindow:    models.StatusWindow12h,
+		AllowedWindows:   []string{models.StatusWindow1h, models.StatusWindow12h},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.DefaultInterval != models.StatusInterval15m || out.DefaultWindow != models.StatusWindow12h {
+		t.Fatalf("got iv=%s win=%s", out.DefaultInterval, out.DefaultWindow)
+	}
+}
+
+func TestNormalizeSortsIntervalsAndWindowsLogically(t *testing.T) {
+	out, err := NormalizeStatusPageSettings(models.StatusPageSettings{
+		DefaultInterval:  models.StatusInterval1d,
+		AllowedIntervals: []string{models.StatusInterval1d, models.StatusInterval15m, "1m", "realtime", "5m"},
+		DefaultWindow:    models.StatusWindow90d,
+		AllowedWindows:   []string{models.StatusWindow90d, "12h", "1h", "7d", "24h"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIV := []string{"realtime", "1m", "5m", "15m", "1d"}
+	wantWin := []string{"1h", "12h", "24h", "7d", "90d"}
+	if len(out.AllowedIntervals) != len(wantIV) {
+		t.Fatalf("intervals=%v", out.AllowedIntervals)
+	}
+	for i := range wantIV {
+		if out.AllowedIntervals[i] != wantIV[i] {
+			t.Fatalf("intervals=%v want %v", out.AllowedIntervals, wantIV)
+		}
+	}
+	if len(out.AllowedWindows) != len(wantWin) {
+		t.Fatalf("windows=%v", out.AllowedWindows)
+	}
+	for i := range wantWin {
+		if out.AllowedWindows[i] != wantWin[i] {
+			t.Fatalf("windows=%v want %v", out.AllowedWindows, wantWin)
+		}
+	}
+}

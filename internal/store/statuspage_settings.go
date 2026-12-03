@@ -3,6 +3,7 @@ package store
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -14,11 +15,15 @@ var (
 	validStatusIntervals = map[string]struct{}{
 		models.StatusIntervalRealtime: {},
 		models.StatusInterval1m:       {},
+		models.StatusInterval5m:       {},
+		models.StatusInterval15m:      {},
 		models.StatusInterval1h:       {},
 		models.StatusInterval1d:       {},
 	}
 	validStatusWindows = map[string]struct{}{
+		models.StatusWindow1h:  {},
 		models.StatusWindow6h:  {},
+		models.StatusWindow12h: {},
 		models.StatusWindow24h: {},
 		models.StatusWindow7d:  {},
 		models.StatusWindow30d: {},
@@ -28,11 +33,38 @@ var (
 	maxWindowForInterval = map[string]time.Duration{
 		models.StatusIntervalRealtime: 24 * time.Hour,
 		models.StatusInterval1m:       24 * time.Hour,
-		models.StatusInterval1h:       7 * 24 * time.Hour,
+		models.StatusInterval5m:       7 * 24 * time.Hour,
+		models.StatusInterval15m:      30 * 24 * time.Hour,
+		models.StatusInterval1h:       30 * 24 * time.Hour,
 		models.StatusInterval1d:       90 * 24 * time.Hour,
 	}
 	slugNonAlnum = regexp.MustCompile(`[^a-z0-9]+`)
+
+	// Canonical display/save order (finest→coarsest / shortest→longest).
+	statusIntervalOrder = []string{
+		models.StatusIntervalRealtime,
+		models.StatusInterval1m,
+		models.StatusInterval5m,
+		models.StatusInterval15m,
+		models.StatusInterval1h,
+		models.StatusInterval1d,
+	}
+	statusWindowOrder = []string{
+		models.StatusWindow1h,
+		models.StatusWindow6h,
+		models.StatusWindow12h,
+		models.StatusWindow24h,
+		models.StatusWindow7d,
+		models.StatusWindow30d,
+		models.StatusWindow90d,
+	}
 )
+
+// MaxWindowForInterval returns the max lookback allowed for a history interval.
+func MaxWindowForInterval(interval string) (time.Duration, bool) {
+	d, ok := maxWindowForInterval[interval]
+	return d, ok
+}
 
 // NormalizeStatusPageSettings validates and fills defaults for main status page settings.
 // publishedCheckIDs constrains group membership when non-nil.
@@ -50,7 +82,10 @@ func NormalizeStatusPageSettings(in models.StatusPageSettings, publishedCheckIDs
 		out.RefreshIntervalSec = 3600
 	}
 
-	out.AllowedIntervals = normalizeStringList(in.AllowedIntervals, validStatusIntervals, out.AllowedIntervals)
+	out.AllowedIntervals = sortStatusTokens(
+		normalizeStringList(in.AllowedIntervals, validStatusIntervals, out.AllowedIntervals),
+		statusIntervalOrder,
+	)
 	out.DefaultInterval = strings.TrimSpace(in.DefaultInterval)
 	if out.DefaultInterval == "" {
 		out.DefaultInterval = out.AllowedIntervals[0]
@@ -59,10 +94,13 @@ func NormalizeStatusPageSettings(in models.StatusPageSettings, publishedCheckIDs
 		return out, fmt.Errorf("invalid default_interval %q", out.DefaultInterval)
 	}
 	if !containsString(out.AllowedIntervals, out.DefaultInterval) {
-		out.AllowedIntervals = append([]string{out.DefaultInterval}, out.AllowedIntervals...)
+		out.AllowedIntervals = sortStatusTokens(append([]string{out.DefaultInterval}, out.AllowedIntervals...), statusIntervalOrder)
 	}
 
-	out.AllowedWindows = normalizeStringList(in.AllowedWindows, validStatusWindows, out.AllowedWindows)
+	out.AllowedWindows = sortStatusTokens(
+		normalizeStringList(in.AllowedWindows, validStatusWindows, out.AllowedWindows),
+		statusWindowOrder,
+	)
 	out.DefaultWindow = strings.TrimSpace(in.DefaultWindow)
 	if out.DefaultWindow == "" {
 		out.DefaultWindow = out.AllowedWindows[0]
@@ -71,7 +109,7 @@ func NormalizeStatusPageSettings(in models.StatusPageSettings, publishedCheckIDs
 		return out, fmt.Errorf("invalid default_window %q", out.DefaultWindow)
 	}
 	if !containsString(out.AllowedWindows, out.DefaultWindow) {
-		out.AllowedWindows = append([]string{out.DefaultWindow}, out.AllowedWindows...)
+		out.AllowedWindows = sortStatusTokens(append([]string{out.DefaultWindow}, out.AllowedWindows...), statusWindowOrder)
 	}
 
 	published := map[int64]struct{}{}
@@ -219,7 +257,7 @@ func windowDayCount(w string) int {
 		return 30
 	case models.StatusWindow90d:
 		return 90
-	case models.StatusWindow24h, models.StatusWindow6h:
+	case models.StatusWindow1h, models.StatusWindow6h, models.StatusWindow12h, models.StatusWindow24h:
 		return 1
 	default:
 		return 90
@@ -228,8 +266,12 @@ func windowDayCount(w string) int {
 
 func parseStatusWindow(w string) (time.Duration, error) {
 	switch w {
+	case models.StatusWindow1h:
+		return time.Hour, nil
 	case models.StatusWindow6h:
 		return 6 * time.Hour, nil
+	case models.StatusWindow12h:
+		return 12 * time.Hour, nil
 	case models.StatusWindow24h:
 		return 24 * time.Hour, nil
 	case models.StatusWindow7d:
@@ -248,7 +290,9 @@ func nearestWindowLabel(d time.Duration) string {
 		label string
 		dur   time.Duration
 	}{
+		{models.StatusWindow1h, time.Hour},
 		{models.StatusWindow6h, 6 * time.Hour},
+		{models.StatusWindow12h, 12 * time.Hour},
 		{models.StatusWindow24h, 24 * time.Hour},
 		{models.StatusWindow7d, 7 * 24 * time.Hour},
 		{models.StatusWindow30d, 30 * 24 * time.Hour},
@@ -296,6 +340,29 @@ func normalizeStringList(in []string, allow map[string]struct{}, fallback []stri
 	return out
 }
 
+func sortStatusTokens(in []string, order []string) []string {
+	rank := make(map[string]int, len(order))
+	for i, v := range order {
+		rank[v] = i
+	}
+	out := append([]string(nil), in...)
+	sort.SliceStable(out, func(i, j int) bool {
+		ri, okI := rank[out[i]]
+		rj, okJ := rank[out[j]]
+		if !okI {
+			ri = len(order)
+		}
+		if !okJ {
+			rj = len(order)
+		}
+		if ri != rj {
+			return ri < rj
+		}
+		return out[i] < out[j]
+	})
+	return out
+}
+
 func containsString(list []string, v string) bool {
 	for _, x := range list {
 		if x == v {
@@ -337,6 +404,15 @@ func publicViewSettings(s models.StatusPageSettings) models.PublicStatusViewSett
 		AllowedWindows:     append([]string(nil), s.AllowedWindows...),
 		Groups:             groups,
 	}
+}
+
+func publicViewSettingsWithRetention(s models.StatusPageSettings, retentionDays int) models.PublicStatusViewSettings {
+	out := publicViewSettings(s)
+	if retentionDays < 1 {
+		retentionDays = 30
+	}
+	out.RetentionDays = retentionDays
+	return out
 }
 
 // NormalizeAgentHistorySettings fills refresh/interval/window fields on agent status page config.
