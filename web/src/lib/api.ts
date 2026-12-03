@@ -17,6 +17,28 @@ export type MeResponse = {
   user?: User;
   needs_setup: boolean;
   authenticated: boolean;
+  mfa_required?: boolean;
+  mfa_token?: string;
+  mfa_methods?: string[];
+};
+
+export type MFAStatus = {
+  eligible: boolean;
+  totp_enabled: boolean;
+  webauthn_credentials: { id: number; name: string; created_at: string }[];
+  recovery_codes_left: number;
+  required: boolean;
+};
+
+export type TOTPBeginResult = {
+  secret: string;
+  otpauth_url: string;
+  qr_data_url: string;
+};
+
+export type WebAuthnBeginResult = {
+  session_id: string;
+  publicKey: Record<string, unknown>;
 };
 
 export type Team = {
@@ -428,6 +450,21 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
+  loginMfaTotp: (mfaToken: string, code: string) =>
+    request<MeResponse>("/api/login/mfa/totp", {
+      method: "POST",
+      body: JSON.stringify({ mfa_token: mfaToken, code }),
+    }),
+  loginMfaWebAuthnBegin: (mfaToken: string) =>
+    request<WebAuthnBeginResult>("/api/login/mfa/webauthn/begin", {
+      method: "POST",
+      body: JSON.stringify({ mfa_token: mfaToken }),
+    }),
+  loginMfaWebAuthnFinish: (mfaToken: string, sessionId: string, credential: unknown) =>
+    request<MeResponse>("/api/login/mfa/webauthn/finish", {
+      method: "POST",
+      body: JSON.stringify({ mfa_token: mfaToken, session_id: sessionId, credential }),
+    }),
   logout: () => request<{ status: string }>("/api/logout", { method: "POST" }),
   ssoStatus: () => request<SSOPublicStatus>("/api/auth/sso"),
   getSSOConfig: () => request<SSOConfig>("/api/settings/sso"),
@@ -467,6 +504,38 @@ export const api = {
     request<{ status: string }>("/api/me/password", {
       method: "POST",
       body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
+  getMfaStatus: () => request<MFAStatus>("/api/me/2fa"),
+  totpBegin: () => request<TOTPBeginResult>("/api/me/2fa/totp/begin", { method: "POST" }),
+  totpConfirm: (code: string) =>
+    request<{ status: string; recovery_codes: string[] }>("/api/me/2fa/totp/confirm", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+  totpDisable: (password: string) =>
+    request<{ status: string }>("/api/me/2fa/totp/disable", {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    }),
+  regenerateRecoveryCodes: (password: string) =>
+    request<{ status: string; recovery_codes: string[] }>("/api/me/2fa/recovery-codes", {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    }),
+  webauthnRegisterBegin: () =>
+    request<WebAuthnBeginResult>("/api/me/2fa/webauthn/register/begin", { method: "POST" }),
+  webauthnRegisterFinish: (sessionId: string, name: string, credential: unknown) =>
+    request<{ status: string; id: number; recovery_codes?: string[] }>(
+      "/api/me/2fa/webauthn/register/finish",
+      {
+        method: "POST",
+        body: JSON.stringify({ session_id: sessionId, name, credential }),
+      },
+    ),
+  webauthnDelete: (id: number, password: string) =>
+    request<{ status: string }>(`/api/me/2fa/webauthn/${id}/delete`, {
+      method: "POST",
+      body: JSON.stringify({ password }),
     }),
   publicStatus: (params?: { interval?: string; window?: string; end?: string; slug?: string }) => {
     const q = new URLSearchParams();

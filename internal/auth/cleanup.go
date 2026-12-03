@@ -18,6 +18,12 @@ func StartSessionCleanup(ctx context.Context, st *Store) {
 		if err := st.DeleteExpiredSessions(ctx); err != nil {
 			log.Printf("session cleanup: %v", err)
 		}
+		if err := st.DeleteExpiredMFAPending(ctx); err != nil {
+			log.Printf("mfa pending cleanup: %v", err)
+		}
+		if err := st.DeleteExpiredWebAuthnSessions(ctx); err != nil {
+			log.Printf("webauthn session cleanup: %v", err)
+		}
 	}
 	run()
 	ticker := time.NewTicker(sessionCleanupInterval)

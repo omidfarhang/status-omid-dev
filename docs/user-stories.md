@@ -292,6 +292,19 @@ Acceptance criteria use Given / When / Then. Stories describe **1.0.0** behavior
 - **Then** a session is created and I land in `/admin`  
 - **And** when local login is disabled, password login is rejected
 
+### US-17a — Local 2FA (TOTP and passkeys)
+
+**As** a password user, **I want** optional authenticator-app and passkey second factors **so that** a stolen password alone cannot open admin.
+
+**Acceptance**
+
+- **Given** I have a local password account  
+- **When** I enroll TOTP under Account and confirm a code  
+- **Then** recovery codes are shown once  
+- **And** the next password login requires a TOTP or recovery code before a session is issued  
+- **And** I can register and use a WebAuthn passkey as an alternative second factor  
+- **And** SSO-only accounts are not required to enroll local 2FA (IdP MFA remains the path)
+
 ### US-18 — Multi-replica main (HA)
 
 **As** an operator, **I want** to run more than one main replica on shared Postgres **so that** the control plane stays available if one process dies.

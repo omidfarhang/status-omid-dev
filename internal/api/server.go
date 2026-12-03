@@ -62,6 +62,9 @@ func (s *Server) NewRouter() http.Handler {
 		r.With(authLimit).Get("/setup", s.HandleSetupStatus)
 		r.With(authLimit).Post("/setup", s.HandleSetup)
 		r.With(authLimit).Post("/login", s.HandleLogin)
+		r.With(authLimit).Post("/login/mfa/totp", s.HandleMFAVerifyTOTP)
+		r.With(authLimit).Post("/login/mfa/webauthn/begin", s.HandleWebAuthnLoginBegin)
+		r.With(authLimit).Post("/login/mfa/webauthn/finish", s.HandleWebAuthnLoginFinish)
 		r.Post("/logout", s.HandleLogout)
 		r.Get("/me", s.HandleMe)
 		r.Get("/public/status", s.HandlePublicStatus)
@@ -102,6 +105,14 @@ func (s *Server) NewRouter() http.Handler {
 
 			// Self-service (any authenticated role; password only when local hash exists).
 			r.Post("/me/password", s.HandleChangePassword)
+			r.Get("/me/2fa", s.HandleGetMFAStatus)
+			r.Post("/me/2fa/totp/begin", s.HandleTOTPBegin)
+			r.Post("/me/2fa/totp/confirm", s.HandleTOTPConfirm)
+			r.Post("/me/2fa/totp/disable", s.HandleTOTPDisable)
+			r.Post("/me/2fa/recovery-codes", s.HandleRegenerateRecoveryCodes)
+			r.Post("/me/2fa/webauthn/register/begin", s.HandleWebAuthnRegisterBegin)
+			r.Post("/me/2fa/webauthn/register/finish", s.HandleWebAuthnRegisterFinish)
+			r.Post("/me/2fa/webauthn/{id}/delete", s.HandleWebAuthnDelete)
 			r.Patch("/settings", s.HandlePatchSettings) // theme; other keys admin-gated in handler
 
 			// Mutations require admin.

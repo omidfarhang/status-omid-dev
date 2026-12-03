@@ -22,7 +22,7 @@ Top-level:
 
 Responsive layout: usable tables and stacked panels on small screens; no separate mobile IA.
 
-Theme: **light / dark preference** in Settings (and a quick toggle in the admin chrome). Preference syncs with the account setting.
+Theme: **light / dark preference** under Account (and a quick toggle in the admin chrome).
 
 ---
 
@@ -108,10 +108,14 @@ Not a second top-level “agent status” nav item—agent page config stays und
 - List teams; admins create/delete and assign members
 - Optional ownership on checks/agents via `team_id`
 
+### Account — `/admin/account`
+
+- Theme preference (light / dark)
+- Password change (local accounts)
+- Local 2FA: enroll/disable TOTP, manage passkeys, regenerate recovery codes
+
 ### Settings — `/admin/settings`
 
-- Password change (local accounts)
-- Theme preference (light / dark)
 - Public URL / app URL / retention (admin)
 - SSO: OIDC and/or SAML; local login toggle; default SSO role
 

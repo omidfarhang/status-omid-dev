@@ -123,13 +123,39 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hasMFA, err := s.Auth.UserHasMFA(r.Context(), user.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "login failed")
+		return
+	}
+	if hasMFA {
+		methods, err := s.Auth.MFAMethodsForUser(r.Context(), user.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "login failed")
+			return
+		}
+		mfaToken, err := s.Auth.CreateMFAPending(r.Context(), user.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "login failed")
+			return
+		}
+		writeJSON(w, http.StatusOK, loginResponse{
+			NeedsSetup:    false,
+			Authenticated: false,
+			MFARequired:   true,
+			MFAToken:      mfaToken,
+			MFAMethods:    methods,
+		})
+		return
+	}
+
 	token, _, err := s.Auth.CreateSession(r.Context(), user.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create session")
 		return
 	}
 	s.setSessionCookie(w, token)
-	writeJSON(w, http.StatusOK, meResponse{
+	writeJSON(w, http.StatusOK, loginResponse{
 		User:          user,
 		NeedsSetup:    false,
 		Authenticated: true,

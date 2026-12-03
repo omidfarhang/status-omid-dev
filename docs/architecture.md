@@ -73,6 +73,7 @@ flowchart TB
 - Agents authenticate with enrollment tokens; they never accept inbound **control** connections from main.
 - Agents always initiate outbound **control** connections to main (works behind NAT and most firewalls).
 - Main public status page is unauthenticated read-only; admin UI requires session auth.
+- Local password login can require a second factor (TOTP and/or WebAuthn passkey) when enrolled; SSO sessions rely on the IdP.
 - An agent may optionally expose an inbound **read-only status page** (disabled by default). That is not a control channel.
 
 ## Hybrid agent protocol with fallback
