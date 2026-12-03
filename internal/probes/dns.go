@@ -1,22 +1,61 @@
 package probes
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"strings"
 	"time"
 )
 
-// DNSConfig is the JSON config for dns checks.
-type DNSConfig struct {
-	Name       string `json:"name"`
-	RecordType string `json:"record_type"`
-	Expected   string `json:"expected"`
-	Server     string `json:"server"` // optional host:port of resolver
+// StringList accepts a JSON string or array of strings (legacy single-value configs).
+type StringList []string
+
+func (s *StringList) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 || string(b) == "null" {
+		*s = nil
+		return nil
+	}
+	if b[0] == '"' {
+		var one string
+		if err := json.Unmarshal(b, &one); err != nil {
+			return err
+		}
+		*s = normalizeStringList(one)
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(b, &many); err != nil {
+		return err
+	}
+	*s = normalizeStringList(many...)
+	return nil
 }
 
-// DNSRunner resolves a DNS name and optionally matches an expected value.
+func normalizeStringList(parts ...string) StringList {
+	out := make(StringList, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// DNSConfig is the JSON config for dns checks.
+type DNSConfig struct {
+	Name       string     `json:"name"`
+	RecordType string     `json:"record_type"`
+	Expected   StringList `json:"expected"`
+	Unexpected StringList `json:"unexpected"`
+	Server     string     `json:"server"` // optional host:port of resolver
+}
+
+// DNSRunner resolves a DNS name and optionally matches expected / unexpected values.
 type DNSRunner struct{}
 
 func (DNSRunner) Run(ctx context.Context, configJSON string, timeout time.Duration) Outcome {
@@ -54,20 +93,22 @@ func (DNSRunner) Run(ctx context.Context, configJSON string, timeout time.Durati
 		return Outcome{OK: false, LatencyMs: latency, Message: fmt.Sprintf("no %s records for %s", recordType, cfg.Name)}
 	}
 
-	expected := strings.TrimSpace(cfg.Expected)
-	if expected != "" {
-		matched := false
-		for _, v := range values {
-			if strings.EqualFold(v, expected) || v == expected {
-				matched = true
-				break
-			}
-		}
-		if !matched {
+	if len(cfg.Expected) > 0 {
+		if !anyValueInList(values, cfg.Expected) {
 			return Outcome{
 				OK:        false,
 				LatencyMs: latency,
-				Message:   fmt.Sprintf("expected %s %q, got %v", recordType, expected, values),
+				Message:   fmt.Sprintf("expected one of %v, got %v", []string(cfg.Expected), values),
+			}
+		}
+	}
+
+	if len(cfg.Unexpected) > 0 {
+		if matched, hit := firstValueInList(values, cfg.Unexpected); hit {
+			return Outcome{
+				OK:        false,
+				LatencyMs: latency,
+				Message:   fmt.Sprintf("unexpected %s %q in %v", recordType, matched, values),
 			}
 		}
 	}
@@ -81,6 +122,26 @@ func (DNSRunner) Run(ctx context.Context, configJSON string, timeout time.Durati
 		LatencyMs: latency,
 		Message:   fmt.Sprintf("%s %s → %s", recordType, cfg.Name, strings.Join(preview, ", ")),
 	}
+}
+
+func valueMatches(got, want string) bool {
+	return strings.EqualFold(got, want) || got == want
+}
+
+func anyValueInList(values []string, list StringList) bool {
+	_, ok := firstValueInList(values, list)
+	return ok
+}
+
+func firstValueInList(values []string, list StringList) (matched string, ok bool) {
+	for _, v := range values {
+		for _, want := range list {
+			if valueMatches(v, want) {
+				return v, true
+			}
+		}
+	}
+	return "", false
 }
 
 func lookupDNS(ctx context.Context, r *net.Resolver, name, recordType string) ([]string, error) {

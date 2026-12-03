@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -477,7 +477,8 @@ type FormState = {
   // dns
   dns_name: string;
   record_type: string;
-  expected: string;
+  expected: string[];
+  unexpected: string[];
   dns_server: string;
   // ssl
   warn_days: number;
@@ -509,7 +510,8 @@ const emptyForm = (localAgentId?: number): FormState => ({
   count: 3,
   dns_name: "",
   record_type: "A",
-  expected: "",
+  expected: [],
+  unexpected: [],
   dns_server: "",
   warn_days: 30,
   crit_days: 7,
@@ -517,6 +519,139 @@ const emptyForm = (localAgentId?: number): FormState => ({
   reach_method: "icmp",
   http_path: "/",
 });
+
+/** Normalize config expected/unexpected (string or string[]) into a form string[]. */
+function parseDNSValueList(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((v) => String(v).trim()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    return trimmed ? [trimmed] : [];
+  }
+  return [];
+}
+
+function dnsRecordValueMeta(recordType: string): {
+  nounPlural: string;
+  placeholder: string;
+} {
+  switch (recordType.toUpperCase()) {
+    case "AAAA":
+      return {
+        nounPlural: "IPv6 addresses",
+        placeholder: "e.g. 2001:db8::1",
+      };
+    case "CNAME":
+      return {
+        nounPlural: "hostnames",
+        placeholder: "e.g. target.example.com",
+      };
+    case "TXT":
+      return {
+        nounPlural: "TXT values",
+        placeholder: "e.g. v=spf1 include:…",
+      };
+    case "MX":
+      return {
+        nounPlural: "mail hosts",
+        placeholder: "e.g. mail.example.com",
+      };
+    case "A":
+    default:
+      return {
+        nounPlural: "IPv4 addresses",
+        placeholder: "e.g. 203.0.113.10",
+      };
+  }
+}
+
+function DNSValueListEditor({
+  label,
+  hint,
+  values,
+  onChange,
+  placeholder,
+  fieldClass,
+  fieldStyle,
+}: {
+  label: string;
+  hint: string;
+  values: string[];
+  onChange: (next: string[]) => void;
+  placeholder: string;
+  fieldClass: string;
+  fieldStyle: CSSProperties;
+}) {
+  const [draft, setDraft] = useState("");
+
+  function addValue() {
+    const next = draft.trim();
+    if (!next) return;
+    const exists = values.some((v) => v.toLowerCase() === next.toLowerCase());
+    if (!exists) onChange([...values, next]);
+    setDraft("");
+  }
+
+  return (
+    <div className="block text-sm sm:col-span-2">
+      <span>{label}</span>
+      <p className="mt-0.5 text-xs" style={{ color: "var(--fg-muted)" }}>
+        {hint}
+      </p>
+      {values.length > 0 ? (
+        <ul className="mt-2 space-y-2">
+          {values.map((value, idx) => (
+            <li key={`${value}-${idx}`} className="flex gap-2">
+              <input
+                className={`${fieldClass} mt-0`}
+                style={fieldStyle}
+                value={value}
+                onChange={(e) => {
+                  const next = [...values];
+                  next[idx] = e.target.value;
+                  onChange(next);
+                }}
+                aria-label={`${label} item ${idx + 1}`}
+              />
+              <button
+                type="button"
+                className="shrink-0 rounded-md border px-3 text-sm"
+                style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
+                onClick={() => onChange(values.filter((_, i) => i !== idx))}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="mt-2 flex gap-2">
+        <input
+          className={`${fieldClass} mt-0`}
+          style={fieldStyle}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              addValue();
+            }
+          }}
+          placeholder={placeholder}
+        />
+        <button
+          type="button"
+          className="shrink-0 rounded-md border px-3 text-sm"
+          style={{ borderColor: "var(--border)", color: "var(--fg)" }}
+          onClick={addValue}
+        >
+          Add
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function parseHeadersJSON(raw: string): Record<string, string> | undefined {
   const trimmed = raw.trim();
@@ -625,7 +760,10 @@ function toInput(form: FormState): CheckInput {
       config = {
         name: form.dns_name,
         record_type: form.record_type,
-        expected: form.expected || undefined,
+        expected: form.expected.length ? form.expected.map((v) => v.trim()).filter(Boolean) : undefined,
+        unexpected: form.unexpected.length
+          ? form.unexpected.map((v) => v.trim()).filter(Boolean)
+          : undefined,
         server: form.dns_server.trim() || undefined,
       };
       break;
@@ -715,6 +853,7 @@ function CheckForm({
 
   const field = "mt-1 w-full rounded-md border px-3 py-2";
   const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+  const dnsValueMeta = dnsRecordValueMeta(form.record_type);
 
   return (
     <form
@@ -1251,7 +1390,7 @@ function CheckForm({
               required
             />
           </label>
-          <label className="block text-sm">
+          <label className="block text-sm sm:col-span-2">
             Record type
             <select
               className={field}
@@ -1259,23 +1398,31 @@ function CheckForm({
               value={form.record_type}
               onChange={(e) => setForm({ ...form, record_type: e.target.value })}
             >
-              <option value="A">A</option>
-              <option value="AAAA">AAAA</option>
+              <option value="A">A (IPv4)</option>
+              <option value="AAAA">AAAA (IPv6)</option>
               <option value="CNAME">CNAME</option>
               <option value="TXT">TXT</option>
               <option value="MX">MX</option>
             </select>
           </label>
-          <label className="block text-sm">
-            Expected value (optional)
-            <input
-              className={field}
-              style={fieldStyle}
-              value={form.expected}
-              onChange={(e) => setForm({ ...form, expected: e.target.value })}
-              placeholder="Exact match against one returned record"
-            />
-          </label>
+          <DNSValueListEditor
+            label={`Expected ${dnsValueMeta.nounPlural} (optional)`}
+            hint={`Allowlist — pass if any answer matches any of these ${dnsValueMeta.nounPlural}.`}
+            values={form.expected}
+            onChange={(expected) => setForm({ ...form, expected })}
+            placeholder={dnsValueMeta.placeholder}
+            fieldClass={field}
+            fieldStyle={fieldStyle}
+          />
+          <DNSValueListEditor
+            label={`Unexpected ${dnsValueMeta.nounPlural} (optional)`}
+            hint={`Denylist — fail if any answer matches any of these ${dnsValueMeta.nounPlural}.`}
+            values={form.unexpected}
+            onChange={(unexpected) => setForm({ ...form, unexpected })}
+            placeholder={dnsValueMeta.placeholder}
+            fieldClass={field}
+            fieldStyle={fieldStyle}
+          />
           <label className="block text-sm sm:col-span-2">
             Resolver (optional)
             <input
@@ -1601,7 +1748,8 @@ export function CheckEditPage() {
           count: Number(cfg.count ?? 3),
           dns_name: String(cfg.name ?? ""),
           record_type: String(cfg.record_type ?? "A"),
-          expected: String(cfg.expected ?? ""),
+          expected: parseDNSValueList(cfg.expected),
+          unexpected: parseDNSValueList(cfg.unexpected),
           dns_server: String(cfg.server ?? ""),
           warn_days: Number(cfg.warn_days ?? 30),
           crit_days: Number(cfg.crit_days ?? 7),

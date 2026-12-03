@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- DNS checks: multi-value expected allowlist and optional unexpected denylist (fail if any answer matches)
 - Per-agent control direction: **main→agent** (default for new agents; main dials WS/HTTP to `control_address`) or **agent→main** (existing NAT-friendly outbound); enrollment-token auth; leader-only dialer under HA
 - Local 2FA for password users: TOTP (authenticator apps) and WebAuthn/passkeys, with recovery codes and MFA step on login
 - Multiple public status pages: slug and custom-domain mapping, per-page branding, and check selection
@@ -23,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- DNS check admin UX: add/remove value lists with record-type-specific labels (IPs, hostnames, TXT, MX)
 - Public status page polling/interval defaults and settings UX
 - Web frontend dependencies and Vite/TypeScript tooling
 - Seed/mock data coverage for demos and tests

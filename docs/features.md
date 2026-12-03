@@ -26,7 +26,7 @@ Features are split into **1.0.0** and **Later**. The 1.0.0 set is implemented in
 | **HTTP chain** | Ordered multi-step HTTP requests (assert status/body/JSON path; extract JSON path or header into `{{vars}}` for later steps); shared runner on local checker and agents; sandboxed (max 10 steps, body size caps, http(s) only, no arbitrary code) |
 | **ICMP ping** | Host, packet count, timeout (may need `setcap` / `CAP_NET_RAW` on Linux) |
 | **TCP** | Host:port connect success/failure and latency |
-| **DNS** | Resolve name; optional expected record value; optional custom resolver (`server`, e.g. `1.1.1.1` — default is the agent’s system resolver via Go `net.Resolver`) |
+| **DNS** | Resolve name; optional expected / unexpected value lists (allow: any answer may match any listed value; deny: fail if any answer matches); labels follow record type (A/AAAA → IPs, CNAME/MX → hostnames, TXT → strings); optional custom resolver (`server`, e.g. `1.1.1.1` — default is the agent’s system resolver via Go `net.Resolver`) |
 | **SSL expiry** | Days until certificate expiry; warning and critical thresholds (warn surfaces as degraded) |
 | **Agent reachability** | Source agent(s) probe a **target agent** (ICMP, TCP, or HTTP to the target’s registered probe address); reports whether agent A can see agent B |
 

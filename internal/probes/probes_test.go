@@ -141,11 +141,88 @@ func TestDNSRunnerExpectedMismatch(t *testing.T) {
 	cfg, _ := json.Marshal(probes.DNSConfig{
 		Name:       "localhost",
 		RecordType: "A",
-		Expected:   "203.0.113.1",
+		Expected:   probes.StringList{"203.0.113.1"},
 	})
 	out := probes.Run(context.Background(), "dns", string(cfg), 3000, 0)
 	if out.OK {
 		t.Fatalf("expected mismatch failure, got %#v", out)
+	}
+}
+
+func TestDNSRunnerExpectedMultiAllow(t *testing.T) {
+	cfg, _ := json.Marshal(probes.DNSConfig{
+		Name:       "localhost",
+		RecordType: "A",
+		Expected:   probes.StringList{"203.0.113.1", "127.0.0.1"},
+	})
+	out := probes.Run(context.Background(), "dns", string(cfg), 3000, 0)
+	if !out.OK {
+		t.Fatalf("expected ok with multi allowlist, got %#v", out)
+	}
+}
+
+func TestDNSRunnerUnexpectedHit(t *testing.T) {
+	cfg, _ := json.Marshal(probes.DNSConfig{
+		Name:       "localhost",
+		RecordType: "A",
+		Unexpected: probes.StringList{"127.0.0.1", "::1"},
+	})
+	out := probes.Run(context.Background(), "dns", string(cfg), 3000, 0)
+	if out.OK {
+		t.Fatalf("expected unexpected-value failure, got %#v", out)
+	}
+	if !strings.Contains(out.Message, "unexpected") {
+		t.Fatalf("expected unexpected message, got %#v", out)
+	}
+}
+
+func TestDNSRunnerUnexpectedMiss(t *testing.T) {
+	cfg, _ := json.Marshal(probes.DNSConfig{
+		Name:       "localhost",
+		RecordType: "A",
+		Unexpected: probes.StringList{"203.0.113.1"},
+	})
+	out := probes.Run(context.Background(), "dns", string(cfg), 3000, 0)
+	if !out.OK {
+		t.Fatalf("expected ok when unexpected list misses, got %#v", out)
+	}
+}
+
+func TestDNSRunnerStringListJSONDecode(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{
+			name: "expected string legacy",
+			raw:  `{"name":"localhost","record_type":"A","expected":"203.0.113.1"}`,
+			want: false,
+		},
+		{
+			name: "expected array allow",
+			raw:  `{"name":"localhost","record_type":"A","expected":["203.0.113.1","127.0.0.1"]}`,
+			want: true,
+		},
+		{
+			name: "unexpected string hit",
+			raw:  `{"name":"localhost","record_type":"A","unexpected":"127.0.0.1"}`,
+			want: false,
+		},
+		{
+			name: "unexpected array miss",
+			raw:  `{"name":"localhost","record_type":"A","unexpected":["203.0.113.1","198.51.100.1"]}`,
+			want: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := probes.Run(context.Background(), "dns", tc.raw, 3000, 0)
+			if out.OK != tc.want {
+				t.Fatalf("OK=%v want %v; out=%#v", out.OK, tc.want, out)
+			}
+		})
 	}
 }
 
