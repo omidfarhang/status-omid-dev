@@ -27,6 +27,11 @@ func newTestServer(t *testing.T) http.Handler {
 
 func newTestServerWithStore(t *testing.T) (http.Handler, *store.Store) {
 	t.Helper()
+	return newTestServerWithCfg(t, config.Config{})
+}
+
+func newTestServerWithCfg(t *testing.T, cfg config.Config) (http.Handler, *store.Store) {
+	t.Helper()
 	dir := t.TempDir()
 	sqlDB, err := db.Open("sqlite://" + filepath.Join(dir, "test.db"))
 	if err != nil {
@@ -44,14 +49,23 @@ func newTestServerWithStore(t *testing.T) (http.Handler, *store.Store) {
 		Store:  dataStore,
 		Alerts: &alerts.Dispatcher{Store: dataStore},
 	}
+	if cfg.CookieName == "" {
+		cfg.CookieName = "status_session"
+	}
+	if cfg.SessionTTL == 0 {
+		cfg.SessionTTL = time.Hour
+	}
+	if cfg.PublicURL == "" {
+		cfg.PublicURL = "http://localhost:8080"
+	}
+	if cfg.RetentionDays == 0 {
+		cfg.RetentionDays = 30
+	}
+	if cfg.DataDir == "" {
+		cfg.DataDir = dir
+	}
 	srv := &api.Server{
-		Cfg: config.Config{
-			CookieName:    "status_session",
-			SessionTTL:    time.Hour,
-			PublicURL:     "http://localhost:8080",
-			RetentionDays: 30,
-			DataDir:       dir,
-		},
+		Cfg:       cfg,
 		DB:        sqlDB,
 		Auth:      authStore,
 		Store:     dataStore,
@@ -152,4 +166,52 @@ func firstCookie(rec *httptest.ResponseRecorder, name string) string {
 		}
 	}
 	return ""
+}
+
+func TestSetupRequiresToken(t *testing.T) {
+	h, _ := newTestServerWithCfg(t, config.Config{SetupToken: "bootstrap-secret"})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/setup", nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("setup status = %d", rec.Code)
+	}
+	var status map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &status)
+	if status["needs_setup"] != true || status["setup_token_required"] != true {
+		t.Fatalf("status = %#v", status)
+	}
+
+	body := bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/setup", body)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("setup without token status = %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	body = bytes.NewBufferString(`{"username":"admin","password":"password123","setup_token":"wrong"}`)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/setup", body)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("setup wrong token status = %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	body = bytes.NewBufferString(`{"username":"admin","password":"password123","setup_token":"bootstrap-secret"}`)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/setup", body)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("setup with token status = %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	body = bytes.NewBufferString(`{"username":"other","password":"password123","setup_token":"bootstrap-secret"}`)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/setup", body)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("second setup status = %d body=%s", rec.Code, rec.Body.String())
+	}
 }

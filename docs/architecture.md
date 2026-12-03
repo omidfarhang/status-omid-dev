@@ -247,6 +247,7 @@ HTTP, TCP, DNS, and SSL must work without this capability.
 - Do not log tokens, SMTP passwords, or webhook secrets.
 - Assume private network or TLS at the edge; prefer HTTPS URLs for agents in production.
 - Rate-limit agent and login endpoints to reduce abuse.
+- First-admin bootstrap (`POST /api/setup`) is atomic (process mutex + Postgres advisory lock); optional `SETUP_TOKEN` gates claiming an empty install.
 - Agent status page: off by default; when enabled, expose only read-only status; do not serve admin APIs or tokens on that listener.
 
 ## Future architecture (out of 1.1.0)

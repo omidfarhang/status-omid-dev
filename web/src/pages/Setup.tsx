@@ -16,16 +16,25 @@ export function SetupPage({ onAuthed }: Props) {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [setupToken, setSetupToken] = useState("");
+  const [tokenRequired, setTokenRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useDocumentTitle("Setup");
+
+  useEffect(() => {
+    api
+      .setupStatus()
+      .then((s) => setTokenRequired(Boolean(s.setup_token_required)))
+      .catch(() => setTokenRequired(false));
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await api.setup(username, password);
+      await api.setup(username, password, tokenRequired ? setupToken : undefined);
       onAuthed();
       navigate("/admin");
     } catch (err) {
@@ -47,6 +56,16 @@ export function SetupPage({ onAuthed }: Props) {
           autoComplete="new-password"
           hint="At least 8 characters"
         />
+        {tokenRequired ? (
+          <Field
+            label="Setup token"
+            type="password"
+            value={setupToken}
+            onChange={setSetupToken}
+            autoComplete="off"
+            hint="Required by SETUP_TOKEN on the server"
+          />
+        ) : null}
         {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
         <button
           type="submit"

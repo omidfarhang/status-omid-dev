@@ -85,6 +85,7 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | `IMAGE_TAG` | GHCR tag (default `latest`) |
 | `PUBLIC_URL` | `https://status.omid.dev` |
 | `COOKIE_SECURE` | `true` behind HTTPS |
+| `SETUP_TOKEN` | Optional; when set, required to create the first admin |
 | `RETENTION_DAYS` | Raw results retention (default `30`) |
 | `DATA_DIR` / `DATABASE_URL` | Default SQLite at `/data/status.db`; set `postgres://…` (or `postgresql://…`) for Postgres |
 | `POSTGRES_PASSWORD` | Only when using the `postgres` Compose profile |
@@ -109,7 +110,7 @@ docker compose --profile postgres up -d
 
 There is no automatic SQLite→Postgres data migration; pick the store before production data accumulates, or dump/restore yourself.
 
-Admin bootstrap happens on first visit to `/admin/setup` (no pre-seeded password in Compose).
+Admin bootstrap happens on first visit to `/admin/setup` (no pre-seeded password in Compose). Only one first admin can be created (atomic under concurrent requests). For internet-facing first boot, set `SETUP_TOKEN` in `.env` and enter the same value on the setup form; leave it unset for trusted local installs.
 
 ### High availability (multiple main replicas)
 

@@ -91,7 +91,7 @@ Rules:
 
 ### Auth and security
 
-- First admin bootstrapped on first run (`/admin/setup`); additional users under **Users**
+- First admin bootstrapped on first run (`/admin/setup`, atomic single-admin; optional `SETUP_TOKEN`); additional users under **Users**
 - Roles: **admin** (full) and **viewer** (read-only dashboard); mutations require admin
 - Optional **teams** with membership; checks/agents may be owned by a team (unowned = visible to all signed-in users)
 - SSO via **OIDC** and/or **SAML** (Settings → SSO); JIT user provisioning; optional disable of local password login

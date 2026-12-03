@@ -34,7 +34,7 @@ Locale: **English / فارسی** switcher in admin chrome and on the public stat
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/setup` | Create first admin (only when no users exist) |
+| `/admin/setup` | Create first admin (only when no users exist; optional setup token) |
 | `/admin/login` | Admin sign-in |
 | `/admin/logout` | End session |
 

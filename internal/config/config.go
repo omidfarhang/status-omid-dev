@@ -20,6 +20,9 @@ type Config struct {
 	RetentionDays  int
 	DevCORSOrigins []string
 
+	// SetupToken, when non-empty, must be supplied on POST /api/setup (first-admin bootstrap).
+	SetupToken string
+
 	// HAEnabled runs leader election + config fan-out (Postgres only).
 	HAEnabled  bool
 	InstanceID string
@@ -35,6 +38,7 @@ func Load() (Config, error) {
 		RetentionDays: envInt("RETENTION_DAYS", 30),
 		SessionTTL:    time.Duration(envInt("SESSION_TTL_HOURS", 24*7)) * time.Hour,
 		InstanceID:    strings.TrimSpace(os.Getenv("INSTANCE_ID")),
+		SetupToken:    strings.TrimSpace(os.Getenv("SETUP_TOKEN")),
 	}
 
 	cfg.DatabaseURL = envOr("DATABASE_URL", "")

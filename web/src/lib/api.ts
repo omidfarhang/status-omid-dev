@@ -530,11 +530,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   me: () => request<MeResponse>("/api/me"),
-  setupStatus: () => request<{ needs_setup: boolean }>("/api/setup"),
-  setup: (username: string, password: string) =>
+  setupStatus: () =>
+    request<{ needs_setup: boolean; setup_token_required: boolean }>("/api/setup"),
+  setup: (username: string, password: string, setupToken?: string) =>
     request<MeResponse>("/api/setup", {
       method: "POST",
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({
+        username,
+        password,
+        ...(setupToken ? { setup_token: setupToken } : {}),
+      }),
     }),
   login: (username: string, password: string) =>
     request<MeResponse>("/api/login", {

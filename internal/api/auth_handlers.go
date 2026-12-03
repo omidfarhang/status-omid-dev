@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"net/http"
 	"strings"
@@ -10,8 +12,9 @@ import (
 )
 
 type setupRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	SetupToken string `json:"setup_token"`
 }
 
 type loginRequest struct {
@@ -25,6 +28,11 @@ type meResponse struct {
 	Authenticated bool         `json:"authenticated"`
 }
 
+type setupStatusResponse struct {
+	NeedsSetup         bool `json:"needs_setup"`
+	SetupTokenRequired bool `json:"setup_token_required"`
+}
+
 // HandleSetupStatus reports whether bootstrap is required.
 func (s *Server) HandleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	needs, err := s.Auth.NeedsSetup(r.Context())
@@ -32,7 +40,10 @@ func (s *Server) HandleSetupStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to check setup status")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"needs_setup": needs})
+	writeJSON(w, http.StatusOK, setupStatusResponse{
+		NeedsSetup:         needs,
+		SetupTokenRequired: needs && s.Cfg.SetupToken != "",
+	})
 }
 
 // HandleSetup creates the first admin account.
@@ -48,14 +59,18 @@ func (s *Server) HandleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.Cfg.SetupToken != "" && !setupTokenEqual(s.Cfg.SetupToken, req.SetupToken) {
+		writeError(w, http.StatusForbidden, "invalid setup token")
+		return
+	}
+
 	user, err := s.Auth.BootstrapAdmin(r.Context(), req.Username, req.Password)
 	if err != nil {
-		msg := err.Error()
 		status := http.StatusBadRequest
-		if strings.Contains(msg, "already completed") {
+		if errors.Is(err, auth.ErrSetupCompleted) {
 			status = http.StatusConflict
 		}
-		writeError(w, status, msg)
+		writeError(w, status, err.Error())
 		return
 	}
 
@@ -70,6 +85,13 @@ func (s *Server) HandleSetup(w http.ResponseWriter, r *http.Request) {
 		NeedsSetup:    false,
 		Authenticated: true,
 	})
+}
+
+// setupTokenEqual compares setup tokens in constant time (via SHA-256 digests).
+func setupTokenEqual(want, got string) bool {
+	wa := sha256.Sum256([]byte(want))
+	ga := sha256.Sum256([]byte(got))
+	return subtle.ConstantTimeCompare(wa[:], ga[:]) == 1
 }
 
 // HandleLogin authenticates with username/password and sets a session cookie.

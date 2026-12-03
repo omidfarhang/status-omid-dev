@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `make dev` — concurrent air (Go live-reload) + Vite HMR for local full-stack iteration
+- Optional `SETUP_TOKEN` env to gate first-admin bootstrap (`POST /api/setup` / setup UI)
+
+### Security
+
+- First-admin bootstrap is atomic under concurrent requests (process mutex; Postgres transaction advisory lock)
 
 ## [1.1.0] - 2026-12-04
 

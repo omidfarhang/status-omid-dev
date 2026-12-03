@@ -2,15 +2,28 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/omidfarhang/status-omid-dev/internal/db"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
+// ErrSetupCompleted is returned when first-admin bootstrap is attempted after users exist.
+var ErrSetupCompleted = errors.New("setup already completed")
+
+// bootstrapLockKey is a Postgres transaction-scoped advisory lock dedicated to first-admin setup.
+// Distinct from ha.LeaderLockKey so HA election and bootstrap never contend.
+const bootstrapLockKey int64 = 0x53746174757302 // "Status" + 0x02
+
+// bootstrapMu serializes bootstrap within a single process (SQLite / single replica).
+var bootstrapMu sync.Mutex
+
 // BootstrapAdmin creates the first admin user and seeds the built-in local agent.
-// It fails if any users already exist.
+// It is atomic: concurrent callers race under a process mutex plus (on Postgres) a
+// transaction-scoped advisory lock, and only one admin can be created.
 func (s *Store) BootstrapAdmin(ctx context.Context, username, password string) (*models.User, error) {
 	username = strings.TrimSpace(username)
 	if username == "" {
@@ -20,24 +33,33 @@ func (s *Store) BootstrapAdmin(ctx context.Context, username, password string) (
 		return nil, fmt.Errorf("password must be at least 8 characters")
 	}
 
-	needs, err := s.NeedsSetup(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !needs {
-		return nil, fmt.Errorf("setup already completed")
-	}
-
 	hash, err := HashPassword(password)
 	if err != nil {
 		return nil, err
 	}
+
+	bootstrapMu.Lock()
+	defer bootstrapMu.Unlock()
 
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	if s.DB.Dialect == db.Postgres {
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(?)`, bootstrapLockKey); err != nil {
+			return nil, fmt.Errorf("bootstrap lock: %w", err)
+		}
+	}
+
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&n); err != nil {
+		return nil, err
+	}
+	if n > 0 {
+		return nil, ErrSetupCompleted
+	}
 
 	userID, err := tx.ExecInsertID(ctx, `
 		INSERT INTO users (username, password_hash, theme, role, email, display_name, auth_provider, disabled)

@@ -281,6 +281,8 @@ Acceptance criteria use Given / When / Then. Stories describe **1.1.0** behavior
 - **Given** a fresh install with no users  
 - **When** I complete the bootstrap flow  
 - **Then** an admin account exists  
+- **And** concurrent bootstrap attempts create only one admin  
+- **And** when `SETUP_TOKEN` is set, bootstrap requires that token  
 - **And** subsequent access to the admin UI requires login
 
 ### US-16 — Multi-user roles
