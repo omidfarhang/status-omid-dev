@@ -17,9 +17,12 @@ import (
 
 const (
 	settingsKey     = "demo_seeded"
-	settingsVersion = "3"
+	settingsVersion = "4"
 	demoNamePrefix  = "Demo — "
 )
+
+// SettingsVersion is the current demo_seeded settings value.
+func SettingsVersion() string { return settingsVersion }
 
 // Result summarizes what SeedDemo did.
 type Result struct {
@@ -30,6 +33,7 @@ type Result struct {
 	Incidents    int
 	OpenIncident int
 	StatusPage   bool
+	Maintenance  int
 }
 
 type demoCheck struct {
@@ -43,8 +47,8 @@ type demoCheck struct {
 	LeaveDown     bool
 }
 
-// SeedDemo inserts demo checks, synthetic history, sample incidents, and publishes
-// three public status pages. Idempotent via settings.demo_seeded=3.
+// SeedDemo inserts demo checks, synthetic history, sample incidents, maintenance
+// windows, and publishes three public status pages. Idempotent via settings.demo_seeded=4.
 // Caller must ensure the built-in Local agent exists.
 func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 	var out Result
@@ -59,8 +63,11 @@ func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 		return out, nil
 	}
 	if err == nil && existing != "" {
-		// Older seed present: publish status page / bump version without duplicating checks.
+		// Older seed present: publish status page / add maintenance / bump version without duplicating checks.
 		if err := repairStatusPage(ctx, st, &out); err != nil {
+			return out, err
+		}
+		if err := seedDemoMaintenanceIfNeeded(ctx, st, &out); err != nil {
 			return out, err
 		}
 		if err := markSeeded(ctx, st); err != nil {
@@ -195,26 +202,147 @@ func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 	}
 	out.StatusPage = true
 
-	if firstHealthyID > 0 {
-		starts := now.Add(24 * time.Hour).Truncate(time.Hour)
-		ends := starts.Add(2 * time.Hour)
-		if _, err := st.CreateMaintenanceWindow(ctx, store.CreateMaintenanceWindowInput{
-			Title:       "Demo scheduled maintenance",
-			Description: "Optional window shown on the public status page.",
-			StartsAt:    starts,
-			EndsAt:      ends,
-			Timezone:    "UTC",
-			Enabled:     true,
-			CheckIDs:    []int64{firstHealthyID},
-		}); err != nil {
-			return out, fmt.Errorf("demo maintenance: %w", err)
-		}
+	n, err := createDemoMaintenanceWindows(ctx, st, checkIDs, firstHealthyID, now)
+	if err != nil {
+		return out, err
 	}
+	out.Maintenance = n
 
 	if err := markSeeded(ctx, st); err != nil {
 		return out, err
 	}
 	return out, nil
+}
+
+// createDemoMaintenanceWindows inserts a few sample windows for the admin UI and
+// public status page (active, upcoming one-shot, and weekly recurring).
+func createDemoMaintenanceWindows(ctx context.Context, st *store.Store, checkIDs []int64, firstHealthyID int64, now time.Time) (int, error) {
+	now = now.UTC()
+	scoped := []int64{}
+	if firstHealthyID > 0 {
+		scoped = []int64{firstHealthyID}
+	}
+	var secondID int64
+	for _, id := range checkIDs {
+		if id != firstHealthyID {
+			secondID = id
+			break
+		}
+	}
+
+	type sample struct {
+		title       string
+		description string
+		starts      time.Time
+		ends        time.Time
+		recurrence  string
+		until       *time.Time
+		checkIDs    []int64
+	}
+
+	upcomingStart := now.Add(24 * time.Hour).Truncate(time.Hour)
+	activeStart := now.Add(-30 * time.Minute)
+	weeklyStart := now.Truncate(time.Hour).Add(2 * time.Hour)
+	if !weeklyStart.After(now) {
+		weeklyStart = weeklyStart.Add(24 * time.Hour)
+	}
+	weeklyUntil := now.Add(60 * 24 * time.Hour)
+
+	samples := []sample{
+		{
+			title:       demoNamePrefix + "database failover",
+			description: "Planned primary DB failover; brief connection blips expected.",
+			starts:      upcomingStart,
+			ends:        upcomingStart.Add(2 * time.Hour),
+			checkIDs:    scoped,
+		},
+		{
+			title:       demoNamePrefix + "edge CDN purge",
+			description: "Active maintenance window so the admin and public pages show an in-progress event.",
+			starts:      activeStart,
+			ends:        now.Add(90 * time.Minute),
+			checkIDs:    nil, // all checks
+		},
+		{
+			title:       demoNamePrefix + "weekly patch window",
+			description: "Recurring weekly maintenance for security patches.",
+			starts:      weeklyStart,
+			ends:        weeklyStart.Add(1 * time.Hour),
+			recurrence:  models.RecurrenceWeekly,
+			until:       &weeklyUntil,
+			checkIDs:    nil,
+		},
+	}
+	if secondID > 0 {
+		samples = append(samples, sample{
+			title:       demoNamePrefix + "TLS cert rotation",
+			description: "Upcoming cert swap on a single check.",
+			starts:      now.Add(72 * time.Hour).Truncate(time.Hour),
+			ends:        now.Add(72 * time.Hour).Truncate(time.Hour).Add(45 * time.Minute),
+			checkIDs:    []int64{secondID},
+		})
+	}
+
+	n := 0
+	for _, s := range samples {
+		if _, err := st.CreateMaintenanceWindow(ctx, store.CreateMaintenanceWindowInput{
+			Title:           s.title,
+			Description:     s.description,
+			StartsAt:        s.starts,
+			EndsAt:          s.ends,
+			Timezone:        "UTC",
+			Recurrence:      s.recurrence,
+			RecurrenceUntil: s.until,
+			Enabled:         true,
+			CheckIDs:        s.checkIDs,
+		}); err != nil {
+			return n, fmt.Errorf("demo maintenance %q: %w", s.title, err)
+		}
+		n++
+	}
+	return n, nil
+}
+
+// seedDemoMaintenanceIfNeeded adds sample windows when an older seed had none.
+func seedDemoMaintenanceIfNeeded(ctx context.Context, st *store.Store, out *Result) error {
+	existing, err := st.ListMaintenanceWindows(ctx)
+	if err != nil {
+		return fmt.Errorf("list maintenance: %w", err)
+	}
+	for _, w := range existing {
+		if strings.HasPrefix(w.Title, demoNamePrefix) {
+			return nil
+		}
+	}
+
+	checks, err := st.ListChecks(ctx, store.ListChecksFilter{})
+	if err != nil {
+		return fmt.Errorf("list checks for maintenance seed: %w", err)
+	}
+	ids := make([]int64, 0, len(checks))
+	var firstHealthyID int64
+	for _, c := range checks {
+		if !strings.HasPrefix(c.Name, demoNamePrefix) {
+			continue
+		}
+		ids = append(ids, c.ID)
+		if firstHealthyID == 0 && c.State != models.StateDown {
+			firstHealthyID = c.ID
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if firstHealthyID == 0 {
+		firstHealthyID = ids[0]
+	}
+
+	n, err := createDemoMaintenanceWindows(ctx, st, ids, firstHealthyID, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	out.Maintenance = n
+	return nil
 }
 
 func publishStatusPages(ctx context.Context, st *store.Store, checkIDs []int64) error {

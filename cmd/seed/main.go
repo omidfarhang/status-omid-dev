@@ -34,13 +34,13 @@ func main() {
 		log.Fatalf("demo seed: %v", err)
 	}
 	if res.Skipped {
-		log.Printf("demo data already present (settings.demo_seeded=%s); nothing to do", "2")
+		log.Printf("demo data already present (settings.demo_seeded=%s); nothing to do", seed.SettingsVersion())
 		return
 	}
 	if res.Repaired {
-		log.Printf("demo seed upgraded: status_page=%v (published existing Demo checks)", res.StatusPage)
+		log.Printf("demo seed upgraded: status_page=%v maintenance=%d", res.StatusPage, res.Maintenance)
 		return
 	}
-	log.Printf("demo seed complete: checks=%d results=%d incidents=%d (open=%d) status_page=%v",
-		res.Checks, res.Results, res.Incidents, res.OpenIncident, res.StatusPage)
+	log.Printf("demo seed complete: checks=%d results=%d incidents=%d (open=%d) status_page=%v maintenance=%d",
+		res.Checks, res.Results, res.Incidents, res.OpenIncident, res.StatusPage, res.Maintenance)
 }

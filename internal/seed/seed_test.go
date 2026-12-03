@@ -48,6 +48,9 @@ func TestSeedDemoIdempotent(t *testing.T) {
 	if !first.StatusPage {
 		t.Fatal("expected status page to be published")
 	}
+	if first.Maintenance < 3 {
+		t.Fatalf("maintenance windows = %d, want >= 3", first.Maintenance)
+	}
 
 	checks, err := st.ListChecks(ctx, store.ListChecksFilter{})
 	if err != nil {
@@ -114,6 +117,13 @@ func TestSeedDemoIdempotent(t *testing.T) {
 	}
 	if len(pub.ScheduledMaintenance) < 1 {
 		t.Fatal("expected scheduled maintenance on public page")
+	}
+	windows, err := st.ListMaintenanceWindows(ctx)
+	if err != nil {
+		t.Fatalf("list maintenance: %v", err)
+	}
+	if len(windows) < 3 {
+		t.Fatalf("maintenance windows = %d, want >= 3", len(windows))
 	}
 	var stripDaysWithData int
 	for _, cell := range pub.Components[0].DayStrip {
@@ -197,6 +207,9 @@ func TestSeedDemoRepairsStatusPage(t *testing.T) {
 	if res.Skipped || !res.Repaired || !res.StatusPage {
 		t.Fatalf("unexpected repair result %#v", res)
 	}
+	if res.Maintenance < 3 {
+		t.Fatalf("repair maintenance = %d, want >= 3", res.Maintenance)
+	}
 	pages, err := st.ListStatusPages(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -210,6 +223,13 @@ func TestSeedDemoRepairsStatusPage(t *testing.T) {
 	}
 	if len(cfg.CheckIDs) != 1 || cfg.CheckIDs[0] != c.ID {
 		t.Fatalf("status page check_ids = %#v", cfg.CheckIDs)
+	}
+	windows, err := st.ListMaintenanceWindows(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(windows) < 3 {
+		t.Fatalf("maintenance after repair = %d, want >= 3", len(windows))
 	}
 
 	again, err := seed.SeedDemo(ctx, st)
