@@ -260,11 +260,8 @@ function AgentForm({
             const probe_address = e.target.value;
             setForm((prev) => {
               const next = { ...prev, probe_address };
-              if (
-                prev.control_direction === "main_to_agent" &&
-                !controlTouched &&
-                !prev.control_address.trim()
-              ) {
+              // Mirror while untouched so each keystroke updates control, not only the first.
+              if (prev.control_direction === "main_to_agent" && !controlTouched) {
                 next.control_address = probe_address.trim();
               }
               return next;
