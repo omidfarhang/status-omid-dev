@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Admin check-list status strips for **6h** / **7d** (15m and 6h buckets so the mini graph stays readable)
 - DNS check configuration in the admin Checks UI
 - Dropdown and minor admin UI layout issues
 - RTL alignment in shell and user menu

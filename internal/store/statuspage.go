@@ -892,6 +892,8 @@ func historyBucketDuration(interval string) time.Duration {
 		return 15 * time.Minute
 	case models.StatusInterval1h:
 		return time.Hour
+	case models.StatusInterval6h:
+		return 6 * time.Hour
 	default:
 		return 24 * time.Hour
 	}
@@ -910,6 +912,9 @@ func truncateBucket(t time.Time, interval string) time.Time {
 		return t.Add(-time.Duration(t.Minute()%15) * time.Minute)
 	case models.StatusInterval1h:
 		return t.Truncate(time.Hour)
+	case models.StatusInterval6h:
+		t = t.Truncate(time.Hour)
+		return t.Add(-time.Duration(t.Hour()%6) * time.Hour)
 	default:
 		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 	}
@@ -995,7 +1000,8 @@ func (s *Store) buildHistoryStrips(
 	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval5m, models.StatusInterval15m:
 		// YYYY-MM-DDTHH:MM → rebuild as RFC3339 minute/5m/15m key in Go after scan.
 		bucketExpr = "substr(checked_at, 1, 16)"
-	case models.StatusInterval1h:
+	case models.StatusInterval1h, models.StatusInterval6h:
+		// Hourly SQL groups; 6h rolls up in normalizeBucketKey.
 		bucketExpr = "substr(checked_at, 1, 13)"
 	default:
 		bucketExpr = "substr(checked_at, 1, 10)"
@@ -1141,12 +1147,12 @@ func normalizeBucketKey(raw, interval string) string {
 			return raw[:10]
 		}
 		return raw
-	case models.StatusInterval1h:
-		// substr gives "2006-01-02T15" → RFC3339 hour
+	case models.StatusInterval1h, models.StatusInterval6h:
+		// substr gives "2006-01-02T15" → RFC3339 hour (or 6h-aligned for 6h).
 		if len(raw) >= 13 {
 			t, err := time.Parse("2006-01-02T15", raw[:13])
 			if err == nil {
-				return t.UTC().Format(time.RFC3339)
+				return bucketKey(t.UTC(), interval)
 			}
 		}
 	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval5m, models.StatusInterval15m:

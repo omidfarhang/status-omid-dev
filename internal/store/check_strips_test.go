@@ -19,9 +19,9 @@ func TestResolveCheckListStrip(t *testing.T) {
 		{"", "60m", models.StatusInterval1m, 60},
 		{"60m", "60m", models.StatusInterval1m, 60},
 		{"nope", "60m", models.StatusInterval1m, 60},
-		{"6h", "6h", models.StatusInterval1m, 360},
+		{"6h", "6h", models.StatusInterval15m, 24},
 		{"24h", "24h", models.StatusInterval1h, 24},
-		{"7d", "7d", models.StatusInterval1h, 168},
+		{"7d", "7d", models.StatusInterval6h, 28},
 		{"30d", "30d", models.StatusInterval1d, 30},
 	}
 	for _, tc := range cases {
