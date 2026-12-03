@@ -20,6 +20,7 @@ import { ThemeCycleButton } from "@/components/ThemeCycleButton";
 import { UserMenu } from "@/components/UserMenu";
 import { api, type User } from "@/lib/api";
 import { useBranding, useDocumentTitle } from "@/lib/branding";
+import { usePresence } from "@/lib/presence";
 import { cycleTheme, normalizeTheme, persistTheme, type Theme } from "@/lib/theme";
 
 type Props = {
@@ -68,6 +69,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
   const [theme, setTheme] = useState<Theme>(() => normalizeTheme(user.theme) ?? "system");
   const [collapsed, setCollapsed] = useState(loadSidebarCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileDrawer = usePresence(mobileOpen, 220);
   const isAdmin = user.role === "admin";
   useDocumentTitle(adminTitleForPath(location.pathname, t));
 
@@ -139,9 +141,9 @@ export function AdminShell({ user, onUserPatch }: Props) {
               title={opts.compact ? item.label : undefined}
               onClick={opts.onNavigate}
               className={({ isActive }) =>
-                `group flex items-center gap-3 rounded-md px-2.5 py-2 text-sm transition ${
+                `group flex items-center gap-3 rounded-md px-2.5 py-2 text-sm transition-[background-color,opacity,color,gap] duration-200 ${
                   isActive ? "font-semibold" : "opacity-80 hover:opacity-100"
-                } ${opts.compact ? "justify-center" : ""}`
+                } ${opts.compact ? "justify-center gap-0" : ""}`
               }
               style={({ isActive }) =>
                 isActive
@@ -150,7 +152,13 @@ export function AdminShell({ user, onUserPatch }: Props) {
               }
             >
               <Icon size={18} className="shrink-0" />
-              {!opts.compact ? <span className="truncate">{item.label}</span> : null}
+              <span
+                className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ease-out ${
+                  opts.compact ? "max-w-0 opacity-0" : "max-w-[10rem] opacity-100"
+                }`}
+              >
+                {item.label}
+              </span>
             </NavLink>
           );
         })}
@@ -212,7 +220,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
       <div className="flex min-h-[calc(100vh-3.5rem)]">
         {/* Desktop sidebar */}
         <aside
-          className="sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col border-e lg:flex"
+          className="sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col overflow-hidden border-e transition-[width] duration-200 ease-out lg:flex"
           style={{
             width: sidebarWidth,
             borderColor: "var(--border)",
@@ -223,16 +231,19 @@ export function AdminShell({ user, onUserPatch }: Props) {
         </aside>
 
         {/* Mobile drawer */}
-        {mobileOpen ? (
-          <div className="fixed inset-0 z-30 lg:hidden">
+        {mobileDrawer.present ? (
+          <div className="fixed inset-0 z-30 lg:hidden" aria-hidden={!mobileDrawer.visible}>
             <button
               type="button"
-              className="absolute inset-0 bg-black/40"
+              className="ui-drawer-backdrop absolute inset-0 bg-black/40"
+              data-open={mobileDrawer.visible ? "true" : "false"}
               aria-label={t("nav.closeNav")}
+              tabIndex={mobileDrawer.visible ? 0 : -1}
               onClick={() => setMobileOpen(false)}
             />
             <aside
-              className="absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col border-e shadow-xl"
+              className="ui-drawer-panel absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col border-e shadow-xl"
+              data-open={mobileDrawer.visible ? "true" : "false"}
               style={{
                 borderColor: "var(--border)",
                 background: "var(--bg-elevated)",

@@ -67,3 +67,62 @@ button:not(:disabled),
 select:not(:disabled) {
   cursor: pointer;
 }
+
+/* Open/close surfaces: pair with usePresence(visible) */
+.ui-menu {
+  transform-origin: top center;
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    visibility 160ms ease;
+}
+
+.ui-menu[data-placement="top"] {
+  transform-origin: bottom center;
+}
+
+.ui-menu[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.ui-menu[data-open="false"] {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-0.35rem);
+  pointer-events: none;
+}
+
+.ui-menu[data-placement="top"][data-open="false"] {
+  transform: translateY(0.35rem);
+}
+
+.ui-drawer-backdrop {
+  transition: opacity 200ms ease;
+}
+
+.ui-drawer-backdrop[data-open="true"] {
+  opacity: 1;
+}
+
+.ui-drawer-backdrop[data-open="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ui-drawer-panel {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ui-drawer-panel[data-open="true"] {
+  transform: translateX(0);
+}
+
+.ui-drawer-panel[data-open="false"] {
+  transform: translateX(-100%);
+}
+
+html[dir="rtl"] .ui-drawer-panel[data-open="false"] {
+  transform: translateX(100%);
+}

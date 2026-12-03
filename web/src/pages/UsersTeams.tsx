@@ -4,6 +4,8 @@ import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { IconMoreVertical } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
 import { api, type Team, type User } from "@/lib/api";
+import { computeMenuPosition, type MenuCoords } from "@/lib/menuPosition";
+import { usePresence } from "@/lib/presence";
 
 const fieldClass = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)", color: "var(--fg)" };
@@ -66,24 +68,35 @@ function UserRowMenu({
 }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const menu = usePresence(open);
+  const [coords, setCoords] = useState<MenuCoords | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const menuWidth = 176;
+  const estimatedHeight = isSelf ? 88 : 128;
 
   useLayoutEffect(() => {
-    if (!open || !buttonRef.current) {
-      setMenuPos(null);
-      return;
-    }
-    const rect = buttonRef.current.getBoundingClientRect();
-    const left = Math.min(
-      Math.max(8, rect.right - menuWidth),
-      window.innerWidth - menuWidth - 8,
+    if (!open || !buttonRef.current) return;
+    const anchor = buttonRef.current.getBoundingClientRect();
+    const measured = menuRef.current?.getBoundingClientRect();
+    const next = computeMenuPosition({
+      anchor,
+      menu: {
+        width: measured?.width || menuWidth,
+        height: measured?.height || estimatedHeight,
+      },
+    });
+    setCoords((prev) =>
+      prev && prev.top === next.top && prev.left === next.left && prev.placement === next.placement
+        ? prev
+        : next,
     );
-    setMenuPos({ top: rect.bottom + 8, left });
-  }, [open]);
+  }, [open, menu.present, estimatedHeight]);
+
+  useEffect(() => {
+    if (!menu.present) setCoords(null);
+  }, [menu.present]);
 
   useEffect(() => {
     if (!open) return;
@@ -125,16 +138,19 @@ function UserRowMenu({
       >
         <IconMoreVertical size={16} />
       </button>
-      {open && menuPos
+      {menu.present && coords
         ? createPortal(
             <div
               ref={menuRef}
               id={menuId}
               role="menu"
-              className="fixed z-50 w-44 overflow-hidden rounded-lg border py-1 shadow-lg"
+              className="ui-menu fixed z-50 w-44 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border py-1 shadow-lg"
+              data-open={menu.visible ? "true" : "false"}
+              data-placement={coords.placement}
+              aria-hidden={!menu.visible}
               style={{
-                top: menuPos.top,
-                left: menuPos.left,
+                top: coords.top,
+                left: coords.left,
                 borderColor: "var(--border)",
                 background: "var(--bg-elevated)",
                 color: "var(--fg)",
@@ -143,6 +159,7 @@ function UserRowMenu({
               <button
                 type="button"
                 role="menuitem"
+                tabIndex={menu.visible ? 0 : -1}
                 className="flex w-full cursor-pointer px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)] hover:text-[var(--fg)]"
                 style={{ color: "var(--fg-muted)" }}
                 onClick={() => {
@@ -155,6 +172,7 @@ function UserRowMenu({
               <button
                 type="button"
                 role="menuitem"
+                tabIndex={menu.visible ? 0 : -1}
                 className="flex w-full cursor-pointer px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)] hover:text-[var(--fg)]"
                 style={{ color: "var(--fg-muted)" }}
                 onClick={() => {
@@ -168,6 +186,7 @@ function UserRowMenu({
                 <button
                   type="button"
                   role="menuitem"
+                  tabIndex={menu.visible ? 0 : -1}
                   className="flex w-full cursor-pointer px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)]"
                   style={{ color: "var(--danger)" }}
                   onClick={() => {
