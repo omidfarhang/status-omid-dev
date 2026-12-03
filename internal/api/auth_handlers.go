@@ -257,5 +257,15 @@ func (s *Server) HandleChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to update password")
 		return
 	}
+
+	// Invalidate every existing session so a stolen cookie cannot outlive the password change.
+	_ = s.Auth.DeleteSessionsForUser(r.Context(), u.ID)
+	token, _, err := s.Auth.CreateSession(r.Context(), u.ID)
+	if err != nil {
+		s.clearSessionCookie(w)
+		writeError(w, http.StatusInternalServerError, "password updated but failed to create session; please log in again")
+		return
+	}
+	s.setSessionCookie(w, token)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

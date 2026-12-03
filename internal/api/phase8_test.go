@@ -74,6 +74,41 @@ func TestChangePasswordAndSettings(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("change password status = %d body=%s", rec.Code, rec.Body.String())
 	}
+	newCookie := firstCookie(rec, "status_session")
+	if newCookie == "" {
+		t.Fatal("expected rotated session cookie after password change")
+	}
+	if newCookie == cookie {
+		t.Fatal("session cookie should change after password change")
+	}
+
+	// Old session must be revoked.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("me with old cookie status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var meOld map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &meOld)
+	if auth, _ := meOld["authenticated"].(bool); auth {
+		t.Fatal("old session should not remain authenticated after password change")
+	}
+
+	// Rotated session still works.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	req.AddCookie(&http.Cookie{Name: "status_session", Value: newCookie})
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("me with new cookie status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var meNew map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &meNew)
+	if auth, _ := meNew["authenticated"].(bool); !auth {
+		t.Fatal("expected rotated session to remain authenticated")
+	}
 
 	// Login with new password.
 	body = bytes.NewBufferString(`{"username":"admin","password":"password456"}`)

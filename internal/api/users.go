@@ -117,7 +117,7 @@ func (s *Server) HandleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.Disabled != nil && *req.Disabled {
+	if (req.Disabled != nil && *req.Disabled) || (req.Password != nil && *req.Password != "") {
 		_ = s.Auth.DeleteSessionsForUser(r.Context(), id)
 	}
 	writeJSON(w, http.StatusOK, u)
