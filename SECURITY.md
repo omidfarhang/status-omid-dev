@@ -44,3 +44,7 @@ Out of scope (unless there is a clear product bug):
 - Prefer binding any agent-local status page to loopback unless you intentionally expose it
 - For main→agent control: prefer `STATUS_CONTROL_LISTEN=127.0.0.1:8091` (or Docker host publish `127.0.0.1:8091:8091`) behind a TLS reverse proxy, and set `control_address` to `https://…`; the control HTTP plane is rate-limited per IP
 - Restrict who can create checks that hit internal network targets (admin-only in 1.1.0)
+
+## Dependency monitoring
+
+CI runs `govulncheck` on the Go module and `npm audit --audit-level=high` for the SPA. Dependabot opens weekly PRs for `gomod`, `web` npm, and GitHub Actions.

@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- JSON API / agent control request bodies capped at 1 MiB via `MaxBytesReader`
+- CI: `govulncheck`, `npm audit --audit-level=high`; Dependabot for Go, npm, and GitHub Actions
+- Bump `github.com/jackc/pgx/v5` to v5.9.2 (GO-2026-5004 SQL placeholder / dollar-quote issue)
 - First-admin bootstrap is atomic under concurrent requests (process mutex; Postgres transaction advisory lock)
 - `COOKIE_SECURE` fail-closed when `PUBLIC_URL` is `https`: Secure cookies are forced if unset; explicit `false` refuses to start
 - Password change (and admin password reset) invalidates existing sessions; the changing user gets a fresh session cookie

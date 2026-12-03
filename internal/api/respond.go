@@ -2,8 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 )
+
+// Cap for JSON request bodies on API / agent routes (DoS mitigation).
+const maxJSONBodyBytes = 1 << 20 // 1 MiB
 
 type errorBody struct {
 	Error string `json:"error"`
@@ -19,9 +24,28 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, errorBody{Error: msg})
 }
 
+func limitJSONBody(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+}
+
 func decodeJSON(r *http.Request, dst any) error {
 	defer r.Body.Close()
+	limitJSONBody(nil, r)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	return dec.Decode(dst)
+}
+
+// decodeJSONAllowEmpty is like decodeJSON but treats an empty body as success
+// (dst left at zero value). Used by endpoints that accept optional JSON.
+func decodeJSONAllowEmpty(r *http.Request, dst any) error {
+	defer r.Body.Close()
+	limitJSONBody(nil, r)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	err := dec.Decode(dst)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
 }

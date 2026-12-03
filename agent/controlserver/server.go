@@ -27,6 +27,7 @@ const (
 	resultBatchSize   = 50
 	heartbeatInterval = 15 * time.Second
 	pruneInterval     = time.Hour
+	maxJSONBodyBytes  = 1 << 20 // 1 MiB; matches main API JSON body cap
 )
 
 // Server listens for main's control WS/HTTP using the enrollment token as bearer auth.
@@ -252,6 +253,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	var snap mainstore.AgentConfigSnapshot
 	defer r.Body.Close()
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
 	dec := json.NewDecoder(r.Body)
 	if err := dec.Decode(&snap); err != nil {
 		http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
@@ -307,6 +309,7 @@ func (s *Server) handleAck(w http.ResponseWriter, r *http.Request) {
 		Acked []string `json:"acked"`
 	}
 	defer r.Body.Close()
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && err != io.EOF {
 		http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
 		return

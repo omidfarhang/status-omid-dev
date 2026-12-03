@@ -37,8 +37,15 @@ jobs:
           npm ci
           npm run build
 
+      - name: npm audit
+        working-directory: web
+        run: npm audit --audit-level=high
+
       - name: Go test
         run: go test ./...
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   publish:
     needs: test
