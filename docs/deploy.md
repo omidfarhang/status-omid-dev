@@ -264,8 +264,9 @@ Re-run `setcap` after replacing the binary.
 ## Local development
 
 ```bash
-make build          # SPA + server + agent
-make run            # DATA_DIR=./data ./bin/status-server
+make dev            # air (Go) + Vite HMR — use http://127.0.0.1:5173
+make build          # SPA + server + agent (one-shot)
+make run            # DATA_DIR=./data ./bin/status-server (no watch)
 make test
 ```
 

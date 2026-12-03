@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `make dev` — concurrent air (Go live-reload) + Vite HMR for local full-stack iteration
+
 ## [1.1.0] - 2026-12-04
 
 ### Added

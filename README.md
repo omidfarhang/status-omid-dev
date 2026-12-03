@@ -19,18 +19,22 @@ Production instance: [https://status.omid.dev](https://status.omid.dev)
 
 Requirements: Go (see `go.mod`), Node.js 22+, Make.
 
+Day-to-day development (Go live-reload via [air](https://github.com/air-verse/air) + Vite HMR):
+
 ```bash
-make build
-make run
+make dev
+# open http://localhost:5173/admin/setup  (Vite; proxies /api → :8080)
+make seed   # optional: demo data into ./data (separate terminal)
+```
+
+One-shot production-like run (build once, no watch):
+
+```bash
+make build && make run
 # open http://localhost:8080/admin/setup
-make seed   # optional: demo checks + history + public status page (idempotent; uses ./data)
 ```
 
-Create HTTP/TCP (and other) checks and assign them to the built-in **Local** agent, or run `make seed` for sample checks, result history, incidents, and a published public status page at `/`. Wipe `./data` to fully reset. For UI hot reload:
-
-```bash
-cd web && npm install && npm run dev   # Vite proxies /api to :8080
-```
+Create HTTP/TCP (and other) checks and assign them to the built-in **Local** agent, or run `make seed` for sample checks, result history, incidents, and a published public status page at `/`. Wipe `./data` to fully reset.
 
 ```bash
 make test
