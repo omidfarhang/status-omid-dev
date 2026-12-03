@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Per-agent control direction: **main→agent** (default for new agents; main dials WS/HTTP to `control_address`) or **agent→main** (existing NAT-friendly outbound); enrollment-token auth; leader-only dialer under HA
 - Local 2FA for password users: TOTP (authenticator apps) and WebAuthn/passkeys, with recovery codes and MFA step on login
+- Multiple public status pages: slug and custom-domain mapping, per-page branding, and check selection
+- Status page settings: layout, visibility, and refresh/interval controls for public and agent-local pages
+- Demo seed (`cmd/seed`) for sample checks, agents, incidents, and status pages
+- Admin branding: logo/favicon upload and site identity in settings, shell, and public pages
+- i18n (English and Persian) with locale switcher; RTL layout fixes
+- Rebuilt admin shell: split nav menu, theme cycle, user menu, breadcrumbs, and page headers
+- Check list mini uptime strips and richer time-window filters / longer uptime windows
+- Theme toggle on public status pages
+- Improved admin users/teams page
+
+### Changed
+
+- Public status page polling/interval defaults and settings UX
+- Web frontend dependencies and Vite/TypeScript tooling
+- Seed/mock data coverage for demos and tests
+
+### Fixed
+
+- DNS check configuration in the admin Checks UI
+- Dropdown and minor admin UI layout issues
+- RTL alignment in shell and user menu
 
 ## [1.0.0] - 2026-11-30
 
