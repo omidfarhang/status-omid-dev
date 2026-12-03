@@ -86,6 +86,7 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | `PUBLIC_URL` | `https://status.omid.dev` |
 | `COOKIE_SECURE` | Session cookie `Secure` flag. When `PUBLIC_URL` is `https`, Secure is forced on if unset; `COOKIE_SECURE=false` is rejected (fail-closed). Use `false` only with an `http` `PUBLIC_URL` (local HTTP). |
 | `SETUP_TOKEN` | Optional; when set, required to create the first admin |
+| `SECRETS_ENCRYPTION_KEY` | Optional but recommended in production: 32-byte KEK (`openssl rand -base64 32`) to envelope-encrypt TOTP secrets and agent `token_secret` at rest. All HA replicas must share the same key. Leave unset only for local/dev (plaintext). |
 | `RETENTION_DAYS` | Raw results retention (default `30`) |
 | `DATA_DIR` / `DATABASE_URL` | Default SQLite at `/data/status.db`; set `postgres://…` (or `postgresql://…`) for Postgres |
 | `POSTGRES_PASSWORD` | Only when using the `postgres` Compose profile |
@@ -121,6 +122,7 @@ Requires **Postgres**. SQLite is rejected when `HA_ENABLED=true`.
 | Store | Shared Postgres (`DATABASE_URL`) |
 | Singleton workers | Postgres advisory-lock leader election; only the leader runs local checker, offline sweeper, retention prune, session cleanup |
 | Sessions | Already in the DB — any replica can authenticate the same cookie (sticky sessions optional) |
+| Secrets key | Same `SECRETS_ENCRYPTION_KEY` on every replica (required if any replica encrypts at rest) |
 | Agent WebSocket | Each replica has its own hub; config mutations `NOTIFY` peers so every hub can push snapshots |
 | Health | `GET /healthz` (or `/api/health`) returns `instance_id`, `leader`, `ha_enabled` |
 

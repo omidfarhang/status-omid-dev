@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/omidfarhang/status-omid-dev/internal/secretbox"
 )
 
 // Config holds process configuration loaded from the environment.
@@ -23,6 +25,11 @@ type Config struct {
 
 	// SetupToken, when non-empty, must be supplied on POST /api/setup (first-admin bootstrap).
 	SetupToken string
+
+	// SecretsEncryptionKey is a 32-byte KEK for envelope-encrypting TOTP secrets
+	// and agent token_secret at rest. Nil when SECRETS_ENCRYPTION_KEY is unset
+	// (plaintext storage; fine for local dev only).
+	SecretsEncryptionKey []byte
 
 	// HAEnabled runs leader election + config fan-out (Postgres only).
 	HAEnabled  bool
@@ -75,7 +82,29 @@ func Load() (Config, error) {
 	if err := applyCookieSecureFailClosed(&cfg, cookieSecureRaw); err != nil {
 		return Config{}, err
 	}
+
+	if raw := strings.TrimSpace(os.Getenv("SECRETS_ENCRYPTION_KEY")); raw != "" {
+		key, err := secretbox.ParseKey(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("SECRETS_ENCRYPTION_KEY: %w", err)
+		}
+		cfg.SecretsEncryptionKey = key
+	}
+
 	return cfg, nil
+}
+
+// SecretsBox returns an envelope Box for at-rest secrets (disabled when no key).
+func (c Config) SecretsBox() *secretbox.Box {
+	if len(c.SecretsEncryptionKey) == 0 {
+		return &secretbox.Box{}
+	}
+	b, err := secretbox.New(c.SecretsEncryptionKey)
+	if err != nil {
+		// Load() already validated the key; treat as disabled rather than panic.
+		return &secretbox.Box{}
+	}
+	return b
 }
 
 // applyCookieSecureFailClosed forces Secure session cookies when PUBLIC_URL is https.

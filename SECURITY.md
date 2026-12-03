@@ -39,5 +39,6 @@ Out of scope (unless there is a clear product bug):
 - Keep the Compose publish bind on loopback (`127.0.0.1`) and do not expose the app port publicly without TLS
 - Before first admin exists, anyone who can reach `/admin/setup` can claim the instance — set `SETUP_TOKEN` for internet-facing first boot (or keep the app loopback-only until bootstrap finishes)
 - Treat agent enrollment tokens as secrets; rotate compromised agents under Admin → Agents
+- Set `SECRETS_ENCRYPTION_KEY` (`openssl rand -base64 32`) so TOTP seeds and agent dial tokens are envelope-encrypted in the DB (share the same key across HA replicas)
 - Prefer binding any agent-local status page to loopback unless you intentionally expose it
 - Restrict who can create checks that hit internal network targets (admin-only in 1.1.0)

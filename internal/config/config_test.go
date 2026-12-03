@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"encoding/base64"
 	"testing"
 
 	"github.com/omidfarhang/status-omid-dev/internal/config"
@@ -34,6 +35,7 @@ func TestLoad_Defaults(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("INSTANCE_ID", "")
 	t.Setenv("SETUP_TOKEN", "")
+	t.Setenv("SECRETS_ENCRYPTION_KEY", "")
 	t.Setenv("PUBLIC_URL", "")
 	t.Setenv("COOKIE_SECURE", "")
 	dir := t.TempDir()
@@ -47,6 +49,9 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 	if cfg.SetupToken != "" {
 		t.Fatalf("SetupToken = %q, want empty", cfg.SetupToken)
+	}
+	if len(cfg.SecretsEncryptionKey) != 0 {
+		t.Fatal("SecretsEncryptionKey should be empty by default")
 	}
 	if cfg.CookieSecure {
 		t.Fatal("CookieSecure should be off by default for http PUBLIC_URL")
@@ -99,11 +104,37 @@ func TestLoad_SetupToken(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("HA_ENABLED", "")
+	t.Setenv("SECRETS_ENCRYPTION_KEY", "")
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.SetupToken != "secret-setup" {
 		t.Fatalf("SetupToken = %q", cfg.SetupToken)
+	}
+}
+
+func TestLoad_SecretsEncryptionKey(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("HA_ENABLED", "")
+	t.Setenv("PUBLIC_URL", "http://localhost:8080")
+	t.Setenv("COOKIE_SECURE", "")
+	keyB64 := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	t.Setenv("SECRETS_ENCRYPTION_KEY", keyB64)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.SecretsEncryptionKey) != 32 {
+		t.Fatalf("key len = %d", len(cfg.SecretsEncryptionKey))
+	}
+	if !cfg.SecretsBox().Enabled() {
+		t.Fatal("expected secrets box enabled")
+	}
+
+	t.Setenv("SECRETS_ENCRYPTION_KEY", "not-a-valid-key")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected invalid key error")
 	}
 }

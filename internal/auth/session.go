@@ -12,6 +12,7 @@ import (
 
 	"github.com/omidfarhang/status-omid-dev/internal/db"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/secretbox"
 )
 
 var (
@@ -24,6 +25,15 @@ var (
 type Store struct {
 	DB         *db.DB
 	SessionTTL time.Duration
+	// Secrets encrypts TOTP seeds at rest when configured (SECRETS_ENCRYPTION_KEY).
+	Secrets *secretbox.Box
+}
+
+func (s *Store) secretsBox() *secretbox.Box {
+	if s != nil && s.Secrets != nil {
+		return s.Secrets
+	}
+	return &secretbox.Box{}
 }
 
 // UserCount returns the number of users.

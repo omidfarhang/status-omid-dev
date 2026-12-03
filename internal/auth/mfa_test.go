@@ -2,12 +2,15 @@ package auth_test
 
 import (
 	"context"
+	"crypto/rand"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/db"
+	"github.com/omidfarhang/status-omid-dev/internal/secretbox"
 	"github.com/pquerna/otp/totp"
 )
 
@@ -98,6 +101,108 @@ func TestTOTPEnrollmentAndLoginGate(t *testing.T) {
 	has, err = store.UserHasMFA(ctx, user.ID)
 	if err != nil || has {
 		t.Fatalf("expected MFA cleared, has=%v err=%v", has, err)
+	}
+}
+
+func TestTOTPSecretEncryptedAtRest(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := db.Open("sqlite://" + filepath.Join(t.TempDir(), "mfa-enc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	kek := make([]byte, 32)
+	if _, err := rand.Read(kek); err != nil {
+		t.Fatal(err)
+	}
+	box, err := secretbox.New(kek)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &auth.Store{DB: sqlDB, SessionTTL: time.Hour, Secrets: box}
+	user, err := store.BootstrapAdmin(ctx, "admin", "password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	begin, err := store.BeginTOTPEnrollment(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var stored string
+	if err := sqlDB.QueryRow(`SELECT secret FROM user_totp WHERE user_id = ?`, user.ID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if !secretbox.IsSealed(stored) {
+		t.Fatalf("expected sealed secret in DB, got %q", stored)
+	}
+	if strings.Contains(stored, begin.Secret) {
+		t.Fatal("plaintext TOTP secret present in DB column")
+	}
+
+	code, err := totp.GenerateCode(begin.Secret, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ConfirmTOTPEnrollment(ctx, user.ID, code); err != nil {
+		t.Fatal(err)
+	}
+	live, err := totp.GenerateCode(begin.Secret, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.VerifyTOTPCode(ctx, user.ID, live); err != nil {
+		t.Fatalf("verify after encrypt: %v", err)
+	}
+}
+
+func TestReencryptTOTPSecrets(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := db.Open("sqlite://" + filepath.Join(t.TempDir(), "mfa-migrate.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	plainStore := &auth.Store{DB: sqlDB, SessionTTL: time.Hour}
+	user, err := plainStore.BootstrapAdmin(ctx, "admin", "password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	begin, err := plainStore.BeginTOTPEnrollment(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before string
+	if err := sqlDB.QueryRow(`SELECT secret FROM user_totp WHERE user_id = ?`, user.ID).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	if secretbox.IsSealed(before) {
+		t.Fatal("expected plaintext before migration")
+	}
+
+	kek := make([]byte, 32)
+	_, _ = rand.Read(kek)
+	box, _ := secretbox.New(kek)
+	encStore := &auth.Store{DB: sqlDB, SessionTTL: time.Hour, Secrets: box}
+	n, err := encStore.ReencryptTOTPSecrets(ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("reencrypt n=%d err=%v", n, err)
+	}
+	var after string
+	if err := sqlDB.QueryRow(`SELECT secret FROM user_totp WHERE user_id = ?`, user.ID).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if !secretbox.IsSealed(after) {
+		t.Fatalf("expected sealed after migration, got %q", after)
+	}
+	code, err := totp.GenerateCode(begin.Secret, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := encStore.ConfirmTOTPEnrollment(ctx, user.ID, code); err != nil {
+		t.Fatal(err)
 	}
 }
 

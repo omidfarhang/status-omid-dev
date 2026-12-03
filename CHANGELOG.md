@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `COOKIE_SECURE` fail-closed when `PUBLIC_URL` is `https`: Secure cookies are forced if unset; explicit `false` refuses to start
 - Password change (and admin password reset) invalidates existing sessions; the changing user gets a fresh session cookie
 - HSTS, CSP, `X-Frame-Options`, and related headers in nginx examples; Go `SecurityHeaders` middleware for defense in depth
+- Optional `SECRETS_ENCRYPTION_KEY` envelope-encrypts TOTP secrets and agent `token_secret` at rest (AES-256-GCM); plaintext rows are re-sealed on startup when the key is set
 
 ## [1.1.0] - 2026-12-04
 

@@ -1,5 +1,6 @@
 -- Local password-user 2FA: TOTP, recovery codes, WebAuthn/passkeys, pending MFA challenges.
 
+-- user_totp.secret holds the TOTP seed (envelope-encrypted when SECRETS_ENCRYPTION_KEY is set).
 CREATE TABLE user_totp (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     secret TEXT NOT NULL,

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/secretbox"
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 	qrcode "github.com/skip2/go-qrcode"
@@ -47,11 +48,15 @@ func (s *Store) BeginTOTPEnrollment(ctx context.Context, user *models.User) (*TO
 	if err != nil {
 		return nil, err
 	}
+	stored, err := s.secretsBox().Seal(key.Secret())
+	if err != nil {
+		return nil, err
+	}
 	_, err = s.DB.ExecContext(ctx, `
 		INSERT INTO user_totp (user_id, secret, enabled)
 		VALUES (?, ?, 0)
 		ON CONFLICT(user_id) DO UPDATE SET secret = excluded.secret, enabled = 0
-	`, user.ID, key.Secret())
+	`, user.ID, stored)
 	if err != nil {
 		// SQLite ON CONFLICT works; Postgres needs ON CONFLICT too — same syntax for PK.
 		return nil, err
@@ -137,17 +142,72 @@ func (s *Store) TOTPEnabled(ctx context.Context, userID int64) (bool, error) {
 }
 
 func (s *Store) getTOTPRow(ctx context.Context, userID int64) (secret string, enabled bool, err error) {
+	var stored string
 	var en int
 	err = s.DB.QueryRowContext(ctx,
 		`SELECT secret, enabled FROM user_totp WHERE user_id = ?`, userID,
-	).Scan(&secret, &en)
+	).Scan(&stored, &en)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, ErrNotFound
 	}
 	if err != nil {
 		return "", false, err
 	}
+	secret, err = s.secretsBox().Open(stored)
+	if err != nil {
+		return "", false, err
+	}
 	return secret, en != 0, nil
+}
+
+// ReencryptTOTPSecrets seals any plaintext TOTP seeds when a KEK is configured.
+// Safe to call on every startup; returns the number of rows rewritten.
+func (s *Store) ReencryptTOTPSecrets(ctx context.Context) (int, error) {
+	box := s.secretsBox()
+	if !box.Enabled() {
+		return 0, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT user_id, secret FROM user_totp`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+
+	type row struct {
+		userID int64
+		secret string
+	}
+	var pending []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.userID, &r.secret); err != nil {
+			return 0, err
+		}
+		if r.secret == "" || secretbox.IsSealed(r.secret) {
+			continue
+		}
+		pending = append(pending, r)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	n := 0
+	for _, r := range pending {
+		sealed, err := box.Seal(r.secret)
+		if err != nil {
+			return n, err
+		}
+		res, err := s.DB.ExecContext(ctx, `
+			UPDATE user_totp SET secret = ? WHERE user_id = ? AND secret = ?
+		`, sealed, r.userID, r.secret)
+		if err != nil {
+			return n, err
+		}
+		affected, _ := res.RowsAffected()
+		n += int(affected)
+	}
+	return n, nil
 }
 
 // ReplaceRecoveryCodes generates a fresh set of recovery codes (plaintext returned once).

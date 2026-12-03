@@ -109,7 +109,7 @@ Both directions prefer WebSocket and fall back to HTTP. Message kinds and config
 2. Main `GET /control/results` then `POST /control/ack`.
 3. Successful contact updates agent `last_seen` / online on main.
 
-`control_address` is separate from `probe_address` (reachability). The UI prefills control address from probe address when empty. Main stores `token_secret` so it can dial; rotate the token if switching an older agent to main→agent.
+`control_address` is separate from `probe_address` (reachability). The UI prefills control address from probe address when empty. Main stores `token_secret` (envelope-encrypted when `SECRETS_ENCRYPTION_KEY` is set) so it can dial; rotate the token if switching an older agent to main→agent.
 
 **Latency target:** config changes visible in under 5 seconds on healthy WS; ≤ 60 seconds on HTTP fallback.
 

@@ -185,7 +185,8 @@ type Agent struct {
 	// StatusPage is the optional agent-local public status page config (pushed in snapshots).
 	StatusPage *AgentStatusPageConfig `json:"status_page,omitempty"`
 	// Token is the plaintext enrollment token; set only on create/rotate responses.
-	// A copy is also stored server-side as token_secret for main→agent dialing.
+	// A copy is also stored server-side as token_secret for main→agent dialing
+	// (envelope-encrypted at rest when SECRETS_ENCRYPTION_KEY is set).
 	Token string `json:"token,omitempty"`
 }
 

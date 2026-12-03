@@ -15,6 +15,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/db"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/probes"
+	"github.com/omidfarhang/status-omid-dev/internal/secretbox"
 )
 
 // Store wraps the main database (SQLite or Postgres).
@@ -23,6 +24,15 @@ type Store struct {
 	// PublicURL is an optional fallback used when settings.public_url is empty
 	// (e.g. to absolutize /media URLs for agent status pages).
 	PublicURL string
+	// Secrets envelope-encrypts agent token_secret at rest when configured.
+	Secrets *secretbox.Box
+}
+
+func (s *Store) secretsBox() *secretbox.Box {
+	if s != nil && s.Secrets != nil {
+		return s.Secrets
+	}
+	return &secretbox.Box{}
 }
 
 var (
@@ -237,6 +247,10 @@ func (s *Store) CreateAgent(ctx context.Context, in CreateAgentInput) (*models.A
 	if err != nil {
 		return nil, err
 	}
+	tokenSecret, err := s.secretsBox().Seal(token)
+	if err != nil {
+		return nil, err
+	}
 
 	var team any
 	if in.TeamID != nil {
@@ -245,7 +259,7 @@ func (s *Store) CreateAgent(ctx context.Context, in CreateAgentInput) (*models.A
 	id, err := s.DB.ExecInsertID(ctx, `
 		INSERT INTO agents (name, labels_json, probe_address, control_direction, control_address, token_hash, token_secret, online, team_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-	`, name, labels, probe, dir, controlAddr, hash, token, team)
+	`, name, labels, probe, dir, controlAddr, hash, tokenSecret, team)
 	if err != nil {
 		return nil, err
 	}
@@ -420,7 +434,11 @@ func (s *Store) RotateAgentToken(ctx context.Context, id int64) (*models.Agent, 
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE agents SET token_hash = ?, token_secret = ? WHERE id = ?`, hash, token, id)
+	tokenSecret, err := s.secretsBox().Seal(token)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE agents SET token_hash = ?, token_secret = ? WHERE id = ?`, hash, tokenSecret, id)
 	if err != nil {
 		return nil, err
 	}
@@ -466,10 +484,63 @@ func (s *Store) GetAgentTokenSecret(ctx context.Context, id int64) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if !secret.Valid {
+	if !secret.Valid || secret.String == "" {
 		return "", nil
 	}
-	return secret.String, nil
+	return s.secretsBox().Open(secret.String)
+}
+
+// ReencryptAgentTokenSecrets seals any plaintext token_secret values when a KEK is configured.
+// Safe to call on every startup; returns the number of rows rewritten.
+func (s *Store) ReencryptAgentTokenSecrets(ctx context.Context) (int, error) {
+	box := s.secretsBox()
+	if !box.Enabled() {
+		return 0, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT id, token_secret FROM agents
+		WHERE token_secret IS NOT NULL AND token_secret != ''
+	`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+
+	type row struct {
+		id     int64
+		secret string
+	}
+	var pending []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.secret); err != nil {
+			return 0, err
+		}
+		if secretbox.IsSealed(r.secret) {
+			continue
+		}
+		pending = append(pending, r)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	n := 0
+	for _, r := range pending {
+		sealed, err := box.Seal(r.secret)
+		if err != nil {
+			return n, err
+		}
+		res, err := s.DB.ExecContext(ctx, `
+			UPDATE agents SET token_secret = ? WHERE id = ? AND token_secret = ?
+		`, sealed, r.id, r.secret)
+		if err != nil {
+			return n, err
+		}
+		affected, _ := res.RowsAffected()
+		n += int(affected)
+	}
+	return n, nil
 }
 
 // ListMainToAgentAgents returns remote agents that main should dial.
