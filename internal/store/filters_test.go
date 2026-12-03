@@ -29,7 +29,7 @@ func TestListChecksAndIncidentsFilters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	remote, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "remote"})
+	remote, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "remote", ControlDirection: models.ControlDirectionAgentToMain})
 	if err != nil {
 		t.Fatal(err)
 	}

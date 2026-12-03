@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/agent/client"
+	"github.com/omidfarhang/status-omid-dev/agent/controlserver"
 	"github.com/omidfarhang/status-omid-dev/agent/runner"
 	"github.com/omidfarhang/status-omid-dev/agent/statuspage"
 	"github.com/omidfarhang/status-omid-dev/agent/store"
@@ -35,15 +36,23 @@ func parseLabelsEnv(raw string) map[string]string {
 
 func main() {
 	baseURL := strings.TrimSpace(os.Getenv("STATUS_URL"))
+	controlListen := strings.TrimSpace(os.Getenv("STATUS_CONTROL_LISTEN"))
 	token := strings.TrimSpace(os.Getenv("STATUS_TOKEN"))
 	dataDir := strings.TrimSpace(os.Getenv("DATA_DIR"))
 	if dataDir == "" {
 		dataDir = "./agent-data"
 	}
 	retention := store.ParseRetention(os.Getenv("STATUS_RETENTION"))
+	labels := parseLabelsEnv(os.Getenv("STATUS_LABELS"))
 
-	if baseURL == "" || token == "" {
-		log.Fatal("STATUS_URL and STATUS_TOKEN are required")
+	if token == "" {
+		log.Fatal("STATUS_TOKEN is required")
+	}
+	if controlListen == "" && baseURL == "" {
+		log.Fatal("set STATUS_CONTROL_LISTEN (main→agent) or STATUS_URL (agent→main)")
+	}
+	if controlListen != "" && baseURL != "" {
+		log.Fatal("set only one of STATUS_CONTROL_LISTEN or STATUS_URL")
 	}
 
 	st, err := store.Open(dataDir)
@@ -51,15 +60,6 @@ func main() {
 		log.Fatalf("agent store: %v", err)
 	}
 	defer st.Close()
-
-	cl, err := client.New(baseURL, token, Version, st)
-	if err != nil {
-		log.Fatalf("agent client: %v", err)
-	}
-	cl.Retention = retention
-	if labels := parseLabelsEnv(os.Getenv("STATUS_LABELS")); len(labels) > 0 {
-		cl.Labels = labels
-	}
 
 	sp := statuspage.New(st)
 	defer sp.Stop()
@@ -72,9 +72,7 @@ func main() {
 	}
 
 	rn := runner.New(st)
-	rn.AfterResult = cl.NotifyPending
-	cl.OnConfig = rn.Wake
-	cl.OnStatusPage = func(cfg models.AgentStatusPageConfig) {
+	onStatusPage := func(cfg models.AgentStatusPageConfig) {
 		if err := sp.Apply(cfg); err != nil {
 			log.Printf("agent status page: %v", err)
 		}
@@ -84,9 +82,36 @@ func main() {
 	defer cancel()
 
 	go rn.Start(ctx)
-	go cl.Start(ctx)
 
-	log.Printf("status-agent %s starting (url=%s data=%s retention=%s)", Version, baseURL, dataDir, retention)
+	if controlListen != "" {
+		srv, err := controlserver.New(controlListen, token, Version, st)
+		if err != nil {
+			log.Fatalf("agent control: %v", err)
+		}
+		srv.Retention = retention
+		if len(labels) > 0 {
+			srv.Labels = labels
+		}
+		rn.AfterResult = srv.NotifyPending
+		srv.OnConfig = rn.Wake
+		srv.OnStatusPage = onStatusPage
+		go srv.Start(ctx)
+		log.Printf("status-agent %s starting (main→agent listen=%s data=%s retention=%s)", Version, controlListen, dataDir, retention)
+	} else {
+		cl, err := client.New(baseURL, token, Version, st)
+		if err != nil {
+			log.Fatalf("agent client: %v", err)
+		}
+		cl.Retention = retention
+		if len(labels) > 0 {
+			cl.Labels = labels
+		}
+		rn.AfterResult = cl.NotifyPending
+		cl.OnConfig = rn.Wake
+		cl.OnStatusPage = onStatusPage
+		go cl.Start(ctx)
+		log.Printf("status-agent %s starting (agent→main url=%s data=%s retention=%s)", Version, baseURL, dataDir, retention)
+	}
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)

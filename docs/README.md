@@ -18,7 +18,7 @@ Repo community docs (root): [README](../README.md), [CONTRIBUTING](../CONTRIBUTI
 ## Locked decisions
 
 - **Stack:** Go main + Go agent, SQLite default (optional Postgres via `DATABASE_URL`), React SPA for UI, multi-user admin/viewer + optional SSO
-- **Agent protocol:** Hybrid — WebSocket preferred, HTTP poll/push fallback; agents outbound-only for **control**
+- **Agent protocol:** Hybrid — WebSocket preferred, HTTP fallback; per-agent direction **main→agent** (default) or **agent→main**
 - **Agent local DB:** Durable minimal store; multi-hour result retention and replay on reconnect (default ≥ 24h)
 - **Checks:** Define on main; assign to one or more agents; includes agent-to-agent reachability
 - **UI:** Public at `/`, admin at `/admin`; Overview charts; light/dark theme; per-check mute + maintenance windows calendar; GitHub Status–like public page

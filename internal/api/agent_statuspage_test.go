@@ -26,7 +26,10 @@ func TestAgentStatusPageAPI(t *testing.T) {
 	}
 	cookie := firstCookie(rec, "status_session")
 
-	payload, _ := json.Marshal(map[string]any{"name": "edge-sp"})
+	payload, _ := json.Marshal(map[string]any{
+		"name":              "edge-sp",
+		"control_direction": "agent_to_main",
+	})
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/agents", bytes.NewReader(payload))
 	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})

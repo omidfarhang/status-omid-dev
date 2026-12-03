@@ -9,6 +9,7 @@ import (
 
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
 	"github.com/omidfarhang/status-omid-dev/internal/db"
+	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
@@ -24,7 +25,7 @@ func TestAgentHeartbeatOfflineAndSnapshot(t *testing.T) {
 	}
 	st := &store.Store{DB: sqlDB}
 
-	a, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "r1"})
+	a, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "r1", ControlDirection: models.ControlDirectionAgentToMain})
 	if err != nil {
 		t.Fatal(err)
 	}

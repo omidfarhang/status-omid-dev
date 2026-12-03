@@ -71,9 +71,9 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 | Route | Purpose |
 |-------|---------|
 | `/admin/agents` | Inventory: online/offline, last seen, version; empty CTA “Add agent” |
-| `/admin/agents/new` | Name/labels + **enrollment token** + copy-paste install snippet (`docker run` / optional Compose / env) **and** link to full install docs |
-| `/admin/agents/:id` | Health, probe address, labels, assigned checks (reverse list), link to agent status-page settings |
-| `/admin/agents/:id/edit` | Edit metadata / probe address / rotate token |
+| `/admin/agents/new` | Name/labels, **control direction** (default main→agent) + control address, enrollment token + direction-aware install snippet |
+| `/admin/agents/:id` | Health, control direction/address, probe address, labels, assigned checks (reverse list), link to agent status-page settings |
+| `/admin/agents/:id/edit` | Edit metadata / control direction & address / probe address / rotate token |
 | `/admin/agents/:id/status-page` | Optional agent-local status page: enable (default off), bind, title, refresh/history allowlist, which of this agent’s checks to show |
 
 ### Incidents

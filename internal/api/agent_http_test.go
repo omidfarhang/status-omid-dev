@@ -61,7 +61,7 @@ func TestAgentHTTPConfigHeartbeatResults(t *testing.T) {
 	h, st, _ := newAgentProtocolServer(t)
 	ctx := context.Background()
 
-	agent, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "edge"})
+	agent, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "edge", ControlDirection: models.ControlDirectionAgentToMain})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestAgentHTTPRejectsUnassignedResult(t *testing.T) {
 	h, st, _ := newAgentProtocolServer(t)
 	ctx := context.Background()
 
-	agent, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "edge-unassigned"})
+	agent, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "edge-unassigned", ControlDirection: models.ControlDirectionAgentToMain})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestAgentWSHelloSnapshot(t *testing.T) {
 	h, st, _ := newAgentProtocolServer(t)
 	ctx := context.Background()
 
-	agent, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "ws-edge"})
+	agent, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "ws-edge", ControlDirection: models.ControlDirectionAgentToMain})
 	if err != nil {
 		t.Fatal(err)
 	}

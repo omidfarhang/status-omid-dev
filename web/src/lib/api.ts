@@ -352,6 +352,8 @@ export type Overview = {
   history_window?: string;
 };
 
+export type AgentControlDirection = "main_to_agent" | "agent_to_main";
+
 export type Agent = {
   id: number;
   name: string;
@@ -361,6 +363,8 @@ export type Agent = {
   last_seen?: string | null;
   online: boolean;
   probe_address?: string | null;
+  control_direction: AgentControlDirection;
+  control_address?: string | null;
   config_version: number;
   team_id?: number | null;
   created_at: string;
@@ -373,6 +377,8 @@ export type AgentInput = {
   name: string;
   labels_json: string;
   probe_address?: string | null;
+  control_direction?: AgentControlDirection;
+  control_address?: string | null;
   team_id?: number | null;
   clear_team?: boolean;
 };

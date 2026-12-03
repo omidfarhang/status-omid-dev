@@ -48,19 +48,26 @@ func (s *Server) HandleGetAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 type agentWriteRequest struct {
-	Name         string  `json:"name"`
-	LabelsJSON   string  `json:"labels_json"`
-	ProbeAddress *string `json:"probe_address"`
-	TeamID       *int64  `json:"team_id"`
-	ClearTeam    bool    `json:"clear_team"`
+	Name             string  `json:"name"`
+	LabelsJSON       string  `json:"labels_json"`
+	ProbeAddress     *string `json:"probe_address"`
+	ControlDirection string  `json:"control_direction"`
+	ControlAddress   *string `json:"control_address"`
+	TeamID           *int64  `json:"team_id"`
+	ClearTeam        bool    `json:"clear_team"`
 }
 
 func (req *agentWriteRequest) normalize() {
 	req.Name = strings.TrimSpace(req.Name)
 	req.LabelsJSON = strings.TrimSpace(req.LabelsJSON)
+	req.ControlDirection = store.NormalizeControlDirection(req.ControlDirection)
 	if req.ProbeAddress != nil {
 		p := strings.TrimSpace(*req.ProbeAddress)
 		req.ProbeAddress = &p
+	}
+	if req.ControlAddress != nil {
+		p := strings.TrimSpace(*req.ControlAddress)
+		req.ControlAddress = &p
 	}
 }
 
@@ -74,10 +81,12 @@ func (s *Server) HandleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	req.normalize()
 
 	a, err := s.Store.CreateAgent(r.Context(), store.CreateAgentInput{
-		Name:         req.Name,
-		LabelsJSON:   req.LabelsJSON,
-		ProbeAddress: req.ProbeAddress,
-		TeamID:       req.TeamID,
+		Name:             req.Name,
+		LabelsJSON:       req.LabelsJSON,
+		ProbeAddress:     req.ProbeAddress,
+		ControlDirection: req.ControlDirection,
+		ControlAddress:   req.ControlAddress,
+		TeamID:           req.TeamID,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -104,11 +113,13 @@ func (s *Server) HandleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 	req.normalize()
 
 	a, err := s.Store.UpdateAgent(r.Context(), id, store.UpdateAgentInput{
-		Name:         req.Name,
-		LabelsJSON:   req.LabelsJSON,
-		ProbeAddress: req.ProbeAddress,
-		TeamID:       req.TeamID,
-		ClearTeam:    req.ClearTeam,
+		Name:             req.Name,
+		LabelsJSON:       req.LabelsJSON,
+		ProbeAddress:     req.ProbeAddress,
+		ControlDirection: req.ControlDirection,
+		ControlAddress:   req.ControlAddress,
+		TeamID:           req.TeamID,
+		ClearTeam:        req.ClearTeam,
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "agent not found")

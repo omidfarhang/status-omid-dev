@@ -179,7 +179,7 @@ func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	remote, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "edge-1"})
+	remote, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "edge-1", ControlDirection: models.ControlDirectionAgentToMain})
 	if err != nil {
 		t.Fatal(err)
 	}

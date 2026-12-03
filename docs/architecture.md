@@ -47,8 +47,8 @@ flowchart TB
     AgentAStatus --> AgentADB
   end
 
-  AgentA -->|"WS preferred / HTTP fallback"| API
-  AgentB -->|"WS preferred / HTTP fallback"| API
+  AgentA -->|"agent→main or main→agent; WS + HTTP fallback"| API
+  AgentB -->|"agent→main or main→agent; WS + HTTP fallback"| API
   AgentA -->|"agent-to-agent probe"| AgentB
   AgentA --> TargetsA[Other targets near A]
   AgentB --> TargetsB[Other targets near B]
@@ -70,43 +70,60 @@ flowchart TB
 ## Trust and network model
 
 - Main is the **source of truth** for check definitions and alert config; agents store a **cache** of their assigned config plus local results.
-- Agents authenticate with enrollment tokens; they never accept inbound **control** connections from main.
-- Agents always initiate outbound **control** connections to main (works behind NAT and most firewalls).
+- Agents authenticate with enrollment tokens (bearer on both directions).
+- Each remote agent has a **control direction**:
+  - **`main_to_agent` (default for new agents)** — main dials the agent’s control listener (`control_address`). The agent must expose that port to main (not NAT-friendly unless port-forwarded).
+  - **`agent_to_main`** — agent dials main outbound (works behind NAT/firewalls). Existing agents keep this mode after upgrade.
 - Main public status page is unauthenticated read-only; admin UI requires session auth.
 - Local password login can require a second factor (TOTP and/or WebAuthn passkey) when enrolled; SSO sessions rely on the IdP.
-- An agent may optionally expose an inbound **read-only status page** (disabled by default). That is not a control channel.
+- An agent may optionally expose an inbound **read-only status page** (disabled by default). That is separate from the control channel.
 
 ## Hybrid agent protocol with fallback
 
-### Preferred path (WebSocket)
+Both directions prefer WebSocket and fall back to HTTP. Message kinds and config/result semantics are the same; only who dials changes.
+
+### Agent → main (`agent_to_main`)
+
+**Preferred path (WebSocket)**
 
 1. Agent connects outbound to main at `/agent/ws` with enrollment credentials.
 2. Main pushes check config snapshots and incremental updates.
 3. Agent streams heartbeats and check results on the same socket.
 
-**Latency target:** config changes visible to the agent in under 5 seconds when the socket is healthy.
-
-### Fallback path (HTTP)
-
-Used when WebSocket cannot be established or is unstable (proxy issues, reconnect storms):
+**Fallback path (HTTP)**
 
 1. Agent `GET /agent/config?since=...` on an interval (default 30–60 seconds).
 2. Agent `POST /agent/results` with batched results.
 3. Agent `POST /agent/heartbeat`.
-4. Same bearer enrollment token as the WebSocket path.
 
-**Latency target:** config propagation ≤ 60 seconds on the poll interval.
+### Main → agent (`main_to_agent`)
+
+**Preferred path (WebSocket)**
+
+1. Main (leader replica under HA) dials the agent at `/control/ws` with the enrollment token.
+2. Main pushes `config_snapshot`; agent streams hello/heartbeat/results; main acks.
+
+**Fallback path (HTTP)**
+
+1. Main `POST /control/config` with a full snapshot.
+2. Main `GET /control/results` then `POST /control/ack`.
+3. Successful contact updates agent `last_seen` / online on main.
+
+`control_address` is separate from `probe_address` (reachability). The UI prefills control address from probe address when empty. Main stores `token_secret` so it can dial; rotate the token if switching an older agent to main→agent.
+
+**Latency target:** config changes visible in under 5 seconds on healthy WS; ≤ 60 seconds on HTTP fallback.
 
 ### Protocol rules
 
 | Rule | Detail |
 |------|--------|
-| Outbound-only | Agents initiate all connections |
+| Direction | Per-agent `control_direction`; hybrid WS+HTTP in both modes |
 | Versioned config | `config_version`; on change, agent applies a full snapshot |
 | Idempotent results | Dedupe by result UUID or `(check_id, agent_id, checked_at)` |
 | Offline behavior | Checks assigned only to an offline agent become `unknown` after a grace period; multi-agent checks continue on remaining agents |
 | Durable result store | Agent writes every result to a local minimal DB (not only memory); default retention ≥ 24h (configurable, enough for multi-hour main outages) |
-| Result replay | While main is unreachable, agent keeps scheduling checks; on reconnect, uploads unsent results in chronological batches with idempotent IDs |
+| Result replay | While disconnected, agent keeps scheduling checks; on reconnect, uploads/pulls unsent results in chronological batches with idempotent IDs |
+| HA | Main→agent dialer runs on the leader only to avoid duplicate ingest |
 
 ### Message kinds
 

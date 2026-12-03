@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-agent control direction: **main→agent** (default for new agents; main dials WS/HTTP to `control_address`) or **agent→main** (existing NAT-friendly outbound); enrollment-token auth; leader-only dialer under HA
 - Local 2FA for password users: TOTP (authenticator apps) and WebAuthn/passkeys, with recovery codes and MFA step on login
 
 ## [1.0.0] - 2026-11-30

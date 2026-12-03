@@ -64,21 +64,21 @@ const (
 
 // User is an account that can sign in to the admin UI.
 type User struct {
-	ID               int64     `json:"id"`
-	Username         string    `json:"username"`
-	PasswordHash     string    `json:"-"`
-	Theme            string    `json:"theme"`
-	Role             string    `json:"role"`
-	Email            string    `json:"email"`
-	DisplayName      string    `json:"display_name"`
-	AuthProvider     string    `json:"auth_provider"`
-	ExternalSubject  string    `json:"external_subject,omitempty"`
-	Disabled         bool      `json:"disabled"`
-	CreatedAt        time.Time `json:"created_at"`
-	TeamIDs          []int64   `json:"team_ids,omitempty"`
-	HasPassword      bool      `json:"has_password"`
-	TotpEnabled      bool      `json:"totp_enabled"`
-	PasskeyCount     int       `json:"passkey_count"`
+	ID              int64     `json:"id"`
+	Username        string    `json:"username"`
+	PasswordHash    string    `json:"-"`
+	Theme           string    `json:"theme"`
+	Role            string    `json:"role"`
+	Email           string    `json:"email"`
+	DisplayName     string    `json:"display_name"`
+	AuthProvider    string    `json:"auth_provider"`
+	ExternalSubject string    `json:"external_subject,omitempty"`
+	Disabled        bool      `json:"disabled"`
+	CreatedAt       time.Time `json:"created_at"`
+	TeamIDs         []int64   `json:"team_ids,omitempty"`
+	HasPassword     bool      `json:"has_password"`
+	TotpEnabled     bool      `json:"totp_enabled"`
+	PasskeyCount    int       `json:"passkey_count"`
 }
 
 // IsAdmin reports whether the user has the admin role.
@@ -108,10 +108,10 @@ type Team struct {
 
 // SSOConfig is the persisted SSO settings (stored as settings key sso_config).
 type SSOConfig struct {
-	LocalLoginEnabled bool           `json:"local_login_enabled"`
-	DefaultRole       string         `json:"default_role"`
-	OIDC              OIDCConfig     `json:"oidc"`
-	SAML              SAMLConfig     `json:"saml"`
+	LocalLoginEnabled bool       `json:"local_login_enabled"`
+	DefaultRole       string     `json:"default_role"`
+	OIDC              OIDCConfig `json:"oidc"`
+	SAML              SAMLConfig `json:"saml"`
 }
 
 // OIDCConfig configures an OpenID Connect provider.
@@ -158,6 +158,15 @@ type Setting struct {
 }
 
 // Agent is a local or remote checker.
+// Control direction: who initiates the control channel (WS preferred, HTTP fallback).
+const (
+	ControlDirectionMainToAgent = "main_to_agent"
+	ControlDirectionAgentToMain = "agent_to_main"
+)
+
+// DefaultControlDirection for newly created remote agents.
+const DefaultControlDirection = ControlDirectionMainToAgent
+
 type Agent struct {
 	ID               int64      `json:"id"`
 	Name             string     `json:"name"`
@@ -167,13 +176,16 @@ type Agent struct {
 	LastSeen         *time.Time `json:"last_seen,omitempty"`
 	Online           bool       `json:"online"`
 	ProbeAddress     *string    `json:"probe_address,omitempty"`
+	ControlDirection string     `json:"control_direction"`
+	ControlAddress   *string    `json:"control_address,omitempty"`
 	ConfigVersion    int64      `json:"config_version"`
 	TeamID           *int64     `json:"team_id,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	AssignedCheckIDs []int64    `json:"assigned_check_ids,omitempty"`
 	// StatusPage is the optional agent-local public status page config (pushed in snapshots).
 	StatusPage *AgentStatusPageConfig `json:"status_page,omitempty"`
-	// Token is the plaintext enrollment token; set only on create/rotate responses, never persisted.
+	// Token is the plaintext enrollment token; set only on create/rotate responses.
+	// A copy is also stored server-side as token_secret for main→agent dialing.
 	Token string `json:"token,omitempty"`
 }
 

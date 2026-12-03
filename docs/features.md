@@ -14,6 +14,7 @@ Features are split into **1.0.0** and **Later**. The 1.0.0 set is implemented in
 | Agent local database | Durable SQLite store for assigned config cache + results; survives main outages for hours |
 | Result replay | When disconnected, keep running checks; on reconnect, upload queued results in order |
 | Hybrid protocol | WebSocket preferred; HTTP poll/push fallback |
+| Control direction | Per-agent: **main→agent** (default for new) or **agent→main** (NAT-friendly); separate `control_address` for inbound control |
 | Local checker | Main runs checks locally as a built-in agent |
 | Agent inventory | Online/offline, last seen, version, labels/tags; optional probe address for agent-to-agent checks |
 

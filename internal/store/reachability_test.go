@@ -31,9 +31,10 @@ func TestAgentReachabilityEnrichmentAndProbeAddressBump(t *testing.T) {
 	}
 	probe := "192.0.2.10:8080"
 	target, err := st.CreateAgent(ctx, store.CreateAgentInput{
-		Name:         "edge-b",
-		LabelsJSON:   "{}",
-		ProbeAddress: &probe,
+		Name:             "edge-b",
+		LabelsJSON:       "{}",
+		ProbeAddress:     &probe,
+		ControlDirection: models.ControlDirectionAgentToMain,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -75,9 +76,10 @@ func TestAgentReachabilityEnrichmentAndProbeAddressBump(t *testing.T) {
 	before := snap.ConfigVersion
 	newProbe := "192.0.2.11:9090"
 	if _, err := st.UpdateAgent(ctx, target.ID, store.UpdateAgentInput{
-		Name:         target.Name,
-		LabelsJSON:   "{}",
-		ProbeAddress: &newProbe,
+		Name:             target.Name,
+		LabelsJSON:       "{}",
+		ProbeAddress:     &newProbe,
+		ControlDirection: models.ControlDirectionAgentToMain,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +92,7 @@ func TestAgentReachabilityEnrichmentAndProbeAddressBump(t *testing.T) {
 	}
 
 	// Missing probe_address on target should reject create.
-	bare, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "no-probe", LabelsJSON: "{}"})
+	bare, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "no-probe", LabelsJSON: "{}", ControlDirection: models.ControlDirectionAgentToMain})
 	if err != nil {
 		t.Fatal(err)
 	}

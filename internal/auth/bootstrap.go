@@ -67,8 +67,8 @@ func seedLocalAgent(ctx context.Context, tx *db.Tx) error {
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO agents (name, slug, online, labels_json, status_page_config_json, version)
-		VALUES ('Local', 'local', 1, '{}', '{}', 'builtin')
+		INSERT INTO agents (name, slug, online, labels_json, status_page_config_json, version, control_direction)
+		VALUES ('Local', 'local', 1, '{}', '{}', 'builtin', 'agent_to_main')
 	`)
 	return err
 }

@@ -26,7 +26,7 @@ func TestSweepOfflineSoleAssigneeUnknown(t *testing.T) {
 	st := &store.Store{DB: sqlDB}
 	eng := &Engine{Store: st}
 
-	agent, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "solo"})
+	agent, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "solo", ControlDirection: models.ControlDirectionAgentToMain})
 	if err != nil {
 		t.Fatal(err)
 	}

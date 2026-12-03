@@ -153,7 +153,7 @@ func TestSSLWarnBecomesWarnState(t *testing.T) {
 func TestRejectUnassignedIngest(t *testing.T) {
 	st, eng, checkID, _ := setup(t)
 	ctx := context.Background()
-	other, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "other"})
+	other, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "other", ControlDirection: models.ControlDirectionAgentToMain})
 	if err != nil {
 		t.Fatal(err)
 	}

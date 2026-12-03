@@ -28,9 +28,10 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 
 	// Create remote agent — token returned once.
 	payload, _ := json.Marshal(map[string]any{
-		"name":          "edge-1",
-		"labels_json":   `{"region":"eu"}`,
-		"probe_address": "10.0.0.5",
+		"name":              "edge-1",
+		"labels_json":       `{"region":"eu"}`,
+		"probe_address":     "10.0.0.5",
+		"control_direction": "agent_to_main",
 	})
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/agents", bytes.NewReader(payload))
@@ -90,9 +91,10 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 
 	// Patch metadata.
 	patch, _ := json.Marshal(map[string]any{
-		"name":          "edge-1b",
-		"labels_json":   `{"region":"us"}`,
-		"probe_address": "10.0.0.6",
+		"name":              "edge-1b",
+		"labels_json":       `{"region":"us"}`,
+		"probe_address":     "10.0.0.6",
+		"control_direction": "agent_to_main",
 	})
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPatch, "/api/agents/"+strconv.FormatInt(agentID, 10), bytes.NewReader(patch))

@@ -161,19 +161,46 @@ Agents are **not** part of the main Compose stack on `status.omid.dev`. They run
 |--------|------|
 | **`docker run`** | Preferred when the host already runs Docker |
 | **Docker Compose** | Optional; same image via [`docker-compose.agent.yml`](../deploy/docker-compose.agent.yml) |
-| **Static binary + systemd** | Lightweight hosts; `STATUS_URL` + `STATUS_TOKEN` + data dir |
+| **Static binary + systemd** | Lightweight hosts; env depends on control direction (below) |
+
+Control direction (set on the agent in admin UI):
+
+| Mode | Agent env | Network |
+|------|-----------|---------|
+| **Main → agent** (default for new) | `STATUS_CONTROL_LISTEN` + `STATUS_TOKEN` | Publish control port; main must reach `control_address` |
+| **Agent → main** | `STATUS_URL` + `STATUS_TOKEN` | Outbound HTTPS/WSS to main (NAT-friendly) |
+
+Set **exactly one** of `STATUS_CONTROL_LISTEN` or `STATUS_URL`.
 
 Agent requirements:
 
 - Persistent volume/dir for the **minimal local DB** (`DATA_DIR`, multi-hour replay)
-- Outbound HTTPS/WSS to `https://status.omid.dev` (or configured URL)
+- For agent→main: outbound HTTPS/WSS to main
+- For main→agent: published control listen port (e.g. `8091`) reachable from main
 - Optional published port **only if** the agent-local status page is enabled (off by default; configure under `/admin/agents/:id/status-page`)
 - ICMP may need `CAP_NET_RAW` / `setcap` (see below)
 
 ### `docker run` agent (preferred)
 
+Main → agent (matches UI default):
+
 ```bash
 docker pull ghcr.io/omidfarhang/status-omid-dev/agent:latest
+docker run -d --restart unless-stopped \
+  --name status-agent \
+  -e STATUS_CONTROL_LISTEN=0.0.0.0:8091 \
+  -e STATUS_TOKEN=... \
+  -e DATA_DIR=/data \
+  -e STATUS_RETENTION=24h \
+  -p 8091:8091 \
+  -v status-agent-data:/data \
+  --cap-add=NET_RAW \
+  ghcr.io/omidfarhang/status-omid-dev/agent:latest
+```
+
+Agent → main (NAT-friendly):
+
+```bash
 docker run -d --restart unless-stopped \
   --name status-agent \
   -e STATUS_URL=https://status.omid.dev \
@@ -199,12 +226,12 @@ From the `deploy/` directory on the **agent host** (not the main Compose file):
 
 ```bash
 cp .env.agent.example .env.agent
-# set STATUS_URL and STATUS_TOKEN (optional STATUS_RETENTION, STATUS_LABELS, IMAGE_TAG)
+# set STATUS_TOKEN and either STATUS_URL or STATUS_CONTROL_LISTEN
 docker compose -f docker-compose.agent.yml --env-file .env.agent pull
 docker compose -f docker-compose.agent.yml --env-file .env.agent up -d
 ```
 
-File: [`deploy/docker-compose.agent.yml`](../deploy/docker-compose.agent.yml). Caps include `NET_RAW` for ICMP. To publish the optional agent status page, uncomment the `ports` block in that file.
+File: [`deploy/docker-compose.agent.yml`](../deploy/docker-compose.agent.yml). Caps include `NET_RAW` for ICMP. Uncomment ports for main→agent control and/or the optional status page.
 
 ### Binary + systemd
 
@@ -214,7 +241,7 @@ sudo install -m 755 status-agent /usr/local/bin/status-agent
 sudo setcap cap_net_raw+ep /usr/local/bin/status-agent   # optional, for ICMP
 ```
 
-Environment: `STATUS_URL`, `STATUS_TOKEN`, optional `DATA_DIR` (default `./agent-data`), optional `STATUS_RETENTION` (Go duration for local acked/unacked results, default/min `24h`, e.g. `48h`), optional `STATUS_LABELS` (JSON object reported on hello/heartbeat, e.g. `{"region":"eu"}`).
+Environment: `STATUS_TOKEN`, plus either `STATUS_CONTROL_LISTEN` (main→agent) or `STATUS_URL` (agent→main); optional `DATA_DIR` (default `./agent-data`), optional `STATUS_RETENTION` (Go duration for local acked/unacked results, default/min `24h`, e.g. `48h`), optional `STATUS_LABELS` (JSON object reported on hello/heartbeat, e.g. `{"region":"eu"}`).
 
 ### ICMP / `setcap`
 

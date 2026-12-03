@@ -73,10 +73,12 @@ func (s *Store) LocalAgentID(ctx context.Context) (int64, error) {
 	return id, err
 }
 
+const agentSelectCols = `id, name, slug, labels_json, version, last_seen, online, probe_address, control_direction, control_address, config_version, team_id, created_at`
+
 // ListAgents returns all agents.
 func (s *Store) ListAgents(ctx context.Context) ([]models.Agent, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, name, slug, labels_json, version, last_seen, online, probe_address, config_version, team_id, created_at
+		SELECT `+agentSelectCols+`
 		FROM agents ORDER BY CASE WHEN slug = 'local' THEN 0 ELSE 1 END, name
 	`)
 	if err != nil {
@@ -101,11 +103,14 @@ type scannable interface {
 
 func scanAgent(row scannable) (models.Agent, error) {
 	var a models.Agent
-	var slug, version, lastSeen, probe sql.NullString
+	var slug, version, lastSeen, probe, controlAddr sql.NullString
 	var teamID sql.NullInt64
 	var online int
 	var created string
-	if err := row.Scan(&a.ID, &a.Name, &slug, &a.LabelsJSON, &version, &lastSeen, &online, &probe, &a.ConfigVersion, &teamID, &created); err != nil {
+	if err := row.Scan(
+		&a.ID, &a.Name, &slug, &a.LabelsJSON, &version, &lastSeen, &online, &probe,
+		&a.ControlDirection, &controlAddr, &a.ConfigVersion, &teamID, &created,
+	); err != nil {
 		return a, err
 	}
 	if slug.Valid {
@@ -123,6 +128,10 @@ func scanAgent(row scannable) (models.Agent, error) {
 	if probe.Valid {
 		a.ProbeAddress = &probe.String
 	}
+	if controlAddr.Valid && controlAddr.String != "" {
+		a.ControlAddress = &controlAddr.String
+	}
+	a.ControlDirection = NormalizeControlDirection(a.ControlDirection)
 	if teamID.Valid {
 		id := teamID.Int64
 		a.TeamID = &id
@@ -138,10 +147,40 @@ func scanAgent(row scannable) (models.Agent, error) {
 	return a, nil
 }
 
+// NormalizeControlDirection returns a valid direction; empty/unknown → default (main_to_agent).
+func NormalizeControlDirection(raw string) string {
+	switch strings.TrimSpace(raw) {
+	case models.ControlDirectionAgentToMain:
+		return models.ControlDirectionAgentToMain
+	case models.ControlDirectionMainToAgent, "":
+		return models.ControlDirectionMainToAgent
+	default:
+		return models.DefaultControlDirection
+	}
+}
+
+func validateControlFields(direction string, controlAddress *string) (dir string, addr any, err error) {
+	dir = NormalizeControlDirection(direction)
+	var trimmed string
+	if controlAddress != nil {
+		trimmed = strings.TrimSpace(*controlAddress)
+	}
+	if dir == models.ControlDirectionMainToAgent {
+		if trimmed == "" {
+			return "", nil, fmt.Errorf("control_address is required when control_direction is main_to_agent")
+		}
+		return dir, trimmed, nil
+	}
+	if trimmed == "" {
+		return dir, nil, nil
+	}
+	return dir, trimmed, nil
+}
+
 // GetAgent returns one agent by id.
 func (s *Store) GetAgent(ctx context.Context, id int64) (*models.Agent, error) {
 	row := s.DB.QueryRowContext(ctx, `
-		SELECT id, name, slug, labels_json, version, last_seen, online, probe_address, config_version, team_id, created_at
+		SELECT `+agentSelectCols+`
 		FROM agents WHERE id = ?
 	`, id)
 	a, err := scanAgent(row)
@@ -161,10 +200,12 @@ func (s *Store) GetAgent(ctx context.Context, id int64) (*models.Agent, error) {
 
 // CreateAgentInput creates a remote agent.
 type CreateAgentInput struct {
-	Name         string
-	LabelsJSON   string
-	ProbeAddress *string
-	TeamID       *int64
+	Name             string
+	LabelsJSON       string
+	ProbeAddress     *string
+	ControlDirection string
+	ControlAddress   *string
+	TeamID           *int64
 }
 
 // CreateAgent inserts a remote agent and returns it with a plaintext enrollment token.
@@ -187,6 +228,10 @@ func (s *Store) CreateAgent(ctx context.Context, in CreateAgentInput) (*models.A
 			probe = p
 		}
 	}
+	dir, controlAddr, err := validateControlFields(in.ControlDirection, in.ControlAddress)
+	if err != nil {
+		return nil, err
+	}
 
 	token, hash, err := newAgentToken()
 	if err != nil {
@@ -198,9 +243,9 @@ func (s *Store) CreateAgent(ctx context.Context, in CreateAgentInput) (*models.A
 		team = *in.TeamID
 	}
 	id, err := s.DB.ExecInsertID(ctx, `
-		INSERT INTO agents (name, labels_json, probe_address, token_hash, online, team_id)
-		VALUES (?, ?, ?, ?, 0, ?)
-	`, name, labels, probe, hash, team)
+		INSERT INTO agents (name, labels_json, probe_address, control_direction, control_address, token_hash, token_secret, online, team_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+	`, name, labels, probe, dir, controlAddr, hash, token, team)
 	if err != nil {
 		return nil, err
 	}
@@ -214,14 +259,16 @@ func (s *Store) CreateAgent(ctx context.Context, in CreateAgentInput) (*models.A
 
 // UpdateAgentInput patches agent metadata.
 type UpdateAgentInput struct {
-	Name         string
-	LabelsJSON   string
-	ProbeAddress *string
-	TeamID       *int64
-	ClearTeam    bool
+	Name             string
+	LabelsJSON       string
+	ProbeAddress     *string
+	ControlDirection string
+	ControlAddress   *string
+	TeamID           *int64
+	ClearTeam        bool
 }
 
-// UpdateAgent updates name, labels, and probe address.
+// UpdateAgent updates name, labels, probe address, and control settings.
 func (s *Store) UpdateAgent(ctx context.Context, id int64, in UpdateAgentInput) (*models.Agent, error) {
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
@@ -240,6 +287,10 @@ func (s *Store) UpdateAgent(ctx context.Context, id int64, in UpdateAgentInput) 
 		if p != "" {
 			probe = p
 		}
+	}
+	dir, controlAddr, err := validateControlFields(in.ControlDirection, in.ControlAddress)
+	if err != nil {
+		return nil, err
 	}
 
 	prev, err := s.GetAgent(ctx, id)
@@ -278,9 +329,9 @@ func (s *Store) UpdateAgent(ctx context.Context, id int64, in UpdateAgentInput) 
 		team = *prev.TeamID
 	}
 	res, err := tx.ExecContext(ctx, `
-		UPDATE agents SET name = ?, labels_json = ?, probe_address = ?, team_id = ?
+		UPDATE agents SET name = ?, labels_json = ?, probe_address = ?, control_direction = ?, control_address = ?, team_id = ?
 		WHERE id = ?
-	`, name, labels, probe, team, id)
+	`, name, labels, probe, dir, controlAddr, team, id)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +420,7 @@ func (s *Store) RotateAgentToken(ctx context.Context, id int64) (*models.Agent, 
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE agents SET token_hash = ? WHERE id = ?`, hash, id)
+	res, err := s.DB.ExecContext(ctx, `UPDATE agents SET token_hash = ?, token_secret = ? WHERE id = ?`, hash, token, id)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +442,7 @@ func (s *Store) GetAgentByTokenHash(ctx context.Context, tokenHash string) (*mod
 		return nil, ErrNotFound
 	}
 	row := s.DB.QueryRowContext(ctx, `
-		SELECT id, name, slug, labels_json, version, last_seen, online, probe_address, config_version, team_id, created_at
+		SELECT `+agentSelectCols+`
 		FROM agents WHERE token_hash = ?
 	`, tokenHash)
 	a, err := scanAgent(row)
@@ -402,6 +453,50 @@ func (s *Store) GetAgentByTokenHash(ctx context.Context, tokenHash string) (*mod
 		return nil, err
 	}
 	return &a, nil
+}
+
+// GetAgentTokenSecret returns the plaintext enrollment token for main→agent dialing.
+// Empty when the agent was enrolled before token_secret existed and has not been rotated.
+func (s *Store) GetAgentTokenSecret(ctx context.Context, id int64) (string, error) {
+	var secret sql.NullString
+	err := s.DB.QueryRowContext(ctx, `SELECT token_secret FROM agents WHERE id = ?`, id).Scan(&secret)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if !secret.Valid {
+		return "", nil
+	}
+	return secret.String, nil
+}
+
+// ListMainToAgentAgents returns remote agents that main should dial.
+func (s *Store) ListMainToAgentAgents(ctx context.Context) ([]models.Agent, error) {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT `+agentSelectCols+`
+		FROM agents
+		WHERE control_direction = ?
+		  AND (slug IS NULL OR slug != 'local')
+		  AND control_address IS NOT NULL
+		  AND trim(control_address) != ''
+		ORDER BY id
+	`, models.ControlDirectionMainToAgent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []models.Agent
+	for rows.Next() {
+		a, err := scanAgent(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
 
 // TouchAgentHeartbeat marks an agent online and updates last_seen / version.

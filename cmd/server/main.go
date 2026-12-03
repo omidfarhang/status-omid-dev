@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/omidfarhang/status-omid-dev/internal/agentdial"
 	"github.com/omidfarhang/status-omid-dev/internal/agentws"
 	"github.com/omidfarhang/status-omid-dev/internal/alerts"
 	"github.com/omidfarhang/status-omid-dev/internal/api"
@@ -69,11 +70,13 @@ func main() {
 
 	// Construct once so OnChange is registered a single time; Start only while leading.
 	local := localagent.New(dataStore, eng)
+	dialer := agentdial.New(dataStore, eng)
 
-	// Singleton workers (local checker, sweepers) run only on the leader.
-	// All replicas serve HTTP + agent WebSocket/HTTP.
+	// Singleton workers (local checker, dialer, sweepers) run only on the leader.
+	// All replicas serve HTTP + agent WebSocket/HTTP (agent→main inbound).
 	go ha.RunLeader(ctx, sqlDB, haOpts, tracker, func(leadCtx context.Context) {
 		go local.Start(leadCtx)
+		go dialer.Start(leadCtx)
 		go scheduler.StartOfflineSweeper(leadCtx, dataStore, eng)
 		go scheduler.StartRetentionPruner(leadCtx, dataStore, cfg.RetentionDays)
 		go auth.StartSessionCleanup(leadCtx, authStore)

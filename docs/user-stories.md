@@ -6,14 +6,15 @@ Acceptance criteria use Given / When / Then. Stories describe **1.0.0** behavior
 
 ### US-01 — Enroll an agent
 
-**As** an admin, **I want** to enroll an agent with a token **so that** remote hosts can report into main without opening inbound ports on the agent.
+**As** an admin, **I want** to enroll an agent with a token and choose control direction **so that** remote hosts can join main either outbound (NAT) or inbound (main dials).
 
 **Acceptance**
 
-- **Given** I have generated an enrollment token on main  
-- **When** I start the agent with `STATUS_URL` and `STATUS_TOKEN`  
-- **Then** the agent appears in the agent list as online within one heartbeat interval  
-- **And** last seen and agent version are visible
+- **Given** I create an agent with default **main→agent** direction and a control address  
+- **When** I start the agent with `STATUS_CONTROL_LISTEN` and `STATUS_TOKEN` and main can reach that address  
+- **Then** the agent appears online after main’s dial/heartbeat cycle  
+- **And** last seen and agent version are visible  
+- **And** I can instead choose **agent→main** and start with `STATUS_URL` + `STATUS_TOKEN` for NAT-friendly outbound control
 
 ### US-02 — Define a monitor and assign to one or more agents
 
@@ -52,12 +53,12 @@ Acceptance criteria use Given / When / Then. Stories describe **1.0.0** behavior
 
 ### US-04 — WebSocket fallback
 
-**As** an operator, **I want** the agent to keep working if WebSocket fails **so that** proxies or unstable WS do not stop monitoring.
+**As** an operator, **I want** monitoring to keep working if WebSocket fails **so that** proxies or unstable WS do not stop checks.
 
 **Acceptance**
 
-- **Given** the agent cannot maintain a WebSocket to main  
-- **When** it falls back to HTTP poll and POST  
+- **Given** WebSocket cannot be maintained on the chosen control direction  
+- **When** the dialer falls back to HTTP (agent poll/push, or main push/pull)  
 - **Then** heartbeats and results continue to be accepted  
 - **And** pending results from the local database are delivered with backoff without permanent loss under normal reconnect
 

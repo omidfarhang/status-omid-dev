@@ -8,6 +8,7 @@ import {
   STATUS_INTERVALS,
   STATUS_WINDOWS,
   type Agent,
+  type AgentControlDirection,
   type AgentInput,
   type AgentStatusPageConfig,
   type Check,
@@ -16,8 +17,24 @@ import {
 const field = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
-function installSnippet(publicURL: string, token: string): string {
+function installSnippet(
+  publicURL: string,
+  token: string,
+  direction: AgentControlDirection,
+  controlListen = "0.0.0.0:8091",
+): string {
   const base = (publicURL || window.location.origin).replace(/\/$/, "");
+  if (direction === "main_to_agent") {
+    return `docker run -d --restart unless-stopped \\
+  --name status-agent \\
+  -e STATUS_CONTROL_LISTEN=${controlListen} \\
+  -e STATUS_TOKEN=${token} \\
+  -e DATA_DIR=/data \\
+  -p 8091:8091 \\
+  -v status-agent-data:/data \\
+  --cap-add=NET_RAW \\
+  ghcr.io/omidfarhang/status-omid-dev/agent:latest`;
+  }
   return `docker run -d --restart unless-stopped \\
   --name status-agent \\
   -e STATUS_URL=${base} \\
@@ -32,12 +49,16 @@ function TokenReveal({
   token,
   publicURL,
   title,
+  direction = "main_to_agent",
+  controlListen,
 }: {
   token: string;
   publicURL: string;
   title: string;
+  direction?: AgentControlDirection;
+  controlListen?: string;
 }) {
-  const snippet = installSnippet(publicURL, token);
+  const snippet = installSnippet(publicURL, token, direction, controlListen);
   const [copied, setCopied] = useState<"token" | "snippet" | null>(null);
 
   async function copy(kind: "token" | "snippet", text: string) {
@@ -110,8 +131,16 @@ function TokenReveal({
           Or use optional{" "}
           <code>deploy/docker-compose.agent.yml</code> /{" "}
           <code>.env.agent</code>, or the agent binary with{" "}
-          <code>STATUS_URL</code>, <code>STATUS_TOKEN</code>, optional{" "}
-          <code>DATA_DIR</code> (default <code>./agent-data</code>), optional{" "}
+          {direction === "main_to_agent" ? (
+            <>
+              <code>STATUS_CONTROL_LISTEN</code>, <code>STATUS_TOKEN</code>
+            </>
+          ) : (
+            <>
+              <code>STATUS_URL</code>, <code>STATUS_TOKEN</code>
+            </>
+          )}
+          , optional <code>DATA_DIR</code> (default <code>./agent-data</code>), optional{" "}
           <code>STATUS_RETENTION</code> (default/min <code>24h</code>), and optional{" "}
           <code>STATUS_LABELS</code> (JSON object). ICMP checks may need{" "}
           <code>setcap cap_net_raw+ep</code> on the binary (or{" "}
@@ -136,15 +165,20 @@ type FormState = {
   name: string;
   labels_json: string;
   probe_address: string;
+  control_direction: AgentControlDirection;
+  control_address: string;
 };
 
 function toInput(form: FormState): AgentInput {
   const labels = form.labels_json.trim() || "{}";
   const probe = form.probe_address.trim();
+  const control = form.control_address.trim();
   return {
     name: form.name.trim(),
     labels_json: labels,
     probe_address: probe ? probe : null,
+    control_direction: form.control_direction,
+    control_address: control ? control : null,
   };
 }
 
@@ -160,6 +194,7 @@ function AgentForm({
   const [form, setForm] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [controlTouched, setControlTouched] = useState(Boolean(initial.control_address));
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -173,6 +208,16 @@ function AgentForm({
       return;
     }
     setSaving(false);
+  }
+
+  function setDirection(direction: AgentControlDirection) {
+    setForm((prev) => {
+      const next = { ...prev, control_direction: direction };
+      if (direction === "main_to_agent" && !controlTouched && !prev.control_address.trim() && prev.probe_address.trim()) {
+        next.control_address = prev.probe_address.trim();
+      }
+      return next;
+    });
   }
 
   return (
@@ -211,10 +256,79 @@ function AgentForm({
           className={field}
           style={fieldStyle}
           value={form.probe_address}
-          onChange={(e) => setForm({ ...form, probe_address: e.target.value })}
+          onChange={(e) => {
+            const probe_address = e.target.value;
+            setForm((prev) => {
+              const next = { ...prev, probe_address };
+              if (
+                prev.control_direction === "main_to_agent" &&
+                !controlTouched &&
+                !prev.control_address.trim()
+              ) {
+                next.control_address = probe_address.trim();
+              }
+              return next;
+            });
+          }}
           placeholder="host:port or URL for agent-to-agent checks"
         />
       </label>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm">Control direction</legend>
+        <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
+          Who initiates the control channel (WebSocket preferred, HTTP fallback).
+        </p>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="radio"
+            className="mt-1"
+            checked={form.control_direction === "main_to_agent"}
+            onChange={() => setDirection("main_to_agent")}
+          />
+          <span>
+            <span className="font-medium">Main → agent</span>
+            <span className="block text-xs" style={{ color: "var(--fg-muted)" }}>
+              Main dials the agent. Agent control port must be reachable from main (default).
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="radio"
+            className="mt-1"
+            checked={form.control_direction === "agent_to_main"}
+            onChange={() => setDirection("agent_to_main")}
+          />
+          <span>
+            <span className="font-medium">Agent → main</span>
+            <span className="block text-xs" style={{ color: "var(--fg-muted)" }}>
+              Agent dials main outbound (NAT-friendly).
+            </span>
+          </span>
+        </label>
+      </fieldset>
+
+      {form.control_direction === "main_to_agent" ? (
+        <label className="block text-sm">
+          Control address
+          <input
+            className={field}
+            style={fieldStyle}
+            value={form.control_address}
+            onChange={(e) => {
+              setControlTouched(true);
+              setForm({ ...form, control_address: e.target.value });
+            }}
+            placeholder="host:8091 or http://host:8091"
+            required
+          />
+          <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+            Address main uses to reach this agent&apos;s control listener. Prefills from probe
+            address when empty.
+          </span>
+        </label>
+      ) : null}
 
       <button
         type="submit"
@@ -347,6 +461,8 @@ export function AgentCreatePage() {
           token={created.token}
           publicURL={publicURL}
           title="Enrollment token"
+          direction={created.control_direction || "main_to_agent"}
+          controlListen="0.0.0.0:8091"
         />
         <div className="flex flex-wrap gap-3">
           <Link
@@ -372,7 +488,13 @@ export function AgentCreatePage() {
         ]}
       />
       <AgentForm
-        initial={{ name: "", labels_json: "{}", probe_address: "" }}
+        initial={{
+          name: "",
+          labels_json: "{}",
+          probe_address: "",
+          control_direction: "main_to_agent",
+          control_address: "",
+        }}
         submitLabel="Create agent"
         onSubmit={async (input) => {
           const a = await api.createAgent(input);
@@ -405,6 +527,8 @@ export function AgentEditPage() {
           name: a.name,
           labels_json: a.labels_json || "{}",
           probe_address: a.probe_address ?? "",
+          control_direction: a.control_direction || "main_to_agent",
+          control_address: a.control_address ?? "",
         });
       })
       .catch((e: Error) => setError(e.message));
@@ -414,7 +538,7 @@ export function AgentEditPage() {
     <div className="space-y-6">
       <PageHeader
         title="Edit agent"
-        subtitle="Update name, labels, and probe address."
+        subtitle="Update name, labels, probe address, and control direction."
         crumbs={[
           { label: t("nav.agents"), to: "/admin/agents" },
           {
@@ -557,6 +681,8 @@ export function AgentDetailPage() {
           token={revealedToken}
           publicURL={publicURL}
           title="New enrollment token"
+          direction={agent.control_direction || "main_to_agent"}
+          controlListen="0.0.0.0:8091"
         />
       ) : null}
 
@@ -591,6 +717,20 @@ export function AgentDetailPage() {
             Config version
           </dt>
           <dd className="mt-1 font-medium">{agent.config_version}</dd>
+        </div>
+        <div>
+          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            Control direction
+          </dt>
+          <dd className="mt-1 font-medium">
+            {agent.control_direction === "agent_to_main" ? "Agent → main" : "Main → agent"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            Control address
+          </dt>
+          <dd className="mt-1 font-medium">{agent.control_address || "—"}</dd>
         </div>
         <div>
           <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
