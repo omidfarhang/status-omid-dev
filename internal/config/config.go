@@ -28,7 +28,8 @@ type Config struct {
 
 	// SecretsEncryptionKey is a 32-byte KEK for envelope-encrypting TOTP secrets
 	// and agent token_secret at rest. Nil when SECRETS_ENCRYPTION_KEY is unset
-	// (plaintext storage; fine for local dev only).
+	// (plaintext storage; allowed only for local http). Load fails closed when
+	// the key is empty and PUBLIC_URL is https or PRODUCTION is true.
 	SecretsEncryptionKey []byte
 
 	// HAEnabled runs leader election + config fan-out (Postgres only).
@@ -90,6 +91,9 @@ func Load() (Config, error) {
 		}
 		cfg.SecretsEncryptionKey = key
 	}
+	if err := requireSecretsEncryptionKey(&cfg); err != nil {
+		return Config{}, err
+	}
 
 	return cfg, nil
 }
@@ -123,6 +127,36 @@ func applyCookieSecureFailClosed(cfg *Config, cookieSecureRaw string) error {
 	}
 	cfg.CookieSecure = true
 	return nil
+}
+
+// requireSecretsEncryptionKey refuses to start without a KEK when the deploy looks
+// production-like (https PUBLIC_URL or explicit PRODUCTION=true). Local http
+// defaults may still run with plaintext secrets.
+func requireSecretsEncryptionKey(cfg *Config) error {
+	if len(cfg.SecretsEncryptionKey) > 0 {
+		return nil
+	}
+	if !isProductionLike(cfg) {
+		return nil
+	}
+	return fmt.Errorf("SECRETS_ENCRYPTION_KEY is required when PUBLIC_URL uses https or PRODUCTION is true (generate with: openssl rand -base64 32)")
+}
+
+// isProductionLike reports whether env suggests a production-style deploy.
+func isProductionLike(cfg *Config) bool {
+	if envTruthy("PRODUCTION") {
+		return true
+	}
+	u, err := url.Parse(cfg.PublicURL)
+	if err != nil || u.Scheme == "" {
+		return false
+	}
+	return strings.EqualFold(u.Scheme, "https")
+}
+
+func envTruthy(key string) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	return v == "1" || v == "true" || v == "yes"
 }
 
 func envOr(key, fallback string) string {

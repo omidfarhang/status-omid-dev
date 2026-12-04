@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `SECRETS_ENCRYPTION_KEY` fail-closed when `PUBLIC_URL` is `https` or `PRODUCTION=true`: empty key refuses to start (local `http` may still omit it)
+
 ### Changed
 
 - Ops: go-live checklist helpers — `deploy/check-prod-ready.sh` (pin `IMAGE_TAG`, KEK, `SETUP_TOKEN`, https `PUBLIC_URL`, loopback publish) and `deploy/backup-status-data.sh` (scheduled `status-data` backups); docs cover cron + external `/healthz` verification

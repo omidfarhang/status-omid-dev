@@ -88,7 +88,7 @@ Run the automated gates from `deploy/` after filling `.env`:
 | # | Must-do | How |
 |---|---------|-----|
 | 1 | **Pin images** | Set `IMAGE_TAG` to a release tag (e.g. `v1.3.0`) or CI short SHA — not floating `latest`/`beta` |
-| 2 | **Encrypt secrets at rest** | `SECRETS_ENCRYPTION_KEY=$(openssl rand -base64 32)` in `.env`. Required for MFA / main→agent dial secrets; **back the key up with the DB** |
+| 2 | **Encrypt secrets at rest** | `SECRETS_ENCRYPTION_KEY=$(openssl rand -base64 32)` in `.env`. Required when `PUBLIC_URL` is https (or `PRODUCTION=true`) — the process will not start without it; **back the key up with the DB** |
 | 3 | **First-boot gate** | `SETUP_TOKEN=$(openssl rand -hex 24)` before first boot if `/admin/setup` is reachable; enter the same value on the setup form |
 | 4 | **Loopback + TLS** | Keep Compose publish on `127.0.0.1:$APP_PORT`; terminate HTTPS at host nginx ([`nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example)) |
 | 5 | **Schedule backups** | Cron [`./backup-status-data.sh`](../deploy/backup-status-data.sh) (and copy `.env` / KEK off-box); **test a restore once** — see [Backup and restore](#backup-and-restore) |
@@ -106,7 +106,8 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | `PUBLIC_URL` | `https://status.omid.dev` |
 | `COOKIE_SECURE` | Session cookie `Secure` flag. When `PUBLIC_URL` is `https`, Secure is forced on if unset; `COOKIE_SECURE=false` is rejected (fail-closed). Use `false` only with an `http` `PUBLIC_URL` (local HTTP). |
 | `SETUP_TOKEN` | Optional; when set, required to create the first admin |
-| `SECRETS_ENCRYPTION_KEY` | **Required in production**: 32-byte KEK (`openssl rand -base64 32`) to envelope-encrypt TOTP secrets and agent `token_secret` at rest. All HA replicas must share the same key. Losing the key makes encrypted fields unreadable — back it up with the DB. Leave unset only for local/dev (plaintext). |
+| `SECRETS_ENCRYPTION_KEY` | **Required** when `PUBLIC_URL` is `https` or `PRODUCTION=true` (startup fails closed if empty). 32-byte KEK (`openssl rand -base64 32`) to envelope-encrypt TOTP secrets and agent `token_secret` at rest. All HA replicas must share the same key. Losing the key makes encrypted fields unreadable — back it up with the DB. Leave unset only for local/dev `http` (plaintext). |
+| `PRODUCTION` | Optional; when `true`/`1`/`yes`, requires `SECRETS_ENCRYPTION_KEY` even with an `http` `PUBLIC_URL`. Prefer setting `PUBLIC_URL` to `https` instead. |
 | `RETENTION_DAYS` | Retention for raw results, `alert_events`, and resolved incidents (default `30`) |
 | `DATA_DIR` / `DATABASE_URL` | Default SQLite at `/data/status.db`; set `postgres://…` (or `postgresql://…`) for Postgres |
 | `POSTGRES_PASSWORD` | Only when using the `postgres` Compose profile |
