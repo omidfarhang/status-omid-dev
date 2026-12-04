@@ -93,6 +93,14 @@ func (s *Server) HandleListMaintenanceWindows(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusInternalServerError, "failed to list maintenance windows")
 		return
 	}
+	list, err = s.scopeMaintenanceList(r, list)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list maintenance windows")
+		return
+	}
+	if list == nil {
+		list = []models.MaintenanceWindow{}
+	}
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -112,7 +120,29 @@ func (s *Server) HandleGetMaintenanceWindow(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusInternalServerError, "failed to load maintenance window")
 		return
 	}
-	writeJSON(w, http.StatusOK, win)
+	scoped, err := s.scopeMaintenanceList(r, []models.MaintenanceWindow{*win})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load maintenance window")
+		return
+	}
+	if len(scoped) == 0 {
+		writeError(w, http.StatusNotFound, "maintenance window not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, scoped[0])
+}
+
+func (s *Server) scopeMaintenanceList(r *http.Request, list []models.MaintenanceWindow) ([]models.MaintenanceWindow, error) {
+	u, ok := UserFromContext(r.Context())
+	if !ok || u.IsAdmin() {
+		return list, nil
+	}
+	checks, err := s.Store.ListChecks(r.Context(), store.ListChecksFilter{})
+	if err != nil {
+		return nil, err
+	}
+	allowed := accessibleCheckIDs(filterChecksForUser(u, checks))
+	return filterMaintenanceForUser(u, list, allowed), nil
 }
 
 // HandleCreateMaintenanceWindow creates a window and reevaluates affected checks.

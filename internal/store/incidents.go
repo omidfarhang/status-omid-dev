@@ -18,6 +18,10 @@ type ListIncidentsFilter struct {
 	Status  string // open | resolved | empty=all
 	Limit   int
 	Offset  int
+	// ApplyTeamACL restricts to incidents whose check is unowned (team_id NULL)
+	// or owned by one of TeamIDs. Used for non-admin viewers.
+	ApplyTeamACL bool
+	TeamIDs      []int64
 }
 
 // ListIncidents returns incidents matching the filter, newest first.
@@ -61,6 +65,19 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 	if f.Status != "" {
 		q += ` AND i.status = ?`
 		args = append(args, f.Status)
+	}
+	if f.ApplyTeamACL {
+		// Require a live check row so deleted-check orphans are not treated as unowned.
+		q += ` AND c.id IS NOT NULL AND (c.team_id IS NULL`
+		if len(f.TeamIDs) > 0 {
+			placeholders := make([]string, len(f.TeamIDs))
+			for i, id := range f.TeamIDs {
+				placeholders[i] = "?"
+				args = append(args, id)
+			}
+			q += ` OR c.team_id IN (` + strings.Join(placeholders, ",") + `)`
+		}
+		q += `)`
 	}
 	q += ` ORDER BY i.opened_at DESC LIMIT ? OFFSET ?`
 	args = append(args, f.Limit, f.Offset)

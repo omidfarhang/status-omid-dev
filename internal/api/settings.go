@@ -1,11 +1,15 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
+	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
 // settingKeysSecret are omitted from GET /api/settings for all roles.
@@ -209,10 +213,67 @@ func (s *Server) HandleOverview(w http.ResponseWriter, r *http.Request) {
 	if window == "" {
 		window = "7d"
 	}
+	u, _ := UserFromContext(r.Context())
+	if u != nil && !u.IsAdmin() {
+		ov, err := s.scopedOverview(r.Context(), u, window)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to load overview")
+			return
+		}
+		writeJSON(w, http.StatusOK, ov)
+		return
+	}
 	ov, err := s.Store.OverviewWithHistory(r.Context(), window)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load overview")
 		return
 	}
 	writeJSON(w, http.StatusOK, ov)
+}
+
+// scopedOverview builds overview aggregates limited to checks/agents the user can access.
+func (s *Server) scopedOverview(ctx context.Context, u *models.User, window string) (*models.Overview, error) {
+	checks, err := s.Store.ListChecks(ctx, store.ListChecksFilter{})
+	if err != nil {
+		return nil, err
+	}
+	checks = filterChecksForUser(u, checks)
+
+	agents, err := s.Store.ListAgents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	agents = filterAgentsForUser(u, agents)
+
+	ov := &models.Overview{
+		TopProblems:     topProblemsFromChecks(checks, 5),
+		RecentIncidents: []models.Incident{},
+	}
+	rebuildOverviewCounts(ov, checks, agents)
+
+	incs, err := s.Store.ListIncidents(ctx, store.ListIncidentsFilter{
+		Limit:        5,
+		ApplyTeamACL: true,
+		TeamIDs:      u.TeamIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if incs == nil {
+		incs = []models.Incident{}
+	}
+	ov.RecentIncidents = incs
+
+	checkIDs := make([]int64, len(checks))
+	for i, c := range checks {
+		checkIDs[i] = c.ID
+	}
+	now := time.Now().UTC()
+	hist, win, err := s.Store.OverviewHistoryForChecks(ctx, window, now, checkIDs)
+	if err != nil {
+		return nil, err
+	}
+	ov.History = hist
+	ov.HistoryWindow = win
+	return ov, nil
 }

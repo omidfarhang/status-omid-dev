@@ -168,6 +168,18 @@ func (s *Server) HandleGetAgentStatusPage(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
+	a, err := s.Store.GetAgent(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "agent not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load agent")
+		return
+	}
+	if !s.requireResourceAccess(w, r, a.TeamID) {
+		return
+	}
 	cfg, err := s.Store.GetAgentStatusPageConfig(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "agent not found")

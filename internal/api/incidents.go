@@ -10,7 +10,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
-// HandleListIncidents returns the global incident timeline.
+// HandleListIncidents returns the incident timeline scoped to accessible checks.
 func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 	f := store.ListIncidentsFilter{Limit: 50}
 	if v := r.URL.Query().Get("limit"); v != "" {
@@ -32,6 +32,18 @@ func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid check_id")
 			return
 		}
+		c, err := s.Store.GetCheck(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to load check")
+			return
+		}
+		if !s.requireResourceAccess(w, r, c.TeamID) {
+			return
+		}
 		f.CheckID = &id
 	}
 	if v := r.URL.Query().Get("agent_id"); v != "" {
@@ -40,7 +52,23 @@ func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid agent_id")
 			return
 		}
+		a, err := s.Store.GetAgent(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to load agent")
+			return
+		}
+		if !s.requireResourceAccess(w, r, a.TeamID) {
+			return
+		}
 		f.AgentID = &id
+	}
+	if u, ok := UserFromContext(r.Context()); ok && !u.IsAdmin() {
+		f.ApplyTeamACL = true
+		f.TeamIDs = u.TeamIDs
 	}
 	list, err := s.Store.ListIncidents(r.Context(), f)
 	if err != nil {
@@ -67,6 +95,19 @@ func (s *Server) HandleGetIncident(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load incident")
+		return
+	}
+	c, err := s.Store.GetCheck(r.Context(), detail.CheckID)
+	if errors.Is(err, store.ErrNotFound) {
+		// Orphaned incident: hide from non-admins.
+		if u, ok := UserFromContext(r.Context()); ok && !u.IsAdmin() {
+			writeError(w, http.StatusNotFound, "incident not found")
+			return
+		}
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load incident")
+		return
+	} else if !s.requireResourceAccess(w, r, c.TeamID) {
 		return
 	}
 	writeJSON(w, http.StatusOK, detail)

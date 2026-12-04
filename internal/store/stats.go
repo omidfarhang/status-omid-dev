@@ -358,7 +358,14 @@ func (s *Store) checkHistoryRange(
 }
 
 // OverviewHistory returns daily buckets of uptime and incidents for a window.
+// When checkIDs is non-nil, only those checks are included (empty = no data).
 func (s *Store) OverviewHistory(ctx context.Context, window string, now time.Time) ([]models.HistoryBucket, string, error) {
+	return s.OverviewHistoryForChecks(ctx, window, now, nil)
+}
+
+// OverviewHistoryForChecks is like OverviewHistory but optionally scoped to checkIDs.
+// nil checkIDs = all checks; non-nil empty = empty buckets (no matching checks).
+func (s *Store) OverviewHistoryForChecks(ctx context.Context, window string, now time.Time, checkIDs []int64) ([]models.HistoryBucket, string, error) {
 	window, _ = normalizeStatsWindow(window)
 	days := statsWindowDays(window)
 	// Short presets are check-detail only; overview always uses calendar days.
@@ -379,15 +386,29 @@ func (s *Store) OverviewHistory(ctx context.Context, window string, now time.Tim
 		index[b.Bucket] = i
 	}
 
+	if checkIDs != nil && len(checkIDs) == 0 {
+		return buckets, window, nil
+	}
+
 	end := start.Add(time.Duration(days) * 24 * time.Hour)
-	rows, err := s.DB.QueryContext(ctx, `
+	resultQ := `
 		SELECT substr(checked_at, 1, 10) AS day,
 		       COUNT(*),
 		       COALESCE(SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END), 0)
 		FROM results
-		WHERE checked_at >= ? AND checked_at < ?
-		GROUP BY day
-	`, formatTime(start), formatTime(end))
+		WHERE checked_at >= ? AND checked_at < ?`
+	resultArgs := []any{formatTime(start), formatTime(end)}
+	if checkIDs != nil {
+		placeholders := make([]string, len(checkIDs))
+		for i, id := range checkIDs {
+			placeholders[i] = "?"
+			resultArgs = append(resultArgs, id)
+		}
+		resultQ += ` AND check_id IN (` + strings.Join(placeholders, ",") + `)`
+	}
+	resultQ += ` GROUP BY day`
+
+	rows, err := s.DB.QueryContext(ctx, resultQ, resultArgs...)
 	if err != nil {
 		return nil, window, err
 	}
@@ -412,12 +433,22 @@ func (s *Store) OverviewHistory(ctx context.Context, window string, now time.Tim
 		return nil, window, err
 	}
 
-	incRows, err := s.DB.QueryContext(ctx, `
+	incQ := `
 		SELECT substr(opened_at, 1, 10) AS day, COUNT(*)
 		FROM incidents
-		WHERE opened_at >= ? AND opened_at < ?
-		GROUP BY day
-	`, formatTime(start), formatTime(end))
+		WHERE opened_at >= ? AND opened_at < ?`
+	incArgs := []any{formatTime(start), formatTime(end)}
+	if checkIDs != nil {
+		placeholders := make([]string, len(checkIDs))
+		for i, id := range checkIDs {
+			placeholders[i] = "?"
+			incArgs = append(incArgs, id)
+		}
+		incQ += ` AND check_id IN (` + strings.Join(placeholders, ",") + `)`
+	}
+	incQ += ` GROUP BY day`
+
+	incRows, err := s.DB.QueryContext(ctx, incQ, incArgs...)
 	if err != nil {
 		return nil, window, err
 	}
