@@ -227,7 +227,9 @@ func DefaultAgentStatusPageConfig() AgentStatusPageConfig {
 	def := DefaultStatusPageSettings()
 	return AgentStatusPageConfig{
 		Enabled:            false,
-		ListenAddr:         "127.0.0.1:8090",
+		// 0.0.0.0 so Docker -p 127.0.0.1:8090:8090 can reach the listener; host publish
+		// should stay loopback. Prefer 127.0.0.1 only for bare-metal behind a local proxy.
+		ListenAddr:         "0.0.0.0:8090",
 		Title:              "Status",
 		Blurb:              "",
 		CheckIDs:           []int64{},

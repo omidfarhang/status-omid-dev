@@ -62,10 +62,13 @@ docker run -d --restart unless-stopped \
   -e STATUS_URL=https://status.omid.dev \
   -e STATUS_TOKEN=... \
   -e DATA_DIR=/data \
+  -p 127.0.0.1:8090:8090 \
   -v status-agent-data:/data \
   --cap-add=NET_RAW \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
+
+(Main→agent snippets also publish `127.0.0.1:8091:8091`. Status page listen in admin must be `0.0.0.0:8090` for Docker `-p` to work.)
 
 Optional Compose: `deploy/docker-compose.agent.yml` + [`deploy/.env.agent.example`](deploy/.env.agent.example) — see [`docs/deploy.md`](docs/deploy.md).
 

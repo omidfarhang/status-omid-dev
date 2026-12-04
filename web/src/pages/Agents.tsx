@@ -27,13 +27,15 @@ function installSnippet(
   const base = (publicURL || window.location.origin).replace(/\/$/, "");
   if (direction === "main_to_agent") {
     // Host publish defaults to loopback (tunnel / local TLS proxy). Inside Docker the
-    // process must still listen on 0.0.0.0 for the published port to work.
+    // process must still listen on 0.0.0.0 for published ports to work (control +
+    // optional status page). Publish 8090 now so enabling the page later just works.
     return `docker run -d --restart unless-stopped \\
   --name status-agent \\
   -e STATUS_CONTROL_LISTEN=${controlListen} \\
   -e STATUS_TOKEN=${token} \\
   -e DATA_DIR=/data \\
   -p 127.0.0.1:8091:8091 \\
+  -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
   --cap-add=NET_RAW \\
   ghcr.io/omidfarhang/status-omid-dev/agent:latest`;
@@ -43,6 +45,7 @@ function installSnippet(
   -e STATUS_URL=${base} \\
   -e STATUS_TOKEN=${token} \\
   -e DATA_DIR=/data \\
+  -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
   --cap-add=NET_RAW \\
   ghcr.io/omidfarhang/status-omid-dev/agent:latest`;
@@ -150,11 +153,20 @@ function TokenReveal({
           {direction === "main_to_agent" ? (
             <>
               {" "}
-              The snippet publishes control on host loopback; for remote main use a TLS
-              reverse proxy and set control address to <code>https://…</code>, or publish a
-              reachable interface and firewall it.
+              The snippet publishes control (<code>8091</code>) and the optional status page
+              (<code>8090</code>) on host loopback; for remote main use a TLS reverse proxy
+              and set control address to <code>https://…</code>, or publish a reachable
+              interface and firewall it. When enabling the agent status page, set listen to{" "}
+              <code>0.0.0.0:8090</code> (not <code>127.0.0.1</code>) so Docker port publish
+              can reach it.
             </>
-          ) : null}{" "}
+          ) : (
+            <>
+              {" "}
+              The snippet publishes optional status page port <code>8090</code> on host
+              loopback; when enabling that page set listen to <code>0.0.0.0:8090</code>.
+            </>
+          )}{" "}
           ICMP checks may need <code>setcap cap_net_raw+ep</code> on the binary (or{" "}
           <code>--cap-add=NET_RAW</code> for Docker). See{" "}
           <a
@@ -786,7 +798,7 @@ export function AgentStatusPageSettings() {
   const [agent, setAgent] = useState<Agent | null>(null);
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [enabled, setEnabled] = useState(false);
-  const [listenAddr, setListenAddr] = useState("127.0.0.1:8090");
+  const [listenAddr, setListenAddr] = useState("0.0.0.0:8090");
   const [title, setTitle] = useState("Status");
   const [blurb, setBlurb] = useState("");
   const [brandName, setBrandName] = useState("");
@@ -812,7 +824,7 @@ export function AgentStatusPageSettings() {
         setAgent(a);
         setChecks(list);
         setEnabled(cfg.enabled);
-        setListenAddr(cfg.listen_addr || "127.0.0.1:8090");
+        setListenAddr(cfg.listen_addr || "0.0.0.0:8090");
         setTitle(cfg.title || "Status");
         setBlurb(cfg.blurb || "");
         setBrandName(cfg.brand_name ?? "");
@@ -950,12 +962,14 @@ export function AgentStatusPageSettings() {
                 setSaved(false);
                 setListenAddr(e.target.value);
               }}
-              placeholder="127.0.0.1:8090"
+              placeholder="0.0.0.0:8090"
               disabled={!enabled}
             />
             <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-              Prefer loopback unless you intentionally expose this port. Publish it in Docker only
-              when enabled (e.g. <code>-p 8090:8090</code>).
+              Docker: use <code>0.0.0.0:8090</code> inside the container and host publish{" "}
+              <code>-p 127.0.0.1:8090:8090</code> (included in the install snippet). Binding{" "}
+              <code>127.0.0.1</code> inside Docker is unreachable via <code>-p</code>. Bare-metal
+              binary: prefer <code>127.0.0.1:8090</code> behind a TLS proxy.
             </span>
           </label>
 

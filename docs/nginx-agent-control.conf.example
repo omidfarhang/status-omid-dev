@@ -4,8 +4,9 @@
 #
 # Layout:
 #   - Control: STATUS_CONTROL_LISTEN=0.0.0.0:8091, -p 127.0.0.1:8091:8091
-#   - Optional status page: Admin → agent → Status page; listen 127.0.0.1:8090;
-#     also publish -p 127.0.0.1:8090:8090 (page is off by default)
+#   - Optional status page: Admin → agent → Status page; listen 0.0.0.0:8090
+#     inside the container; publish -p 127.0.0.1:8090:8090 (page off by default;
+#     127.0.0.1 inside Docker is unreachable via -p)
 #   - This nginx: https://agent.example.com
 #       /control/*  → 127.0.0.1:8091
 #       /           → 127.0.0.1:8090  (agent-local status HTML + /api/status)

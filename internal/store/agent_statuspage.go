@@ -106,7 +106,7 @@ func normalizeAgentStatusPage(cfg models.AgentStatusPageConfig) (models.AgentSta
 	out.Blurb = strings.TrimSpace(cfg.Blurb)
 	out.ListenAddr = strings.TrimSpace(cfg.ListenAddr)
 	if out.ListenAddr == "" {
-		out.ListenAddr = "127.0.0.1:8090"
+		out.ListenAddr = "0.0.0.0:8090"
 	}
 	if out.Enabled {
 		if err := validateListenAddr(out.ListenAddr); err != nil {
@@ -144,9 +144,9 @@ func normalizeAgentStatusPage(cfg models.AgentStatusPageConfig) (models.AgentSta
 }
 
 func validateListenAddr(addr string) error {
-	// Accept ":8090", "127.0.0.1:8090", "[::1]:8090".
+	// Accept ":8090", "0.0.0.0:8090", "127.0.0.1:8090", "[::1]:8090".
 	if !strings.Contains(addr, ":") {
-		return fmt.Errorf("must include port (e.g. 127.0.0.1:8090)")
+		return fmt.Errorf("must include port (e.g. 0.0.0.0:8090)")
 	}
 	last := strings.LastIndex(addr, ":")
 	if last < 0 || last == len(addr)-1 {

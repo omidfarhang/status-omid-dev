@@ -193,7 +193,7 @@ func (s *Store) StatusPageConfig(ctx context.Context) (models.AgentStatusPageCon
 		cfg.CheckIDs = []int64{}
 	}
 	if strings.TrimSpace(cfg.ListenAddr) == "" {
-		cfg.ListenAddr = "127.0.0.1:8090"
+		cfg.ListenAddr = "0.0.0.0:8090"
 	}
 	if strings.TrimSpace(cfg.Title) == "" {
 		cfg.Title = "Status"

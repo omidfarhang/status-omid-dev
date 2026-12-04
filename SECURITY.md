@@ -45,8 +45,8 @@ Out of scope (unless there is a clear product bug):
 - Treat agent enrollment tokens as secrets; rotate compromised agents under Admin → Agents
 - Set `SECRETS_ENCRYPTION_KEY` (`openssl rand -base64 32`) so TOTP seeds, agent dial tokens, SSO credentials (OIDC client secret / SAML SP private key), and alert channel secrets (SMTP password / sensitive webhook headers) are envelope-encrypted in the DB; with an `https` `PUBLIC_URL` or `PRODUCTION=true`, an empty key refuses to start (fail-closed). Share the same key across HA replicas and keep it with backups (see `docs/deploy.md`). Run `deploy/check-prod-ready.sh --strict` before go-live
 - OIDC: ensure the IdP sets `email_verified` for accounts you expect to link to existing local users; unverified emails are not used for account linking
-- Prefer binding any agent-local status page to loopback unless you intentionally expose it
-- For main→agent control: prefer `STATUS_CONTROL_LISTEN=127.0.0.1:8091` (or Docker host publish `127.0.0.1:8091:8091`) behind a TLS reverse proxy, and set `control_address` to `https://…`; the control HTTP plane is rate-limited per IP
+- Agent-local status page: on Docker use listen `0.0.0.0:8090` with host publish `127.0.0.1:8090:8090` (loopback-only on the host); on bare metal prefer `127.0.0.1:8090` behind a TLS proxy
+- For main→agent control: prefer Docker host publish `127.0.0.1:8091:8091` with `STATUS_CONTROL_LISTEN=0.0.0.0:8091` inside the container (or bare-metal `127.0.0.1:8091`) behind a TLS reverse proxy, and set `control_address` to `https://…`; the control HTTP plane is rate-limited per IP
 - Restrict who can create checks that hit internal network targets (admin-only in 1.5.0)
 
 ## Dependency monitoring

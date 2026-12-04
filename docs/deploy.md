@@ -404,6 +404,7 @@ docker run -d --restart unless-stopped \
   -e DATA_DIR=/data \
   -e STATUS_RETENTION=24h \
   -p 127.0.0.1:8091:8091 \
+  -p 127.0.0.1:8090:8090 \
   -v status-agent-data:/data \
   --cap-add=NET_RAW \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
@@ -430,18 +431,13 @@ docker run -d --restart unless-stopped \
   -e STATUS_TOKEN=... \
   -e DATA_DIR=/data \
   -e STATUS_RETENTION=24h \
+  -p 127.0.0.1:8090:8090 \
   -v status-agent-data:/data \
   --cap-add=NET_RAW \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
 
-If the agent status page is enabled and bound to e.g. `127.0.0.1:8090`, also publish the port for host nginx:
-
-```bash
-  -p 127.0.0.1:8090:8090 \
-```
-
-[`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) proxies `/` and `/api/status` to that port on the same vhost as control. Prefer loopback publish unless you intentionally expose `:8090` without TLS.
+The UI install snippet already publishes `-p 127.0.0.1:8090:8090`. When enabling the page, set listen to **`0.0.0.0:8090`** inside the container (Docker `-p` cannot reach a process bound only to `127.0.0.1`). Host publish stays loopback; [`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) proxies `/` to that port on the same vhost as control.
 
 ### Docker Compose agent (optional)
 
@@ -482,7 +478,7 @@ Re-run `setcap` after replacing the binary.
 - Disabled by default; enable under **Admin → Agents → (agent) → Status page**.
 - Config (listen address, title, visible checks) is pushed in the agent config snapshot.
 - When enabled, the agent serves a **read-only** HTML page at `/` and JSON at `/api/status` from its local DB only — no enrollment tokens or control APIs.
-- Same host as control: publish `127.0.0.1:8090` and use [`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) (`/` → status page, `/control/*` → control). Without the page enabled, `/` will 502 until you enable it or switch that location back to `return 404`.
+- Same host as control: listen **`0.0.0.0:8090`** in agent config, host publish `127.0.0.1:8090:8090`, and use [`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) (`/` → status page, `/control/*` → control). Without the page enabled, `/` will 502 until you enable it or switch that location back to `return 404`.
 - Not a substitute for the main public page at `/` on the control plane.
 
 ## Local development

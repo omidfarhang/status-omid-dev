@@ -46,7 +46,7 @@ func (s *Server) Apply(cfg models.AgentStatusPageConfig) error {
 	}
 	addr := cfg.ListenAddr
 	if addr == "" {
-		addr = "127.0.0.1:8090"
+		addr = "0.0.0.0:8090"
 	}
 	// Same bind already running — keep listener.
 	if s.httpSrv != nil && prev.Enabled && prev.ListenAddr == addr {
