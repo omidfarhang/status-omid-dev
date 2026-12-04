@@ -1,0 +1,16 @@
+# Fail2ban jail: Status admin auth spraying (nginx access log).
+# Install as /etc/fail2ban/jail.d/status-auth.local and adjust logpath.
+
+[status-auth]
+enabled = true
+filter = status-nginx-auth
+# Site-specific access log if you split vhosts; otherwise the main access log:
+logpath = /var/log/nginx/access.log
+backend = auto
+maxretry = 10
+findtime = 10m
+bantime = 1h
+# Never ban the host or loopback (Compose publishes on 127.0.0.1).
+ignoreip = 127.0.0.1/8 ::1
+# Optional: use nftables/iptables action already configured as default.
+# action = %(action_)s

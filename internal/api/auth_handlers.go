@@ -60,6 +60,7 @@ func (s *Server) HandleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if s.Cfg.SetupToken != "" && !setupTokenEqual(s.Cfg.SetupToken, req.SetupToken) {
+		logAuthFail(r, "setup_token")
 		writeError(w, http.StatusForbidden, "invalid setup token")
 		return
 	}
@@ -139,6 +140,7 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			if s.loginLockout != nil {
 				s.loginLockout.recordFailure(req.Username)
 			}
+			logAuthFail(r, "password")
 			writeError(w, http.StatusUnauthorized, "invalid username or password")
 			return
 		}
@@ -149,6 +151,7 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		if s.loginLockout != nil {
 			s.loginLockout.recordFailure(req.Username)
 		}
+		logAuthFail(r, "password")
 		writeError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
@@ -156,6 +159,7 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		if s.loginLockout != nil {
 			s.loginLockout.recordFailure(req.Username)
 		}
+		logAuthFail(r, "password")
 		writeError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}

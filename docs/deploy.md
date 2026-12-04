@@ -13,6 +13,7 @@ Operations guide for Status **1.4.1** (control plane and agents).
 | Optional agent Compose on remote hosts | [`deploy/docker-compose.agent.yml`](../deploy/docker-compose.agent.yml) |
 | Publish HTTP only on localhost | `127.0.0.1:${APP_PORT:-8080}` |
 | TLS at host nginx | [`docs/nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example) |
+| Optional fail2ban | [`docs/fail2ban/`](fail2ban/README.md) |
 | Images on GHCR | `ghcr.io/omidfarhang/status-omid-dev/{server,agent}` |
 | Deploy command | `git pull && docker compose pull && docker compose up -d` |
 
@@ -200,7 +201,12 @@ Ship examples:
 - `proxy_http_version 1.1` + `Upgrade` / `Connection` for `/agent/ws`
 - Long `proxy_read_timeout` for agent sockets
 - Optional `limit_req` on `/api/public/` (zone `status_public_api`) as edge defense in depth; the Go app also rate-limits `/api/public/status` per IP — comment out `limit_req` if many clients share one egress IP
+- Optional `limit_req` on `/api/login` and `/api/setup` (zone `status_auth`) as edge defense in depth; the Go app also rate-limits auth at 20/min/IP and locks accounts after repeated password failures
 - Security headers on the HTTPS `server`: HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (the Go app also sets these for defense in depth; HSTS at nginx is authoritative at the edge)
+
+### Fail2ban (optional)
+
+Host fail2ban is optional defense in depth for internet-facing admin login. Prefer a jail on the **nginx access log** matching `POST /api/login` and `/api/setup` with status `401`/`403`/`429` — see [`docs/fail2ban/`](fail2ban/README.md). Do not ban on generic `/api/*` 401s (stale sessions) or public-status 429s. For vulnerability-scanner noise (`/.env`, `/wp-admin`, …), enable a stock nginx bot/search jail alongside the Status auth jail. If you filter Docker `auth_fail` lines instead, keep `TRUSTED_PROXIES` correct so the logged IP is the client, not loopback.
 
 ## Backup and restore
 
@@ -491,4 +497,5 @@ Optional: build images locally with `docker build -f deploy/Dockerfile.server .`
 - [Architecture](architecture.md) — runtime components and agent protocol
 - [PRD](prd.md) — product goals and constraints
 - [Features](features.md) — 1.4.1 vs deferred capabilities
+- [Fail2ban](fail2ban/README.md) — optional host bans for admin auth spraying
 - [SECURITY.md](../SECURITY.md) — reporting and operator hardening tips

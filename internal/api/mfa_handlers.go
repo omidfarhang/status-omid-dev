@@ -319,17 +319,20 @@ func (s *Server) HandleMFAVerifyTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := s.Auth.PeekMFAPending(r.Context(), req.MFAToken)
 	if err != nil {
+		logAuthFail(r, "mfa")
 		writeError(w, http.StatusUnauthorized, "invalid or expired mfa token")
 		return
 	}
 
 	if err := s.Auth.VerifyTOTPCode(r.Context(), u.ID, req.Code); err != nil {
 		if err := s.Auth.ConsumeRecoveryCode(r.Context(), u.ID, req.Code); err != nil {
+			logAuthFail(r, "mfa")
 			writeError(w, http.StatusUnauthorized, "invalid authenticator or recovery code")
 			return
 		}
 	}
 	if _, err := s.Auth.ConsumeMFAPending(r.Context(), req.MFAToken); err != nil {
+		logAuthFail(r, "mfa")
 		writeError(w, http.StatusUnauthorized, "invalid or expired mfa token")
 		return
 	}
@@ -391,11 +394,13 @@ func (s *Server) HandleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 	}
 	u, err := s.Auth.PeekMFAPending(r.Context(), strings.TrimSpace(req.MFAToken))
 	if err != nil {
+		logAuthFail(r, "webauthn")
 		writeError(w, http.StatusUnauthorized, "invalid or expired mfa token")
 		return
 	}
 	session, err := s.Auth.TakeWebAuthnSession(r.Context(), req.SessionID, u.ID, auth.WebAuthnPurposeLogin)
 	if err != nil {
+		logAuthFail(r, "webauthn")
 		writeError(w, http.StatusUnauthorized, "invalid or expired webauthn session")
 		return
 	}
@@ -416,11 +421,13 @@ func (s *Server) HandleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 	}
 	cred, err := wa.ValidateLogin(wu, *session, parsed)
 	if err != nil {
+		logAuthFail(r, "webauthn")
 		writeError(w, http.StatusUnauthorized, "passkey verification failed")
 		return
 	}
 	_ = s.Auth.UpdateWebAuthnCredentialSignCount(r.Context(), u.ID, cred)
 	if _, err := s.Auth.ConsumeMFAPending(r.Context(), req.MFAToken); err != nil {
+		logAuthFail(r, "webauthn")
 		writeError(w, http.StatusUnauthorized, "invalid or expired mfa token")
 		return
 	}

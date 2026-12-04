@@ -17,6 +17,10 @@ upstream status_omid_dev {
 # Optional defense in depth for public status polls (app also rate-limits /api/public/status).
 limit_req_zone $binary_remote_addr zone=status_public_api:10m rate=10r/s;
 
+# Optional edge throttle for login / setup / MFA (app also rate-limits auth at 20/min/IP).
+# Pair with docs/fail2ban for host bans on repeated 401/403/429.
+limit_req_zone $binary_remote_addr zone=status_auth:10m rate=5r/s;
+
 server {
     listen 80;
     listen [::]:80;
@@ -51,6 +55,34 @@ server {
     # Public status / branding JSON — edge rate limit (optional; comment out limit_req to disable).
     location /api/public/ {
         limit_req zone=status_public_api burst=40 nodelay;
+        limit_req_status 429;
+        proxy_pass http://status_omid_dev;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_read_timeout 60s;
+    }
+
+    # Login + MFA (/api/login/mfa/…) — edge rate limit (optional).
+    location /api/login {
+        limit_req zone=status_auth burst=20 nodelay;
+        limit_req_status 429;
+        proxy_pass http://status_omid_dev;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_read_timeout 60s;
+    }
+
+    # First-admin bootstrap — same auth zone (optional).
+    location /api/setup {
+        limit_req zone=status_auth burst=20 nodelay;
         limit_req_status 429;
         proxy_pass http://status_omid_dev;
         proxy_http_version 1.1;
