@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-05
+
+### Fixed
+
+- Agent Docker status-page listen defaults to `0.0.0.0:8090` so host publish `127.0.0.1:8090:8090` works; install/Compose docs and SECURITY guidance match main→agent control bind patterns
+
+### Changed
+
+- Document agent-control nginx TLS reverse-proxy example and tighten reverse-proxy / HA snippets
+
 ## [1.5.0] - 2026-12-04
 
 ### Added
