@@ -510,6 +510,19 @@ export type AlertRule = {
   created_at: string;
 };
 
+export type AlertEvent = {
+  id: number;
+  status: string;
+  detail?: string;
+  created_at: string;
+  rule_id?: number;
+  channel_id?: number;
+  rule_name?: string;
+  channel_name?: string;
+  trigger?: string;
+  check_id?: number;
+};
+
 const CSRF_COOKIE = "status_csrf";
 
 function readCookie(name: string): string | null {
@@ -799,6 +812,10 @@ export const api = {
     }),
   deleteAlertChannel: (id: number) =>
     request<{ status: string }>(`/api/alerts/channels/${id}`, { method: "DELETE" }),
+  testAlertChannel: (id: number) =>
+    request<{ status: string; detail?: string }>(`/api/alerts/channels/${id}/test`, {
+      method: "POST",
+    }),
   listAlertRules: () => request<AlertRule[]>("/api/alerts/rules"),
   createAlertRule: (body: {
     name: string;
@@ -820,6 +837,15 @@ export const api = {
     request<AlertRule>(`/api/alerts/rules/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteAlertRule: (id: number) =>
     request<{ status: string }>(`/api/alerts/rules/${id}`, { method: "DELETE" }),
+  listAlertEvents: (params?: { limit?: number; status?: string; channel_id?: number; rule_id?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.status) q.set("status", params.status);
+    if (params?.channel_id != null) q.set("channel_id", String(params.channel_id));
+    if (params?.rule_id != null) q.set("rule_id", String(params.rule_id));
+    const qs = q.toString();
+    return request<AlertEvent[]>(`/api/alerts/events${qs ? `?${qs}` : ""}`);
+  },
   listMaintenanceWindows: () => request<MaintenanceWindow[]>("/api/maintenance-windows"),
   getMaintenanceWindow: (id: number) =>
     request<MaintenanceWindow>(`/api/maintenance-windows/${id}`),

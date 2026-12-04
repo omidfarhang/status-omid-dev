@@ -1,35 +1,63 @@
-import { FormEvent, useEffect, useState, type ReactNode } from "react";
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { FormEvent, useCallback, useEffect, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, Navigate, NavLink, Route, Routes, useOutletContext } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
-import { api, type AlertChannel, type AlertRule } from "@/lib/api";
+import { api, type AlertChannel, type AlertEvent, type AlertRule } from "@/lib/api";
 
 const field = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
-const TRIGGERS = [
-  { id: "down", label: "Down" },
-  { id: "recovery", label: "Recovery" },
-  { id: "ssl_warn", label: "SSL warning" },
-  { id: "ssl_crit", label: "SSL critical" },
-];
+const TRIGGER_IDS = ["down", "recovery", "ssl_warn", "ssl_crit"] as const;
+
+type HeaderRow = { key: string; value: string };
+
+type AdminCtx = { isAdmin: boolean };
+
+function triggerLabelKey(id: string): string {
+  switch (id) {
+    case "down":
+      return "alerts.triggers.down";
+    case "recovery":
+      return "alerts.triggers.recovery";
+    case "ssl_warn":
+      return "alerts.triggers.sslWarn";
+    case "ssl_crit":
+      return "alerts.triggers.sslCrit";
+    case "test":
+      return "alerts.triggers.test";
+    default:
+      return id;
+  }
+}
+
+function formatCooldown(sec: number): string {
+  if (sec <= 0) return "0s";
+  if (sec % 3600 === 0) return `${sec / 3600}h`;
+  if (sec % 60 === 0) return `${sec / 60}m`;
+  return `${sec}s`;
+}
 
 function AlertsNav() {
+  const { t } = useTranslation();
+  const linkClass = ({ isActive }: { isActive: boolean }) =>
+    `rounded-md border px-3 py-1.5 text-sm ${isActive ? "font-medium" : ""}`;
+  const linkStyle = ({ isActive }: { isActive: boolean }) => ({
+    borderColor: "var(--border)",
+    background: isActive ? "var(--accent)" : "var(--bg-elevated)",
+    color: isActive ? "var(--accent-fg)" : "inherit",
+  });
+
   return (
-    <div className="flex gap-2 text-sm">
-      <Link
-        to="/admin/alerts/channels"
-        className="rounded-md border px-3 py-1.5"
-        style={{ borderColor: "var(--border)" }}
-      >
-        Channels
-      </Link>
-      <Link
-        to="/admin/alerts/rules"
-        className="rounded-md border px-3 py-1.5"
-        style={{ borderColor: "var(--border)" }}
-      >
-        Rules
-      </Link>
+    <div className="flex flex-wrap gap-2">
+      <NavLink to="/admin/alerts/channels" className={linkClass} style={linkStyle}>
+        {t("alerts.nav.channels")}
+      </NavLink>
+      <NavLink to="/admin/alerts/rules" className={linkClass} style={linkStyle}>
+        {t("alerts.nav.rules")}
+      </NavLink>
+      <NavLink to="/admin/alerts/delivery" className={linkClass} style={linkStyle}>
+        {t("alerts.nav.delivery")}
+      </NavLink>
     </div>
   );
 }
@@ -40,69 +68,115 @@ export function AlertsRoutes() {
       <Route index element={<Navigate to="channels" replace />} />
       <Route path="channels" element={<ChannelsPage />} />
       <Route path="rules" element={<RulesPage />} />
+      <Route path="delivery" element={<DeliveryPage />} />
       <Route path="*" element={<Navigate to="channels" replace />} />
     </Routes>
   );
 }
 
 function ChannelsPage() {
+  const { t } = useTranslation();
+  const { isAdmin } = useOutletContext<AdminCtx>();
   const [channels, setChannels] = useState<AlertChannel[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<AlertChannel | "new" | null>(null);
+  const [testMsg, setTestMsg] = useState<Record<number, { ok: boolean; text: string }>>({});
+  const [testingId, setTestingId] = useState<number | null>(null);
 
-  const reload = () =>
+  const reload = useCallback(() => {
     api
       .listAlertChannels()
       .then(setChannels)
       .catch((e: Error) => setError(e.message));
+  }, []);
 
   useEffect(() => {
     void reload();
-  }, []);
+  }, [reload]);
+
+  async function sendTest(id: number) {
+    setTestingId(id);
+    setTestMsg((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    try {
+      const res = await api.testAlertChannel(id);
+      setTestMsg((prev) => ({
+        ...prev,
+        [id]: {
+          ok: res.status === "sent",
+          text: res.status === "sent" ? t("alerts.testSent") : res.detail || t("alerts.testFailed"),
+        },
+      }));
+    } catch (e) {
+      setTestMsg((prev) => ({
+        ...prev,
+        [id]: { ok: false, text: e instanceof Error ? e.message : t("alerts.testFailed") },
+      }));
+    } finally {
+      setTestingId(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Alert channels"
-        subtitle="SMTP and webhook endpoints for notifications."
+        title={t("alerts.channelsTitle")}
+        subtitle={t("alerts.channelsSubtitle")}
         action={
-          <button
-            type="button"
-            className="rounded-md px-3 py-2 text-sm font-medium"
-            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-            onClick={() => setEditing((v) => (v === "new" ? null : "new"))}
-          >
-            {editing === "new" ? "Cancel" : "Add channel"}
-          </button>
+          isAdmin ? (
+            <button
+              type="button"
+              className="rounded-md px-3 py-2 text-sm font-medium"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+              onClick={() => setEditing((v) => (v === "new" ? null : "new"))}
+            >
+              {editing === "new" ? t("alerts.cancel") : t("alerts.addChannel")}
+            </button>
+          ) : undefined
         }
       />
       <AlertsNav />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-      {editing === "new" ? (
+      {isAdmin && editing === "new" ? (
         <ChannelForm
           key="new"
           onSaved={async () => {
             setEditing(null);
-            await reload();
+            reload();
           }}
           onCancel={() => setEditing(null)}
         />
       ) : null}
-      {editing && editing !== "new" ? (
+      {isAdmin && editing && editing !== "new" ? (
         <ChannelForm
           key={editing.id}
           initial={editing}
           onSaved={async () => {
             setEditing(null);
-            await reload();
+            reload();
           }}
           onCancel={() => setEditing(null)}
         />
       ) : null}
       {!channels ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <p style={{ color: "var(--fg-muted)" }}>{t("alerts.loading")}</p>
       ) : channels.length === 0 ? (
-        <Empty>No channels yet. Add SMTP or a webhook URL.</Empty>
+        <Empty>
+          <p>{t("alerts.emptyChannels")}</p>
+          {isAdmin ? (
+            <button
+              type="button"
+              className="mt-3 rounded-md px-3 py-1.5 text-sm font-medium"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+              onClick={() => setEditing("new")}
+            >
+              {t("alerts.addChannel")}
+            </button>
+          ) : null}
+        </Empty>
       ) : (
         <ul className="space-y-3">
           {channels.map((ch) => (
@@ -111,36 +185,54 @@ function ChannelsPage() {
               className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"
               style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
             >
-              <div>
+              <div className="min-w-0">
                 <div className="font-medium">
-                  {ch.name || `Channel #${ch.id}`}{" "}
+                  {ch.name || t("alerts.channelFallback", { id: ch.id })}{" "}
                   <span className="text-xs uppercase" style={{ color: "var(--fg-muted)" }}>
                     {ch.type}
                   </span>
                 </div>
-                <div className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
+                <div className="mt-1 truncate text-xs" style={{ color: "var(--fg-muted)" }}>
                   {summarizeConfig(ch)}
                 </div>
+                {testMsg[ch.id] ? (
+                  <p
+                    className="mt-1 text-xs"
+                    style={{ color: testMsg[ch.id].ok ? "var(--success, #16a34a)" : "var(--danger)" }}
+                  >
+                    {testMsg[ch.id].text}
+                  </p>
+                ) : null}
               </div>
-              <div className="flex gap-3 text-sm">
-                <button
-                  type="button"
-                  onClick={() => setEditing(ch)}
-                  className="underline-offset-2 hover:underline"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  style={{ color: "var(--danger)" }}
-                  onClick={() => {
-                    if (!confirm("Delete this channel?")) return;
-                    void api.deleteAlertChannel(ch.id).then(reload);
-                  }}
-                >
-                  Delete
-                </button>
-              </div>
+              {isAdmin ? (
+                <div className="flex flex-wrap gap-3 text-sm">
+                  <button
+                    type="button"
+                    disabled={testingId === ch.id}
+                    onClick={() => void sendTest(ch.id)}
+                    className="underline-offset-2 hover:underline disabled:opacity-60"
+                  >
+                    {testingId === ch.id ? t("alerts.testing") : t("alerts.sendTest")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditing(ch)}
+                    className="underline-offset-2 hover:underline"
+                  >
+                    {t("alerts.edit")}
+                  </button>
+                  <button
+                    type="button"
+                    style={{ color: "var(--danger)" }}
+                    onClick={() => {
+                      if (!confirm(t("alerts.deleteChannelConfirm"))) return;
+                      void api.deleteAlertChannel(ch.id).then(reload);
+                    }}
+                  >
+                    {t("alerts.delete")}
+                  </button>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -161,6 +253,15 @@ function summarizeConfig(ch: AlertChannel): string {
   }
 }
 
+function parseHeaders(cfg: Record<string, unknown>): HeaderRow[] {
+  const raw = cfg.headers;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+  return Object.entries(raw as Record<string, unknown>).map(([key, value]) => ({
+    key,
+    value: String(value ?? ""),
+  }));
+}
+
 function ChannelForm({
   initial,
   onSaved,
@@ -170,6 +271,7 @@ function ChannelForm({
   onSaved: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const editing = Boolean(initial);
   let initialCfg: Record<string, unknown> = {};
   if (initial) {
@@ -185,6 +287,7 @@ function ChannelForm({
   );
   const [name, setName] = useState(initial?.name ?? "");
   const [url, setUrl] = useState(String(initialCfg.url ?? ""));
+  const [headers, setHeaders] = useState<HeaderRow[]>(() => parseHeaders(initialCfg));
   const [host, setHost] = useState(String(initialCfg.host ?? ""));
   const [port, setPort] = useState(Number(initialCfg.port ?? 587));
   const [username, setUsername] = useState(String(initialCfg.username ?? ""));
@@ -194,6 +297,8 @@ function ChannelForm({
   const [to, setTo] = useState(
     Array.isArray(initialCfg.to) ? (initialCfg.to as string[]).join(", ") : "",
   );
+  const defaultTls = initialCfg.tls === undefined ? Number(initialCfg.port ?? 587) !== 25 : Boolean(initialCfg.tls);
+  const [tls, setTls] = useState(defaultTls);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -202,19 +307,38 @@ function ChannelForm({
     setSaving(true);
     setError(null);
     try {
+      if (type === "webhook" && !url.trim()) {
+        setError(t("alerts.errors.webhookUrl"));
+        setSaving(false);
+        return;
+      }
+      if (type === "smtp") {
+        if (!host.trim() || !from.trim() || !to.trim()) {
+          setError(t("alerts.errors.smtpRequired"));
+          setSaving(false);
+          return;
+        }
+      }
+      const headerMap: Record<string, string> = {};
+      for (const row of headers) {
+        const k = row.key.trim();
+        if (!k) continue;
+        headerMap[k] = row.value;
+      }
       const config =
         type === "webhook"
-          ? { url }
+          ? { url: url.trim(), headers: headerMap }
           : {
-              host,
+              host: host.trim(),
               port,
               username,
               password,
-              from,
+              from: from.trim(),
               to: to
                 .split(",")
                 .map((s) => s.trim())
                 .filter(Boolean),
+              tls,
             };
       if (editing && initial) {
         await api.updateAlertChannel(initial.id, { type, name, config });
@@ -223,7 +347,7 @@ function ChannelForm({
       }
       await onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "save failed");
+      setError(err instanceof Error ? err.message : t("alerts.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -235,14 +359,14 @@ function ChannelForm({
       className="max-w-xl space-y-4 rounded-2xl border p-6"
       style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
     >
-      <h3 className="text-sm font-medium">{editing ? "Edit channel" : "New channel"}</h3>
+      <h3 className="text-sm font-medium">{editing ? t("alerts.editChannel") : t("alerts.newChannel")}</h3>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       <label className="block text-sm">
-        Name
+        {t("alerts.name")}
         <input className={field} style={fieldStyle} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="block text-sm">
-        Type
+        {t("alerts.type")}
         <select
           className={field}
           style={fieldStyle}
@@ -250,59 +374,126 @@ function ChannelForm({
           disabled={editing}
           onChange={(e) => setType(e.target.value as "smtp" | "webhook")}
         >
-          <option value="webhook">Webhook</option>
-          <option value="smtp">SMTP email</option>
+          <option value="webhook">{t("alerts.typeWebhook")}</option>
+          <option value="smtp">{t("alerts.typeSmtp")}</option>
         </select>
       </label>
       {type === "webhook" ? (
-        <label className="block text-sm">
-          URL
-          <input
-            className={field}
-            style={fieldStyle}
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            required
-            placeholder="https://hooks.slack.com/..."
-          />
-        </label>
+        <>
+          <label className="block text-sm">
+            {t("alerts.url")}
+            <input
+              className={field}
+              style={fieldStyle}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              required
+              placeholder="https://hooks.slack.com/..."
+            />
+          </label>
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium">{t("alerts.headers")}</span>
+              <button
+                type="button"
+                className="text-sm underline-offset-2 hover:underline"
+                onClick={() => setHeaders((prev) => [...prev, { key: "", value: "" }])}
+              >
+                {t("alerts.addHeader")}
+              </button>
+            </div>
+            <p className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
+              {t("alerts.headersHint")}
+            </p>
+            {headers.length === 0 ? (
+              <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+                {t("alerts.noHeaders")}
+              </p>
+            ) : (
+              <div className="mt-2 space-y-2">
+                {headers.map((row, idx) => (
+                  <div key={idx} className="flex flex-wrap gap-2">
+                    <input
+                      className={`${field} mt-0 min-w-[8rem] flex-1`}
+                      style={fieldStyle}
+                      placeholder={t("alerts.headerName")}
+                      value={row.key}
+                      onChange={(e) =>
+                        setHeaders((prev) =>
+                          prev.map((h, i) => (i === idx ? { ...h, key: e.target.value } : h)),
+                        )
+                      }
+                    />
+                    <input
+                      className={`${field} mt-0 min-w-[8rem] flex-1`}
+                      style={fieldStyle}
+                      placeholder={t("alerts.headerValue")}
+                      value={row.value}
+                      onChange={(e) =>
+                        setHeaders((prev) =>
+                          prev.map((h, i) => (i === idx ? { ...h, value: e.target.value } : h)),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="text-sm"
+                      style={{ color: "var(--danger)" }}
+                      onClick={() => setHeaders((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      {t("alerts.remove")}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm sm:col-span-2">
-            Host
+            {t("alerts.host")}
             <input className={field} style={fieldStyle} value={host} onChange={(e) => setHost(e.target.value)} required />
           </label>
           <label className="block text-sm">
-            Port
+            {t("alerts.port")}
             <input
               type="number"
               className={field}
               style={fieldStyle}
               value={port}
-              onChange={(e) => setPort(Number(e.target.value))}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setPort(next);
+                if (initialCfg.tls === undefined) setTls(next !== 25);
+              }}
             />
           </label>
+          <label className="flex items-end gap-2 pb-2 text-sm">
+            <input type="checkbox" checked={tls} onChange={(e) => setTls(e.target.checked)} />
+            {t("alerts.tls")}
+          </label>
           <label className="block text-sm">
-            From
+            {t("alerts.from")}
             <input className={field} style={fieldStyle} value={from} onChange={(e) => setFrom(e.target.value)} required />
           </label>
           <label className="block text-sm sm:col-span-2">
-            To (comma-separated)
+            {t("alerts.to")}
             <input className={field} style={fieldStyle} value={to} onChange={(e) => setTo(e.target.value)} required />
           </label>
           <label className="block text-sm">
-            Username
+            {t("alerts.username")}
             <input className={field} style={fieldStyle} value={username} onChange={(e) => setUsername(e.target.value)} />
           </label>
           <label className="block text-sm">
-            Password
+            {t("alerts.password")}
             <input
               type="password"
               className={field}
               style={fieldStyle}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={editing && passwordSet ? "Leave blank to keep" : undefined}
+              placeholder={editing && passwordSet ? t("alerts.passwordKeep") : undefined}
             />
           </label>
         </div>
@@ -314,7 +505,7 @@ function ChannelForm({
           className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
           style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
         >
-          {saving ? "Saving…" : editing ? "Save changes" : "Create channel"}
+          {saving ? t("alerts.saving") : editing ? t("alerts.saveChanges") : t("alerts.createChannel")}
         </button>
         <button
           type="button"
@@ -322,7 +513,7 @@ function ChannelForm({
           style={{ borderColor: "var(--border)" }}
           onClick={onCancel}
         >
-          Cancel
+          {t("alerts.cancel")}
         </button>
       </div>
     </form>
@@ -330,111 +521,188 @@ function ChannelForm({
 }
 
 function RulesPage() {
+  const { t } = useTranslation();
+  const { isAdmin } = useOutletContext<AdminCtx>();
   const [rules, setRules] = useState<AlertRule[] | null>(null);
   const [channels, setChannels] = useState<AlertChannel[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<AlertRule | "new" | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
-  const reload = () =>
+  const reload = useCallback(() => {
     Promise.all([api.listAlertRules(), api.listAlertChannels()])
       .then(([r, c]) => {
         setRules(r);
         setChannels(c);
       })
       .catch((e: Error) => setError(e.message));
+  }, []);
 
   useEffect(() => {
     void reload();
-  }, []);
+  }, [reload]);
+
+  const channelById = new Map(channels.map((c) => [c.id, c]));
+
+  async function toggleEnabled(rule: AlertRule) {
+    if (!isAdmin) return;
+    setTogglingId(rule.id);
+    try {
+      await api.updateAlertRule(rule.id, {
+        name: rule.name,
+        triggers: rule.triggers ?? [],
+        channel_ids: rule.channel_ids ?? [],
+        cooldown_sec: rule.cooldown_sec,
+        enabled: !rule.enabled,
+      });
+      reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("alerts.saveFailed"));
+    } finally {
+      setTogglingId(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Alert rules"
-        subtitle="Map triggers to channels with cooldown."
+        title={t("alerts.rulesTitle")}
+        subtitle={t("alerts.rulesSubtitle")}
         action={
-          <button
-            type="button"
-            className="rounded-md px-3 py-2 text-sm font-medium"
-            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-            onClick={() => setEditing((v) => (v === "new" ? null : "new"))}
-          >
-            {editing === "new" ? "Cancel" : "Add rule"}
-          </button>
+          isAdmin ? (
+            <button
+              type="button"
+              className="rounded-md px-3 py-2 text-sm font-medium"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+              onClick={() => setEditing((v) => (v === "new" ? null : "new"))}
+            >
+              {editing === "new" ? t("alerts.cancel") : t("alerts.addRule")}
+            </button>
+          ) : undefined
         }
       />
       <AlertsNav />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-      {editing === "new" ? (
+      {isAdmin && editing === "new" ? (
         <RuleForm
           key="new"
           channels={channels}
           onSaved={async () => {
             setEditing(null);
-            await reload();
+            reload();
           }}
           onCancel={() => setEditing(null)}
         />
       ) : null}
-      {editing && editing !== "new" ? (
+      {isAdmin && editing && editing !== "new" ? (
         <RuleForm
           key={editing.id}
           channels={channels}
           initial={editing}
           onSaved={async () => {
             setEditing(null);
-            await reload();
+            reload();
           }}
           onCancel={() => setEditing(null)}
         />
       ) : null}
       {!rules ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <p style={{ color: "var(--fg-muted)" }}>{t("alerts.loading")}</p>
       ) : rules.length === 0 ? (
-        <Empty>No rules yet. Create a channel first, then a rule.</Empty>
+        <Empty>
+          <p>{t("alerts.emptyRules")}</p>
+          {channels.length === 0 ? (
+            <Link
+              to="/admin/alerts/channels"
+              className="mt-3 inline-block text-sm font-medium underline-offset-2 hover:underline"
+            >
+              {t("alerts.createChannelFirst")}
+            </Link>
+          ) : isAdmin ? (
+            <button
+              type="button"
+              className="mt-3 rounded-md px-3 py-1.5 text-sm font-medium"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+              onClick={() => setEditing("new")}
+            >
+              {t("alerts.addRule")}
+            </button>
+          ) : null}
+        </Empty>
       ) : (
         <ul className="space-y-3">
-          {rules.map((rule) => (
-            <li
-              key={rule.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"
-              style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-            >
-              <div>
-                <div className="font-medium">
-                  {rule.name || `Rule #${rule.id}`}
-                  {!rule.enabled ? (
-                    <span className="ml-2 text-xs" style={{ color: "var(--fg-muted)" }}>
-                      disabled
-                    </span>
-                  ) : null}
+          {rules.map((rule) => {
+            const channelLabels = (rule.channel_ids ?? []).map((id) => {
+              const ch = channelById.get(id);
+              if (!ch) return `#${id}`;
+              return `${ch.name || `#${id}`} (${ch.type})`;
+            });
+            return (
+              <li
+                key={rule.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"
+                style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+              >
+                <div className="min-w-0 space-y-2">
+                  <div className="font-medium">
+                    {rule.name || t("alerts.ruleFallback", { id: rule.id })}
+                    {!rule.enabled ? (
+                      <span className="ml-2 text-xs" style={{ color: "var(--fg-muted)" }}>
+                        {t("alerts.disabled")}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(rule.triggers ?? []).map((tr) => (
+                      <span
+                        key={tr}
+                        className="rounded-md border px-2 py-0.5 text-xs"
+                        style={{ borderColor: "var(--border)" }}
+                      >
+                        {t(triggerLabelKey(tr))}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="text-xs" style={{ color: "var(--fg-muted)" }}>
+                    {t("alerts.cooldownLabel", { value: formatCooldown(rule.cooldown_sec) })} ·{" "}
+                    {channelLabels.length
+                      ? channelLabels.join(", ")
+                      : t("alerts.noChannelsSelected")}
+                  </div>
                 </div>
-                <div className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
-                  {(rule.triggers ?? []).join(", ")} · cooldown {rule.cooldown_sec}s · channels{" "}
-                  {(rule.channel_ids ?? []).join(", ") || "none"}
-                </div>
-              </div>
-              <div className="flex gap-3 text-sm">
-                <button
-                  type="button"
-                  onClick={() => setEditing(rule)}
-                  className="underline-offset-2 hover:underline"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  style={{ color: "var(--danger)" }}
-                  onClick={() => {
-                    if (!confirm("Delete this rule?")) return;
-                    void api.deleteAlertRule(rule.id).then(reload);
-                  }}
-                >
-                  Delete
-                </button>
-              </div>
-            </li>
-          ))}
+                {isAdmin ? (
+                  <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={rule.enabled}
+                        disabled={togglingId === rule.id}
+                        onChange={() => void toggleEnabled(rule)}
+                      />
+                      {t("alerts.enabled")}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setEditing(rule)}
+                      className="underline-offset-2 hover:underline"
+                    >
+                      {t("alerts.edit")}
+                    </button>
+                    <button
+                      type="button"
+                      style={{ color: "var(--danger)" }}
+                      onClick={() => {
+                        if (!confirm(t("alerts.deleteRuleConfirm"))) return;
+                        void api.deleteAlertRule(rule.id).then(reload);
+                      }}
+                    >
+                      {t("alerts.delete")}
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
@@ -452,6 +720,7 @@ function RuleForm({
   onSaved: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const editing = Boolean(initial);
   const [name, setName] = useState(initial?.name ?? "");
   const [triggers, setTriggers] = useState<string[]>(initial?.triggers ?? ["down", "recovery"]);
@@ -462,7 +731,7 @@ function RuleForm({
   const [saving, setSaving] = useState(false);
 
   function toggleTrigger(id: string) {
-    setTriggers((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
+    setTriggers((prev) => (prev.includes(id) ? prev.filter((tr) => tr !== id) : [...prev, id]));
   }
   function toggleChannel(id: number) {
     setChannelIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -473,6 +742,16 @@ function RuleForm({
     setSaving(true);
     setError(null);
     try {
+      if (triggers.length === 0) {
+        setError(t("alerts.errors.needTrigger"));
+        setSaving(false);
+        return;
+      }
+      if (channelIds.length === 0) {
+        setError(t("alerts.errors.needChannel"));
+        setSaving(false);
+        return;
+      }
       const body = {
         name,
         triggers,
@@ -487,7 +766,7 @@ function RuleForm({
       }
       await onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "save failed");
+      setError(err instanceof Error ? err.message : t("alerts.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -499,32 +778,35 @@ function RuleForm({
       className="max-w-xl space-y-4 rounded-2xl border p-6"
       style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
     >
-      <h3 className="text-sm font-medium">{editing ? "Edit rule" : "New rule"}</h3>
+      <h3 className="text-sm font-medium">{editing ? t("alerts.editRule") : t("alerts.newRule")}</h3>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       <label className="block text-sm">
-        Name
+        {t("alerts.name")}
         <input className={field} style={fieldStyle} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <fieldset>
-        <legend className="text-sm font-medium">Triggers</legend>
+        <legend className="text-sm font-medium">{t("alerts.triggersLabel")}</legend>
         <div className="mt-2 space-y-2">
-          {TRIGGERS.map((t) => (
-            <label key={t.id} className="flex items-center gap-2 text-sm">
+          {TRIGGER_IDS.map((id) => (
+            <label key={id} className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
-                checked={triggers.includes(t.id)}
-                onChange={() => toggleTrigger(t.id)}
+                checked={triggers.includes(id)}
+                onChange={() => toggleTrigger(id)}
               />
-              {t.label}
+              {t(triggerLabelKey(id))}
             </label>
           ))}
         </div>
       </fieldset>
       <fieldset>
-        <legend className="text-sm font-medium">Channels</legend>
+        <legend className="text-sm font-medium">{t("alerts.channelsLabel")}</legend>
         {channels.length === 0 ? (
           <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
-            No channels — create one first.
+            {t("alerts.noChannelsHint")}{" "}
+            <Link to="/admin/alerts/channels" className="underline-offset-2 hover:underline">
+              {t("alerts.createChannelFirst")}
+            </Link>
           </p>
         ) : (
           <div className="mt-2 space-y-2">
@@ -542,7 +824,7 @@ function RuleForm({
         )}
       </fieldset>
       <label className="block text-sm">
-        Cooldown (seconds)
+        {t("alerts.cooldownSecondsLabel")}
         <input
           type="number"
           className={field}
@@ -554,7 +836,7 @@ function RuleForm({
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        Enabled
+        {t("alerts.enabled")}
       </label>
       <div className="flex flex-wrap gap-3">
         <button
@@ -563,7 +845,7 @@ function RuleForm({
           className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
           style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
         >
-          {saving ? "Saving…" : editing ? "Save changes" : "Create rule"}
+          {saving ? t("alerts.saving") : editing ? t("alerts.saveChanges") : t("alerts.createRule")}
         </button>
         <button
           type="button"
@@ -571,10 +853,171 @@ function RuleForm({
           style={{ borderColor: "var(--border)" }}
           onClick={onCancel}
         >
-          Cancel
+          {t("alerts.cancel")}
         </button>
       </div>
     </form>
+  );
+}
+
+function StatusPill({ status }: { status: string }) {
+  const { t } = useTranslation();
+  let bg = "var(--bg)";
+  let fg = "var(--fg-muted)";
+  if (status === "sent") {
+    bg = "color-mix(in srgb, var(--success, #16a34a) 18%, transparent)";
+    fg = "var(--success, #16a34a)";
+  } else if (status === "error") {
+    bg = "color-mix(in srgb, var(--danger) 18%, transparent)";
+    fg = "var(--danger)";
+  } else if (status === "pending") {
+    bg = "color-mix(in srgb, var(--accent) 18%, transparent)";
+    fg = "var(--accent)";
+  }
+  const label =
+    status === "sent"
+      ? t("alerts.statusSent")
+      : status === "error"
+        ? t("alerts.statusError")
+        : status === "pending"
+          ? t("alerts.statusPending")
+          : status;
+  return (
+    <span className="rounded-md px-2 py-0.5 text-xs font-medium" style={{ background: bg, color: fg }}>
+      {label}
+    </span>
+  );
+}
+
+function DeliveryPage() {
+  const { t, i18n } = useTranslation();
+  const [events, setEvents] = useState<AlertEvent[] | null>(null);
+  const [channels, setChannels] = useState<AlertChannel[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const [channelId, setChannelId] = useState<number | "">("");
+
+  const reload = useCallback(() => {
+    const params: { limit?: number; status?: string; channel_id?: number } = { limit: 50 };
+    if (status) params.status = status;
+    if (channelId !== "") params.channel_id = channelId;
+    Promise.all([api.listAlertEvents(params), api.listAlertChannels()])
+      .then(([ev, ch]) => {
+        setEvents(ev);
+        setChannels(ch);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [status, channelId]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  useEffect(() => {
+    const onFocus = () => reload();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [reload]);
+
+  const statusOpts = [
+    { value: "", label: t("alerts.filterAll") },
+    { value: "sent", label: t("alerts.statusSent") },
+    { value: "error", label: t("alerts.statusError") },
+    { value: "pending", label: t("alerts.statusPending") },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title={t("alerts.deliveryTitle")} subtitle={t("alerts.deliverySubtitle")} />
+      <AlertsNav />
+      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap gap-2">
+          {statusOpts.map((opt) => (
+            <button
+              key={opt.value || "all"}
+              type="button"
+              className="rounded-md border px-3 py-1.5 text-sm"
+              style={{
+                borderColor: "var(--border)",
+                background: status === opt.value ? "var(--accent)" : "var(--bg-elevated)",
+                color: status === opt.value ? "var(--accent-fg)" : "inherit",
+              }}
+              onClick={() => setStatus(opt.value)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <select
+          className="rounded-md border px-3 py-1.5 text-sm"
+          style={fieldStyle}
+          value={channelId === "" ? "" : String(channelId)}
+          onChange={(e) => setChannelId(e.target.value ? Number(e.target.value) : "")}
+        >
+          <option value="">{t("alerts.filterAllChannels")}</option>
+          {channels.map((ch) => (
+            <option key={ch.id} value={ch.id}>
+              {ch.name || t("alerts.channelFallback", { id: ch.id })}
+            </option>
+          ))}
+        </select>
+      </div>
+      {!events ? (
+        <p style={{ color: "var(--fg-muted)" }}>{t("alerts.loading")}</p>
+      ) : events.length === 0 ? (
+        <Empty>
+          <p>{t("alerts.emptyDelivery")}</p>
+          <Link
+            to="/admin/alerts/channels"
+            className="mt-3 inline-block text-sm font-medium underline-offset-2 hover:underline"
+          >
+            {t("alerts.sendTestHint")}
+          </Link>
+        </Empty>
+      ) : (
+        <ul className="space-y-3">
+          {events.map((ev) => {
+            const when = new Date(ev.created_at).toLocaleString(i18n.language);
+            const trigger = ev.trigger
+              ? t(triggerLabelKey(ev.trigger), { defaultValue: ev.trigger })
+              : "—";
+            const rule =
+              ev.rule_name ||
+              (ev.rule_id != null ? t("alerts.ruleFallback", { id: ev.rule_id }) : t("alerts.noRule"));
+            const channel =
+              ev.channel_name ||
+              (ev.channel_id != null
+                ? t("alerts.channelFallback", { id: ev.channel_id })
+                : t("alerts.unknownChannel"));
+            return (
+              <li
+                key={ev.id}
+                className="rounded-2xl border px-4 py-3"
+                style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <StatusPill status={ev.status} />
+                    <span className="font-medium">{trigger}</span>
+                    <span style={{ color: "var(--fg-muted)" }}>{when}</span>
+                  </div>
+                </div>
+                <div className="mt-2 text-xs" style={{ color: "var(--fg-muted)" }}>
+                  {rule} · {channel}
+                  {ev.check_id != null ? ` · ${t("alerts.checkId", { id: ev.check_id })}` : ""}
+                </div>
+                {ev.detail ? (
+                  <p className="mt-2 truncate text-xs" style={{ color: "var(--danger)" }} title={ev.detail}>
+                    {ev.detail}
+                  </p>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 

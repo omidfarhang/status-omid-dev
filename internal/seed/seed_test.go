@@ -51,6 +51,15 @@ func TestSeedDemoIdempotent(t *testing.T) {
 	if first.Maintenance < 3 {
 		t.Fatalf("maintenance windows = %d, want >= 3", first.Maintenance)
 	}
+	if first.Channels < 2 {
+		t.Fatalf("alert channels = %d, want >= 2", first.Channels)
+	}
+	if first.Rules < 2 {
+		t.Fatalf("alert rules = %d, want >= 2", first.Rules)
+	}
+	if first.AlertEvents < 3 {
+		t.Fatalf("alert events = %d, want >= 3", first.AlertEvents)
+	}
 
 	checks, err := st.ListChecks(ctx, store.ListChecksFilter{})
 	if err != nil {
@@ -150,6 +159,28 @@ func TestSeedDemoIdempotent(t *testing.T) {
 		t.Fatal("expected at least one resolved incident")
 	}
 
+	channels, err := st.ListAlertChannels(ctx)
+	if err != nil {
+		t.Fatalf("list alert channels: %v", err)
+	}
+	if len(channels) < 2 {
+		t.Fatalf("alert channels = %d, want >= 2", len(channels))
+	}
+	rules, err := st.ListAlertRules(ctx)
+	if err != nil {
+		t.Fatalf("list alert rules: %v", err)
+	}
+	if len(rules) < 2 {
+		t.Fatalf("alert rules = %d, want >= 2", len(rules))
+	}
+	events, err := st.ListAlertEvents(ctx, store.ListAlertEventsFilter{Limit: 20})
+	if err != nil {
+		t.Fatalf("list alert events: %v", err)
+	}
+	if len(events) < 3 {
+		t.Fatalf("alert events = %d, want >= 3", len(events))
+	}
+
 	second, err := seed.SeedDemo(ctx, st)
 	if err != nil {
 		t.Fatalf("second seed: %v", err)
@@ -210,6 +241,9 @@ func TestSeedDemoRepairsStatusPage(t *testing.T) {
 	if res.Maintenance < 3 {
 		t.Fatalf("repair maintenance = %d, want >= 3", res.Maintenance)
 	}
+	if res.Channels < 2 || res.Rules < 2 || res.AlertEvents < 3 {
+		t.Fatalf("repair alerts = channels=%d rules=%d events=%d", res.Channels, res.Rules, res.AlertEvents)
+	}
 	pages, err := st.ListStatusPages(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -230,6 +264,20 @@ func TestSeedDemoRepairsStatusPage(t *testing.T) {
 	}
 	if len(windows) < 3 {
 		t.Fatalf("maintenance after repair = %d, want >= 3", len(windows))
+	}
+	channels, err := st.ListAlertChannels(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(channels) < 2 {
+		t.Fatalf("alert channels after repair = %d, want >= 2", len(channels))
+	}
+	rules, err := st.ListAlertRules(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) < 2 {
+		t.Fatalf("alert rules after repair = %d, want >= 2", len(rules))
 	}
 
 	again, err := seed.SeedDemo(ctx, st)

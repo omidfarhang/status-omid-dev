@@ -108,6 +108,7 @@ func (s *Server) NewRouter() http.Handler {
 			r.Get("/alerts/channels/{id}", s.HandleGetAlertChannel)
 			r.Get("/alerts/rules", s.HandleListAlertRules)
 			r.Get("/alerts/rules/{id}", s.HandleGetAlertRule)
+			r.Get("/alerts/events", s.HandleListAlertEvents)
 			r.Get("/maintenance-windows", s.HandleListMaintenanceWindows)
 			r.Get("/maintenance-windows/{id}", s.HandleGetMaintenanceWindow)
 			r.Get("/status-page", s.HandleGetStatusPage)
@@ -149,6 +150,7 @@ func (s *Server) NewRouter() http.Handler {
 				r.Post("/alerts/channels", s.HandleCreateAlertChannel)
 				r.Put("/alerts/channels/{id}", s.HandleUpdateAlertChannel)
 				r.Delete("/alerts/channels/{id}", s.HandleDeleteAlertChannel)
+				r.Post("/alerts/channels/{id}/test", s.HandleTestAlertChannel)
 
 				r.Post("/alerts/rules", s.HandleCreateAlertRule)
 				r.Put("/alerts/rules/{id}", s.HandleUpdateAlertRule)

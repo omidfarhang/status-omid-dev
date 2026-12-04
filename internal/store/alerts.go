@@ -527,6 +527,87 @@ func (s *Store) ListEnabledAlertRules(ctx context.Context) ([]models.AlertRule, 
 	return out, nil
 }
 
+// ListAlertEventsFilter filters delivery history rows.
+type ListAlertEventsFilter struct {
+	Limit     int
+	Status    string
+	ChannelID *int64
+	RuleID    *int64
+}
+
+// ListAlertEvents returns alert_events newest-first.
+func (s *Store) ListAlertEvents(ctx context.Context, f ListAlertEventsFilter) ([]models.AlertEvent, error) {
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	q := `
+		SELECT id, dedupe_key, rule_id, channel_id, status, detail, created_at
+		FROM alert_events
+		WHERE 1=1`
+	args := make([]any, 0, 4)
+	if f.Status != "" {
+		q += ` AND status = ?`
+		args = append(args, f.Status)
+	}
+	if f.ChannelID != nil {
+		q += ` AND channel_id = ?`
+		args = append(args, *f.ChannelID)
+	}
+	if f.RuleID != nil {
+		q += ` AND rule_id = ?`
+		args = append(args, *f.RuleID)
+	}
+	q += ` ORDER BY created_at DESC, id DESC LIMIT ?`
+	args = append(args, limit)
+
+	rows, err := s.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]models.AlertEvent, 0)
+	for rows.Next() {
+		ev, err := scanAlertEvent(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}
+
+func scanAlertEvent(row scannable) (models.AlertEvent, error) {
+	var ev models.AlertEvent
+	var ruleID, channelID sql.NullInt64
+	var detail sql.NullString
+	var created string
+	if err := row.Scan(&ev.ID, &ev.DedupeKey, &ruleID, &channelID, &ev.Status, &detail, &created); err != nil {
+		return ev, err
+	}
+	if ruleID.Valid {
+		id := ruleID.Int64
+		ev.RuleID = &id
+	}
+	if channelID.Valid {
+		id := channelID.Int64
+		ev.ChannelID = &id
+	}
+	if detail.Valid {
+		ev.Detail = detail.String
+	}
+	t, err := parseTime(created)
+	if err != nil {
+		return ev, err
+	}
+	ev.CreatedAt = t
+	return ev, nil
+}
+
 // TryInsertAlertEvent inserts an event if dedupe_key is new. Returns inserted=false on duplicate.
 func (s *Store) TryInsertAlertEvent(ctx context.Context, dedupeKey string, ruleID, channelID int64, status, detail string) (bool, error) {
 	res, err := s.DB.ExecContext(ctx, `
@@ -538,6 +619,23 @@ func (s *Store) TryInsertAlertEvent(ctx context.Context, dedupeKey string, ruleI
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// InsertAlertEvent inserts a delivery row (used for manual test sends; ruleID may be nil).
+func (s *Store) InsertAlertEvent(ctx context.Context, dedupeKey string, ruleID, channelID *int64, status, detail string) error {
+	var ruleArg any
+	if ruleID != nil {
+		ruleArg = *ruleID
+	}
+	var channelArg any
+	if channelID != nil {
+		channelArg = *channelID
+	}
+	_, err := s.DB.ExecContext(ctx, `
+		INSERT INTO alert_events (dedupe_key, rule_id, channel_id, status, detail)
+		VALUES (?, ?, ?, ?, ?)
+	`, dedupeKey, ruleArg, channelArg, status, detail)
+	return err
 }
 
 // RecentAlertEventExists reports whether a matching dedupe_key prefix was written within since.

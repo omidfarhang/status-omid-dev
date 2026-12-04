@@ -89,8 +89,9 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 | Route | Purpose |
 |-------|---------|
 | `/admin/alerts` | Redirects to channels |
-| `/admin/alerts/channels` | SMTP, webhook endpoints |
-| `/admin/alerts/rules` | On down / recovery / SSL; channel mapping; cooldown |
+| `/admin/alerts/channels` | SMTP / webhook endpoints; headers & TLS; send test |
+| `/admin/alerts/rules` | On down / recovery / SSL; channel mapping; cooldown; enable toggle |
+| `/admin/alerts/delivery` | Recent alert_events (sent / error / pending), including tests |
 
 ### Main status page config
 

@@ -7,10 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `/admin/alerts` ops UX: Delivery history tab (`GET /api/alerts/events`), channel test-send (`POST /api/alerts/channels/{id}/test`), webhook custom headers and SMTP TLS in the channel form, rule enable toggles with channel names / trigger chips, viewer-safe actions, and en/fa localization
+- Demo seed (`make seed`, `demo_seeded=5`) includes sample alert channels, rules, and delivery events (also repaired onto older seeds)
+
 ### Fixed
 
 - Maintenance form treats start/end as wall-clock times in the window IANA timezone (no longer silently shifts via the browser zone)
 - Calendar day highlighting follows occurrence duration in the window timezone; disabled windows are visually demoted
+- Updating a webhook channel no longer overwrites sealed secrets when the UI posts redacted `***` header values
 
 ### Changed
 

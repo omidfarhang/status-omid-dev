@@ -348,6 +348,20 @@ type AlertEvent struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// AlertEventView is a delivery-history row enriched for the admin UI.
+type AlertEventView struct {
+	ID          int64     `json:"id"`
+	Status      string    `json:"status"`
+	Detail      string    `json:"detail,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	RuleID      *int64    `json:"rule_id,omitempty"`
+	ChannelID   *int64    `json:"channel_id,omitempty"`
+	RuleName    string    `json:"rule_name,omitempty"`
+	ChannelName string    `json:"channel_name,omitempty"`
+	Trigger     string    `json:"trigger,omitempty"`
+	CheckID     *int64    `json:"check_id,omitempty"`
+}
+
 // Maintenance recurrence values (empty = one-shot).
 const (
 	RecurrenceNone    = ""

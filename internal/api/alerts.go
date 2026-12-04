@@ -3,10 +3,14 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/alerts"
+	"github.com/omidfarhang/status-omid-dev/internal/logutil"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
@@ -134,6 +138,165 @@ func (s *Server) HandleDeleteAlertChannel(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// HandleTestAlertChannel sends a test notification through a channel.
+func (s *Server) HandleTestAlertChannel(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	ch, err := s.Store.GetAlertChannel(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "channel not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load channel")
+		return
+	}
+
+	name := strings.TrimSpace(ch.Name)
+	if name == "" {
+		name = fmt.Sprintf("channel #%d", ch.ID)
+	}
+	subject := fmt.Sprintf("[TEST] %s", name)
+	text := fmt.Sprintf("Trigger: test\nChannel: %s (id=%d)\nThis is a test notification from Status.\n", name, ch.ID)
+	payload := map[string]any{
+		"trigger":      "test",
+		"check_id":     0,
+		"check_name":   "",
+		"summary":      "Test notification",
+		"message":      text,
+		"incident_id":  0,
+		"text":         subject,
+		"channel_id":   ch.ID,
+		"channel_name": name,
+	}
+
+	var sendErr error
+	switch ch.Type {
+	case models.AlertChannelSMTP:
+		sendErr = alerts.SendSMTP(r.Context(), ch.ConfigJSON, subject, text)
+	case models.AlertChannelWebhook:
+		sendErr = alerts.SendWebhook(r.Context(), ch.ConfigJSON, payload)
+	default:
+		sendErr = fmt.Errorf("unknown channel type %q", ch.Type)
+	}
+
+	status := "sent"
+	detail := ""
+	if sendErr != nil {
+		status = "error"
+		detail = logutil.Scrub(sendErr.Error())
+	}
+	dedupeKey := fmt.Sprintf("test:%d:%d", ch.ID, time.Now().UnixNano())
+	channelID := ch.ID
+	if err := s.Store.InsertAlertEvent(r.Context(), dedupeKey, nil, &channelID, status, detail); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to record test event")
+		return
+	}
+
+	out := map[string]string{"status": status}
+	if detail != "" {
+		out["detail"] = detail
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// HandleListAlertEvents returns recent delivery history enriched for the UI.
+func (s *Server) HandleListAlertEvents(w http.ResponseWriter, r *http.Request) {
+	f := store.ListAlertEventsFilter{Limit: 50}
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			f.Limit = n
+		}
+	}
+	if v := r.URL.Query().Get("status"); v != "" {
+		f.Status = v
+	}
+	if v := r.URL.Query().Get("channel_id"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid channel_id")
+			return
+		}
+		f.ChannelID = &id
+	}
+	if v := r.URL.Query().Get("rule_id"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid rule_id")
+			return
+		}
+		f.RuleID = &id
+	}
+
+	list, err := s.Store.ListAlertEvents(r.Context(), f)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list alert events")
+		return
+	}
+
+	channels, err := s.Store.ListAlertChannels(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list channels")
+		return
+	}
+	rules, err := s.Store.ListAlertRules(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list rules")
+		return
+	}
+	channelNames := make(map[int64]string, len(channels))
+	for _, ch := range channels {
+		channelNames[ch.ID] = ch.Name
+	}
+	ruleNames := make(map[int64]string, len(rules))
+	for _, rule := range rules {
+		ruleNames[rule.ID] = rule.Name
+	}
+
+	out := make([]models.AlertEventView, 0, len(list))
+	for _, ev := range list {
+		view := models.AlertEventView{
+			ID:        ev.ID,
+			Status:    ev.Status,
+			Detail:    ev.Detail,
+			CreatedAt: ev.CreatedAt,
+			RuleID:    ev.RuleID,
+			ChannelID: ev.ChannelID,
+		}
+		if ev.RuleID != nil {
+			view.RuleName = ruleNames[*ev.RuleID]
+		}
+		if ev.ChannelID != nil {
+			view.ChannelName = channelNames[*ev.ChannelID]
+		}
+		view.Trigger, view.CheckID = parseAlertDedupeKey(ev.DedupeKey)
+		out = append(out, view)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func parseAlertDedupeKey(key string) (trigger string, checkID *int64) {
+	parts := strings.Split(key, ":")
+	if len(parts) == 0 {
+		return "", nil
+	}
+	trigger = parts[0]
+	if trigger == "test" {
+		return trigger, nil
+	}
+	if len(parts) < 2 {
+		return trigger, nil
+	}
+	id, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil {
+		return trigger, nil
+	}
+	return trigger, &id
 }
 
 // HandleListAlertRules lists rules.

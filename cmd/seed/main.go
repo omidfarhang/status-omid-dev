@@ -38,9 +38,11 @@ func main() {
 		return
 	}
 	if res.Repaired {
-		log.Printf("demo seed upgraded: status_page=%v maintenance=%d", res.StatusPage, res.Maintenance)
+		log.Printf("demo seed upgraded: status_page=%v maintenance=%d channels=%d rules=%d alert_events=%d",
+			res.StatusPage, res.Maintenance, res.Channels, res.Rules, res.AlertEvents)
 		return
 	}
-	log.Printf("demo seed complete: checks=%d results=%d incidents=%d (open=%d) status_page=%v maintenance=%d",
-		res.Checks, res.Results, res.Incidents, res.OpenIncident, res.StatusPage, res.Maintenance)
+	log.Printf("demo seed complete: checks=%d results=%d incidents=%d (open=%d) status_page=%v maintenance=%d channels=%d rules=%d alert_events=%d",
+		res.Checks, res.Results, res.Incidents, res.OpenIncident, res.StatusPage, res.Maintenance,
+		res.Channels, res.Rules, res.AlertEvents)
 }

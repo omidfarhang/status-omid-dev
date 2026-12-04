@@ -17,7 +17,7 @@ import (
 
 const (
 	settingsKey     = "demo_seeded"
-	settingsVersion = "4"
+	settingsVersion = "5"
 	demoNamePrefix  = "Demo — "
 )
 
@@ -34,6 +34,9 @@ type Result struct {
 	OpenIncident int
 	StatusPage   bool
 	Maintenance  int
+	Channels     int
+	Rules        int
+	AlertEvents  int
 }
 
 type demoCheck struct {
@@ -48,8 +51,8 @@ type demoCheck struct {
 }
 
 // SeedDemo inserts demo checks, synthetic history, sample incidents, maintenance
-// windows, and publishes three public status pages. Idempotent via settings.demo_seeded=4.
-// Caller must ensure the built-in Local agent exists.
+// windows, alert channels/rules/events, and publishes three public status pages.
+// Idempotent via settings.demo_seeded=5. Caller must ensure the built-in Local agent exists.
 func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 	var out Result
 
@@ -63,11 +66,14 @@ func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 		return out, nil
 	}
 	if err == nil && existing != "" {
-		// Older seed present: publish status page / add maintenance / bump version without duplicating checks.
+		// Older seed present: publish status page / add maintenance / alerts / bump version without duplicating checks.
 		if err := repairStatusPage(ctx, st, &out); err != nil {
 			return out, err
 		}
 		if err := seedDemoMaintenanceIfNeeded(ctx, st, &out); err != nil {
+			return out, err
+		}
+		if err := seedDemoAlertsIfNeeded(ctx, st, &out); err != nil {
 			return out, err
 		}
 		if err := markSeeded(ctx, st); err != nil {
@@ -208,10 +214,175 @@ func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 	}
 	out.Maintenance = n
 
+	if err := createDemoAlerts(ctx, st, checkIDs, firstHealthyID, now, &out); err != nil {
+		return out, err
+	}
+
 	if err := markSeeded(ctx, st); err != nil {
 		return out, err
 	}
 	return out, nil
+}
+
+// createDemoAlerts inserts sample SMTP/webhook channels, rules, and delivery history.
+func createDemoAlerts(ctx context.Context, st *store.Store, checkIDs []int64, firstHealthyID int64, now time.Time, out *Result) error {
+	webhook, err := st.CreateAlertChannel(ctx, store.CreateAlertChannelInput{
+		Type: models.AlertChannelWebhook,
+		Name: demoNamePrefix + "ops webhook",
+		Config: json.RawMessage(`{
+			"url":"https://example.com/hooks/demo-status",
+			"headers":{"X-Demo":"status-seed"}
+		}`),
+	})
+	if err != nil {
+		return fmt.Errorf("demo webhook channel: %w", err)
+	}
+	out.Channels++
+
+	smtp, err := st.CreateAlertChannel(ctx, store.CreateAlertChannelInput{
+		Type: models.AlertChannelSMTP,
+		Name: demoNamePrefix + "ops email",
+		Config: json.RawMessage(`{
+			"host":"smtp.example.com",
+			"port":587,
+			"username":"status-demo",
+			"password":"",
+			"from":"alerts@example.com",
+			"to":["ops@example.com"],
+			"tls":true
+		}`),
+	})
+	if err != nil {
+		return fmt.Errorf("demo smtp channel: %w", err)
+	}
+	out.Channels++
+
+	downRule, err := st.CreateAlertRule(ctx, store.CreateAlertRuleInput{
+		Name:        demoNamePrefix + "down & recovery",
+		Triggers:    []string{models.TriggerDown, models.TriggerRecovery},
+		ChannelIDs:  []int64{webhook.ID, smtp.ID},
+		CooldownSec: 300,
+		Enabled:     true,
+	})
+	if err != nil {
+		return fmt.Errorf("demo down rule: %w", err)
+	}
+	out.Rules++
+
+	sslRule, err := st.CreateAlertRule(ctx, store.CreateAlertRuleInput{
+		Name:        demoNamePrefix + "SSL warnings",
+		Triggers:    []string{models.TriggerSSLWarn, models.TriggerSSLCrit},
+		ChannelIDs:  []int64{webhook.ID},
+		CooldownSec: 3600,
+		Enabled:     true,
+	})
+	if err != nil {
+		return fmt.Errorf("demo ssl rule: %w", err)
+	}
+	out.Rules++
+
+	checkID := firstHealthyID
+	if checkID == 0 && len(checkIDs) > 0 {
+		checkID = checkIDs[0]
+	}
+	if checkID == 0 {
+		checkID = 1
+	}
+
+	type sampleEvent struct {
+		key       string
+		ruleID    *int64
+		channelID int64
+		status    string
+		detail    string
+		at        time.Time
+	}
+	downRuleID := downRule.ID
+	sslRuleID := sslRule.ID
+	samples := []sampleEvent{
+		{
+			key:       fmt.Sprintf("down:%d:9001:%d:%d", checkID, downRuleID, webhook.ID),
+			ruleID:    &downRuleID,
+			channelID: webhook.ID,
+			status:    "sent",
+			at:        now.Add(-3 * time.Hour),
+		},
+		{
+			key:       fmt.Sprintf("down:%d:9001:%d:%d", checkID, downRuleID, smtp.ID),
+			ruleID:    &downRuleID,
+			channelID: smtp.ID,
+			status:    "error",
+			detail:    "dial tcp: lookup smtp.example.com: no such host (demo)",
+			at:        now.Add(-3 * time.Hour).Add(2 * time.Second),
+		},
+		{
+			key:       fmt.Sprintf("recovery:%d:9001:%d:%d", checkID, downRuleID, webhook.ID),
+			ruleID:    &downRuleID,
+			channelID: webhook.ID,
+			status:    "sent",
+			at:        now.Add(-2 * time.Hour),
+		},
+		{
+			key:       fmt.Sprintf("ssl_warn:%d:%d:%d:%d", checkID, sslRuleID, webhook.ID, now.Unix()/3600),
+			ruleID:    &sslRuleID,
+			channelID: webhook.ID,
+			status:    "sent",
+			at:        now.Add(-26 * time.Hour),
+		},
+		{
+			key:       fmt.Sprintf("test:%d:%d", webhook.ID, now.UnixNano()),
+			channelID: webhook.ID,
+			status:    "sent",
+			at:        now.Add(-15 * time.Minute),
+		},
+	}
+	for _, s := range samples {
+		chID := s.channelID
+		if err := st.InsertAlertEvent(ctx, s.key, s.ruleID, &chID, s.status, s.detail); err != nil {
+			return fmt.Errorf("demo alert event: %w", err)
+		}
+		if _, err := st.DB.ExecContext(ctx, `
+			UPDATE alert_events SET created_at = ? WHERE dedupe_key = ?
+		`, s.at.UTC().Format(time.RFC3339Nano), s.key); err != nil {
+			return fmt.Errorf("demo alert event timestamp: %w", err)
+		}
+		out.AlertEvents++
+	}
+	return nil
+}
+
+// seedDemoAlertsIfNeeded adds sample alert config when an older seed had none.
+func seedDemoAlertsIfNeeded(ctx context.Context, st *store.Store, out *Result) error {
+	channels, err := st.ListAlertChannels(ctx)
+	if err != nil {
+		return fmt.Errorf("list alert channels: %w", err)
+	}
+	for _, ch := range channels {
+		if strings.HasPrefix(ch.Name, demoNamePrefix) {
+			return nil
+		}
+	}
+
+	checks, err := st.ListChecks(ctx, store.ListChecksFilter{})
+	if err != nil {
+		return fmt.Errorf("list checks for alert seed: %w", err)
+	}
+	ids := make([]int64, 0, len(checks))
+	var firstHealthyID int64
+	for _, c := range checks {
+		if !strings.HasPrefix(c.Name, demoNamePrefix) {
+			continue
+		}
+		ids = append(ids, c.ID)
+		if firstHealthyID == 0 && c.State != models.StateDown {
+			firstHealthyID = c.ID
+		}
+	}
+	if firstHealthyID == 0 && len(ids) > 0 {
+		firstHealthyID = ids[0]
+	}
+
+	return createDemoAlerts(ctx, st, ids, firstHealthyID, time.Now().UTC(), out)
 }
 
 // createDemoMaintenanceWindows inserts a few sample windows for the admin UI and

@@ -35,7 +35,8 @@ func RedactChannelConfig(ch models.AlertChannel) models.AlertChannel {
 	return ch
 }
 
-// MergeChannelConfig merges a partial update into existing config, preserving blank password.
+// MergeChannelConfig merges a partial update into existing config, preserving blank password
+// and redacted ("***") sensitive webhook headers.
 func MergeChannelConfig(existingJSON string, incoming json.RawMessage, typ string) (json.RawMessage, error) {
 	var existing map[string]any
 	_ = json.Unmarshal([]byte(existingJSON), &existing)
@@ -57,7 +58,37 @@ func MergeChannelConfig(existingJSON string, incoming json.RawMessage, typ strin
 		if k == "password_set" {
 			continue
 		}
+		if typ == models.AlertChannelWebhook && k == "headers" {
+			merged, ok := mergeWebhookHeaders(existing["headers"], v)
+			if ok {
+				existing["headers"] = merged
+				continue
+			}
+		}
 		existing[k] = v
 	}
 	return json.Marshal(existing)
+}
+
+func mergeWebhookHeaders(existingAny, patchAny any) (map[string]any, bool) {
+	patchHeaders, ok := patchAny.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	existingHeaders, _ := existingAny.(map[string]any)
+	if existingHeaders == nil {
+		existingHeaders = map[string]any{}
+	}
+	merged := make(map[string]any, len(patchHeaders))
+	for hk, hv := range patchHeaders {
+		s, _ := hv.(string)
+		if models.SensitiveWebhookHeader(hk) && (s == "" || s == "***") {
+			if old, ok := existingHeaders[hk]; ok {
+				merged[hk] = old
+			}
+			continue
+		}
+		merged[hk] = hv
+	}
+	return merged, true
 }
