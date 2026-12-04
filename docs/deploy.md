@@ -435,13 +435,13 @@ docker run -d --restart unless-stopped \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
 
-If the agent status page is enabled and bound to e.g. `0.0.0.0:8090`, also publish the port:
+If the agent status page is enabled and bound to e.g. `127.0.0.1:8090`, also publish the port for host nginx:
 
 ```bash
-  -p 8090:8090 \
+  -p 127.0.0.1:8090:8090 \
 ```
 
-Prefer binding the status page to loopback (`127.0.0.1:8090`) unless you intentionally expose it.
+[`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) proxies `/` and `/api/status` to that port on the same vhost as control. Prefer loopback publish unless you intentionally expose `:8090` without TLS.
 
 ### Docker Compose agent (optional)
 
@@ -482,6 +482,7 @@ Re-run `setcap` after replacing the binary.
 - Disabled by default; enable under **Admin → Agents → (agent) → Status page**.
 - Config (listen address, title, visible checks) is pushed in the agent config snapshot.
 - When enabled, the agent serves a **read-only** HTML page at `/` and JSON at `/api/status` from its local DB only — no enrollment tokens or control APIs.
+- Same host as control: publish `127.0.0.1:8090` and use [`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) (`/` → status page, `/control/*` → control). Without the page enabled, `/` will 502 until you enable it or switch that location back to `return 404`.
 - Not a substitute for the main public page at `/` on the control plane.
 
 ## Local development

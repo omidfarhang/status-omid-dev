@@ -1,24 +1,32 @@
-# Example host nginx for a Status **agent** control listener (main → agent).
+# Example host nginx for a Status **agent** (main → agent control + optional status page).
 # Do NOT reuse nginx-reverse-proxy.conf.example here — that file is for the main
-# control plane (status.omid.dev → APP_PORT). This proxies TLS to the agent only.
+# control plane (status.omid.dev → APP_PORT).
 #
 # Layout:
-#   - Agent container: STATUS_CONTROL_LISTEN=0.0.0.0:8091
-#   - Publish loopback: -p 127.0.0.1:8091:8091
-#   - This nginx: https://agent.example.com → 127.0.0.1:8091
+#   - Control: STATUS_CONTROL_LISTEN=0.0.0.0:8091, -p 127.0.0.1:8091:8091
+#   - Optional status page: Admin → agent → Status page; listen 127.0.0.1:8090;
+#     also publish -p 127.0.0.1:8090:8090 (page is off by default)
+#   - This nginx: https://agent.example.com
+#       /control/*  → 127.0.0.1:8091
+#       /           → 127.0.0.1:8090  (agent-local status HTML + /api/status)
 #   - Admin UI control_address: https://agent.example.com
-#     (paths are /control/ws, /control/hello, /control/config, …)
 #
 # Prerequisites:
 #   - certbot / Let's Encrypt for agent.example.com
 #   - DNS A/AAAA for agent.example.com → this host
 #   - include from the http {} context
-#   - firewall: allow 443 from the main server (and Cloudflare if used); do not
-#     expose bare :8091 publicly when TLS terminates here
+#   - firewall: allow 443 from the main server (and public/Cloudflare if you
+#     expose the status page); do not expose bare :8091 / :8090 publicly
 
 upstream status_agent_control {
     server 127.0.0.1:8091;
     keepalive 8;
+}
+
+# Agent-local status page (separate listener from control).
+upstream status_agent_page {
+    server 127.0.0.1:8090;
+    keepalive 4;
 }
 
 # Optional edge throttle for control HTTP (agent also rate-limits per client IP).
@@ -77,8 +85,17 @@ server {
         proxy_read_timeout 60s;
     }
 
-    # Everything else — deny by default so this vhost is control-only.
+    # Optional agent-local status page (`/` HTML, `/api/status` JSON).
+    # Requires the page enabled in admin + Docker publish of 8090.
+    # If you want a control-only vhost, replace this block with: return 404;
     location / {
-        return 404;
+        proxy_pass http://status_agent_page;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_read_timeout 60s;
     }
 }
