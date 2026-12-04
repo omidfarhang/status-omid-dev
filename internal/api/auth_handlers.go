@@ -80,6 +80,7 @@ func (s *Server) HandleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSessionCookie(w, token)
+	s.issueCSRFCookie(w)
 	writeJSON(w, http.StatusCreated, meResponse{
 		User:          user,
 		NeedsSetup:    false,
@@ -107,6 +108,11 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.loginLockout != nil && s.loginLockout.locked(req.Username) {
+		writeError(w, http.StatusTooManyRequests, "too many failed login attempts; try again later")
+		return
+	}
+
 	needs, err := s.Auth.NeedsSetup(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to check setup status")
@@ -130,6 +136,9 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	user, err := s.Auth.GetUserByUsername(r.Context(), req.Username)
 	if err != nil {
 		if errors.Is(err, auth.ErrNotFound) {
+			if s.loginLockout != nil {
+				s.loginLockout.recordFailure(req.Username)
+			}
 			writeError(w, http.StatusUnauthorized, "invalid username or password")
 			return
 		}
@@ -137,12 +146,21 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user.Disabled {
+		if s.loginLockout != nil {
+			s.loginLockout.recordFailure(req.Username)
+		}
 		writeError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
 	if user.PasswordHash == "" || !auth.CheckPassword(user.PasswordHash, req.Password) {
+		if s.loginLockout != nil {
+			s.loginLockout.recordFailure(req.Username)
+		}
 		writeError(w, http.StatusUnauthorized, "invalid username or password")
 		return
+	}
+	if s.loginLockout != nil {
+		s.loginLockout.clearFailures(req.Username)
 	}
 
 	hasMFA, err := s.Auth.UserHasMFA(r.Context(), user.ID)
@@ -177,6 +195,7 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSessionCookie(w, token)
+	s.issueCSRFCookie(w)
 	writeJSON(w, http.StatusOK, loginResponse{
 		User:          user,
 		NeedsSetup:    false,
@@ -267,5 +286,6 @@ func (s *Server) HandleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSessionCookie(w, token)
+	s.issueCSRFCookie(w)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

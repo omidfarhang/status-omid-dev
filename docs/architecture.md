@@ -247,11 +247,11 @@ HTTP, TCP, DNS, and SSL must work without this capability.
 - Hash enrollment tokens at rest; show plaintext token only at creation/rotation.
 - Do not log tokens, SMTP passwords, or webhook secrets.
 - Assume private network or TLS at the edge; prefer HTTPS URLs for agents in production.
-- Rate-limit agent and login endpoints to reduce abuse.
+- Rate-limit agent and login endpoints to reduce abuse; lock out local password accounts after repeated failures; require CSRF tokens on cookie-authenticated API mutations; enforce a 12+ character password policy.
 - First-admin bootstrap (`POST /api/setup`) is atomic (process mutex + Postgres advisory lock); optional `SETUP_TOKEN` gates claiming an empty install.
 - Agent status page: off by default; when enabled, expose only read-only status; do not serve admin APIs or tokens on that listener.
 
-## Future architecture (out of 1.3.0)
+## Future architecture (out of 1.4.0)
 
 - First-class chat integrations beyond webhooks
 - Horizontal result storage (object store / TSDB) for very long retention

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -26,14 +27,22 @@ type Config struct {
 	// SetupToken, when non-empty, must be supplied on POST /api/setup (first-admin bootstrap).
 	SetupToken string
 
-	// SecretsEncryptionKey is a 32-byte KEK for envelope-encrypting TOTP secrets
-	// and agent token_secret at rest. Nil when SECRETS_ENCRYPTION_KEY is unset
-	// (plaintext storage; fine for local dev only).
+	// SecretsEncryptionKey is a 32-byte KEK for envelope-encrypting TOTP secrets,
+	// agent token_secret, SSO (OIDC client_secret / SAML SP key), and alert
+	// channel secrets (SMTP password / sensitive webhook headers) at rest.
+	// Nil when SECRETS_ENCRYPTION_KEY is unset (plaintext storage; allowed only
+	// for local http). Load fails closed when the key is empty and PUBLIC_URL
+	// is https or PRODUCTION is true.
 	SecretsEncryptionKey []byte
 
 	// HAEnabled runs leader election + config fan-out (Postgres only).
 	HAEnabled  bool
 	InstanceID string
+
+	// TrustedProxies is the CIDR allowlist of reverse proxies whose
+	// X-Forwarded-* / X-Real-IP headers are honored (client IP, HSTS, host).
+	// Empty means trust no forwarded headers (TCP peer only).
+	TrustedProxies []netip.Prefix
 }
 
 // Load reads configuration from environment variables with sensible defaults.
@@ -90,8 +99,71 @@ func Load() (Config, error) {
 		}
 		cfg.SecretsEncryptionKey = key
 	}
+	if err := requireSecretsEncryptionKey(&cfg); err != nil {
+		return Config{}, err
+	}
+
+	proxies, err := parseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		return Config{}, fmt.Errorf("TRUSTED_PROXIES: %w", err)
+	}
+	cfg.TrustedProxies = proxies
 
 	return cfg, nil
+}
+
+// DefaultTrustedProxies is used when TRUSTED_PROXIES is unset. Covers loopback
+// (host nginx → published port) and typical Docker/private networks so Compose
+// + host nginx works without extra env. Set TRUSTED_PROXIES=none to trust no
+// forwarded headers, or a tighter comma-separated CIDR list in production.
+const DefaultTrustedProxies = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+
+// parseTrustedProxies parses TRUSTED_PROXIES. Unset/blank → DefaultTrustedProxies;
+// "none" or "-" → empty (ignore all forwarded headers); otherwise comma-separated
+// CIDRs or bare IPs (bare IPv4 → /32, bare IPv6 → /128).
+func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		raw = DefaultTrustedProxies
+	}
+	if strings.EqualFold(raw, "none") || raw == "-" {
+		return nil, nil
+	}
+	var out []netip.Prefix
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		p, err := parseProxyPrefix(part)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no valid CIDRs (use comma-separated prefixes, or none to disable)")
+	}
+	return out, nil
+}
+
+func parseProxyPrefix(s string) (netip.Prefix, error) {
+	if strings.Contains(s, "/") {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			return netip.Prefix{}, fmt.Errorf("invalid CIDR %q: %w", s, err)
+		}
+		return p, nil
+	}
+	ip, err := netip.ParseAddr(s)
+	if err != nil {
+		return netip.Prefix{}, fmt.Errorf("invalid IP/CIDR %q: %w", s, err)
+	}
+	bits := 32
+	if ip.Is6() {
+		bits = 128
+	}
+	return netip.PrefixFrom(ip, bits), nil
 }
 
 // SecretsBox returns an envelope Box for at-rest secrets (disabled when no key).
@@ -123,6 +195,36 @@ func applyCookieSecureFailClosed(cfg *Config, cookieSecureRaw string) error {
 	}
 	cfg.CookieSecure = true
 	return nil
+}
+
+// requireSecretsEncryptionKey refuses to start without a KEK when the deploy looks
+// production-like (https PUBLIC_URL or explicit PRODUCTION=true). Local http
+// defaults may still run with plaintext secrets.
+func requireSecretsEncryptionKey(cfg *Config) error {
+	if len(cfg.SecretsEncryptionKey) > 0 {
+		return nil
+	}
+	if !isProductionLike(cfg) {
+		return nil
+	}
+	return fmt.Errorf("SECRETS_ENCRYPTION_KEY is required when PUBLIC_URL uses https or PRODUCTION is true (generate with: openssl rand -base64 32)")
+}
+
+// isProductionLike reports whether env suggests a production-style deploy.
+func isProductionLike(cfg *Config) bool {
+	if envTruthy("PRODUCTION") {
+		return true
+	}
+	u, err := url.Parse(cfg.PublicURL)
+	if err != nil || u.Scheme == "" {
+		return false
+	}
+	return strings.EqualFold(u.Scheme, "https")
+}
+
+func envTruthy(key string) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	return v == "1" || v == "true" || v == "yes"
 }
 
 func envOr(key, fallback string) string {

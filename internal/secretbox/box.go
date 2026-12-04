@@ -1,4 +1,5 @@
-// Package secretbox envelope-encrypts small secrets at rest (TOTP seeds, agent dial tokens).
+// Package secretbox envelope-encrypts small secrets at rest (TOTP seeds, agent dial
+// tokens, SSO credentials, alert channel secrets).
 //
 // Format (version 1):
 //

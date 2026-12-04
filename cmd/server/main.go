@@ -57,9 +57,9 @@ func main() {
 
 	secrets := cfg.SecretsBox()
 	if secrets.Enabled() {
-		log.Printf("secrets encryption: enabled (TOTP + agent token_secret)")
+		log.Printf("secrets encryption: enabled (TOTP, agent token_secret, SSO, alert channels)")
 	} else {
-		log.Printf("secrets encryption: disabled (set SECRETS_ENCRYPTION_KEY to envelope-encrypt TOTP and agent token_secret at rest)")
+		log.Printf("secrets encryption: disabled (set SECRETS_ENCRYPTION_KEY to envelope-encrypt TOTP, agent token_secret, SSO, and alert channel secrets at rest)")
 	}
 
 	authStore := &auth.Store{DB: sqlDB, SessionTTL: cfg.SessionTTL, Secrets: secrets}
@@ -74,6 +74,16 @@ func main() {
 		log.Fatalf("reencrypt agent token secrets: %v", err)
 	} else if n > 0 {
 		log.Printf("reencrypted %d plaintext agent token_secret(s)", n)
+	}
+	if n, err := authStore.ReencryptSSOSecrets(ctx); err != nil {
+		log.Fatalf("reencrypt sso secrets: %v", err)
+	} else if n > 0 {
+		log.Printf("reencrypted SSO config secrets at rest")
+	}
+	if n, err := dataStore.ReencryptAlertChannelSecrets(ctx); err != nil {
+		log.Fatalf("reencrypt alert channel secrets: %v", err)
+	} else if n > 0 {
+		log.Printf("reencrypted %d alert channel config(s)", n)
 	}
 
 	dispatcher := &alerts.Dispatcher{Store: dataStore}

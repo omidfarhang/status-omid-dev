@@ -13,7 +13,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	h := newTestServer(t)
 
 	// Setup admin + local agent.
-	body := bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	body := bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
@@ -25,7 +25,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	// List agents — local present.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/agents", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("agents: %d", rec.Code)
@@ -49,7 +49,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	})
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/checks", bytes.NewReader(payload))
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create check: %d %s", rec.Code, rec.Body.String())
@@ -61,7 +61,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	// Detail with history window
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/checks/"+strconv.FormatInt(checkID, 10)+"?window=24h", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get check: %d %s", rec.Code, rec.Body.String())
@@ -86,7 +86,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 		"/api/checks?type=http&agent_id="+strconv.FormatInt(agentID, 10)+"&state=unknown&window=60m",
 		nil,
 	)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list filtered: %d %s", rec.Code, rec.Body.String())
@@ -103,7 +103,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/checks?type=tcp", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	_ = json.Unmarshal(rec.Body.Bytes(), &filtered)
 	if len(filtered) != 0 {
@@ -113,7 +113,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	// Overview has unknown check.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/overview", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("overview: %d", rec.Code)
@@ -127,7 +127,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	// Delete
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodDelete, "/api/checks/"+strconv.FormatInt(checkID, 10), nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("delete: %d", rec.Code)

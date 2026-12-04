@@ -45,7 +45,7 @@ func TestMaintenanceWindowsAPI(t *testing.T) {
 	}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/maintenance-windows", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	req.Header.Set("Content-Type", "application/json")
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
@@ -69,7 +69,7 @@ func TestMaintenanceWindowsAPI(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/maintenance-windows", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list status=%d", rec.Code)
@@ -77,7 +77,7 @@ func TestMaintenanceWindowsAPI(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodDelete, "/api/maintenance-windows/"+itoa(win.ID), nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("delete status=%d body=%s", rec.Code, rec.Body.String())

@@ -17,7 +17,7 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 	h, st := newTestServerWithStore(t)
 	ctx := context.Background()
 
-	body := bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	body := bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
@@ -35,7 +35,7 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 	})
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/agents", bytes.NewReader(payload))
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create agent: %d %s", rec.Code, rec.Body.String())
@@ -54,7 +54,7 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 	// Get agent — token must not be present.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/agents/"+strconv.FormatInt(agentID, 10), nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get agent: %d %s", rec.Code, rec.Body.String())
@@ -98,7 +98,7 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 	})
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPatch, "/api/agents/"+strconv.FormatInt(agentID, 10), bytes.NewReader(patch))
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("patch agent: %d %s", rec.Code, rec.Body.String())
@@ -111,7 +111,7 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 	// Rotate token — old hash invalid, new token returned.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/agents/"+strconv.FormatInt(agentID, 10)+"/rotate-token", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("rotate: %d %s", rec.Code, rec.Body.String())
@@ -132,7 +132,7 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 	// Cannot delete local agent.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/agents", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	var agents []map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &agents)
@@ -148,7 +148,7 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodDelete, "/api/agents/"+strconv.FormatInt(localID, 10), nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("delete local: want 400, got %d %s", rec.Code, rec.Body.String())
@@ -157,14 +157,14 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 	// Delete remote agent.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodDelete, "/api/agents/"+strconv.FormatInt(agentID, 10), nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("delete remote: %d %s", rec.Code, rec.Body.String())
 	}
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/agents/"+strconv.FormatInt(agentID, 10), nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("get deleted: want 404, got %d", rec.Code)

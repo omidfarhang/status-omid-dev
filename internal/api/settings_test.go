@@ -46,9 +46,9 @@ func TestGetSettingsOmitsSSOSecretsForViewer(t *testing.T) {
 	// Create and login as viewer.
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/users", bytes.NewBufferString(
-		`{"username":"viewer1","password":"password123","role":"viewer"}`,
+		`{"username":"viewer1","password":"password1234","role":"viewer"}`,
 	))
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: adminCookie})
+	addSession(req, adminCookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create viewer: %d %s", rec.Code, rec.Body.String())
@@ -56,7 +56,7 @@ func TestGetSettingsOmitsSSOSecretsForViewer(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(
-		`{"username":"viewer1","password":"password123"}`,
+		`{"username":"viewer1","password":"password1234"}`,
 	))
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -71,7 +71,7 @@ func TestGetSettingsOmitsSSOSecretsForViewer(t *testing.T) {
 		t.Helper()
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/api/settings", nil)
-		req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+		addSession(req, cookie)
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s GET /api/settings: %d %s", role, rec.Code, rec.Body.String())
@@ -104,7 +104,7 @@ func TestGetSettingsOmitsSSOSecretsForViewer(t *testing.T) {
 	// Viewer must not reach the admin SSO config endpoint either.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/settings/sso", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: viewerCookie})
+	addSession(req, viewerCookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("viewer GET /api/settings/sso: want 403, got %d %s", rec.Code, rec.Body.String())
@@ -113,7 +113,7 @@ func TestGetSettingsOmitsSSOSecretsForViewer(t *testing.T) {
 	// Admin SSO endpoint redacts secrets (does not return plaintext).
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/settings/sso", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: adminCookie})
+	addSession(req, adminCookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("admin GET /api/settings/sso: %d %s", rec.Code, rec.Body.String())

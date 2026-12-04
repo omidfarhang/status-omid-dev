@@ -510,10 +510,43 @@ export type AlertRule = {
   created_at: string;
 };
 
+const CSRF_COOKIE = "status_csrf";
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
+function isMutatingMethod(method: string): boolean {
+  switch (method.toUpperCase()) {
+    case "POST":
+    case "PUT":
+    case "PATCH":
+    case "DELETE":
+      return true;
+    default:
+      return false;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (!headers.has("Content-Type") && !(init?.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
+  }
+  const method = init?.method ?? "GET";
+  if (isMutatingMethod(method) && !headers.has("X-CSRF-Token")) {
+    const csrf = readCookie(CSRF_COOKIE);
+    if (csrf) {
+      headers.set("X-CSRF-Token", csrf);
+    }
   }
   const res = await fetch(path, {
     credentials: "include",

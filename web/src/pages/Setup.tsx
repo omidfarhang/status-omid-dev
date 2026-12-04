@@ -54,7 +54,8 @@ export function SetupPage({ onAuthed }: Props) {
           value={password}
           onChange={setPassword}
           autoComplete="new-password"
-          hint="At least 8 characters"
+          minLength={12}
+          hint="At least 12 characters, with a letter and a number"
         />
         {tokenRequired ? (
           <Field
@@ -322,6 +323,7 @@ function Field({
   type = "text",
   autoComplete,
   hint,
+  minLength,
 }: {
   label: string;
   value: string;
@@ -329,6 +331,7 @@ function Field({
   type?: string;
   autoComplete?: string;
   hint?: string;
+  minLength?: number;
 }) {
   return (
     <label className="block space-y-1.5 text-sm">
@@ -341,6 +344,7 @@ function Field({
         autoComplete={autoComplete}
         onChange={(e) => onChange(e.target.value)}
         required
+        minLength={minLength}
       />
       {hint ? (
         <span className="text-xs" style={{ color: "var(--fg-muted)" }}>

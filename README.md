@@ -46,12 +46,12 @@ CI publishes GHCR images: `master` → `beta`, `v*` tags → `latest` (+ version
 
 ```bash
 cd deploy
-cp .env.example .env   # pin IMAGE_TAG; set SECRETS_ENCRYPTION_KEY, PUBLIC_URL, …
+cp .env.example .env   # pin IMAGE_TAG; set SECRETS_ENCRYPTION_KEY, SETUP_TOKEN, PUBLIC_URL, …
+./check-prod-ready.sh --strict
 docker compose pull && docker compose up -d
 ```
 
-Point host nginx (TLS) at `127.0.0.1:${APP_PORT:-8080}` — see [`docs/nginx-reverse-proxy.conf.example`](docs/nginx-reverse-proxy.conf.example). Production checklist, backup/restore, ICMP `setcap`, agents, retention: [`docs/deploy.md`](docs/deploy.md).
-
+Point host nginx (TLS) at `127.0.0.1:${APP_PORT:-8080}` — see [`docs/nginx-reverse-proxy.conf.example`](docs/nginx-reverse-proxy.conf.example). Go-live checklist (pin tag, KEK, setup token, loopback+TLS, scheduled backups, external `/healthz`), backup/restore, ICMP `setcap`, agents, retention: [`docs/deploy.md`](docs/deploy.md).
 ### Remote agent
 
 Create an agent under **Admin → Agents**, copy the install token, then on the **agent host**:
@@ -88,7 +88,7 @@ Images: `ghcr.io/omidfarhang/status-omid-dev/{server,agent}`.
 |-----|----------|
 | [docs/README.md](docs/README.md) | Docs index and locked product decisions |
 | [docs/prd.md](docs/prd.md) | Product requirements |
-| [docs/features.md](docs/features.md) | 1.3.0 vs later features |
+| [docs/features.md](docs/features.md) | 1.4.0 vs later features |
 | [docs/architecture.md](docs/architecture.md) | Components and agent protocol |
 | [docs/deploy.md](docs/deploy.md) | GHCR, Compose, nginx, agents |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |

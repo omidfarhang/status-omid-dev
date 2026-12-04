@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Check states.
 const (
@@ -40,6 +43,15 @@ const (
 	AlertChannelSMTP    = "smtp"
 	AlertChannelWebhook = "webhook"
 )
+
+// SensitiveWebhookHeader reports whether a webhook header name typically carries a secret
+// (Authorization, API tokens, signing secrets). Used for API redaction and at-rest sealing.
+func SensitiveWebhookHeader(name string) bool {
+	lk := strings.ToLower(name)
+	return strings.Contains(lk, "authorization") ||
+		strings.Contains(lk, "token") ||
+		strings.Contains(lk, "secret")
+}
 
 // Alert rule triggers.
 const (
@@ -186,7 +198,8 @@ type Agent struct {
 	StatusPage *AgentStatusPageConfig `json:"status_page,omitempty"`
 	// Token is the plaintext enrollment token; set only on create/rotate responses.
 	// A copy is also stored server-side as token_secret for main→agent dialing
-	// (envelope-encrypted at rest when SECRETS_ENCRYPTION_KEY is set).
+	// (envelope-encrypted at rest when SECRETS_ENCRYPTION_KEY is set; same KEK
+	// also seals TOTP, SSO, and alert channel secrets).
 	Token string `json:"token,omitempty"`
 }
 

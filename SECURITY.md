@@ -35,16 +35,18 @@ Out of scope (unless there is a clear product bug):
 ## Hardening tips for operators
 
 - Terminate TLS at the reverse proxy; with an `https` `PUBLIC_URL`, session cookies are Secure by default and `COOKIE_SECURE=false` is rejected
-- Use the nginx examples’ security headers (HSTS, CSP, frame/nosniff/referrer); the Go process also sets them when reached directly or via `X-Forwarded-Proto`
-- Keep the optional nginx `limit_req` on `/api/public/` (see `docs/nginx-*.conf.example`); the app already rate-limits `/api/public/status` per client IP
-- Keep the Compose publish bind on loopback (`127.0.0.1`) and do not expose the app port publicly without TLS
+- Use the nginx examples’ security headers (HSTS, CSP, frame/nosniff/referrer); the Go process also sets them when reached directly or via `X-Forwarded-Proto` from a peer in `TRUSTED_PROXIES`. CSP allows React `style=` attributes via `style-src-attr` while blocking injected `<style>` blocks
+- Local passwords must be at least 12 characters with a letter and a number; failed logins are limited per IP and locked per account (5 failures / 15 minutes)
+- Admin UI API mutations send a double-submit CSRF header (`X-CSRF-Token` matching the `status_csrf` cookie); keep SameSite cookies and do not disable CSRF in production builds
+- Keep the optional nginx `limit_req` on `/api/public/` (see `docs/nginx-*.conf.example`); the app already rate-limits `/api/public/status` per client IP (resolved via trusted-proxy `X-Forwarded-For` when applicable)
+- Keep the Compose publish bind on loopback (`127.0.0.1`) and do not expose the app port publicly without TLS; configure `TRUSTED_PROXIES` (CIDR allowlist; default loopback + RFC1918, or `none` to ignore forwarded headers) so clients cannot spoof `X-Forwarded-*` if the port is ever reachable directly
 - Before first admin exists, anyone who can reach `/admin/setup` can claim the instance — set `SETUP_TOKEN` for internet-facing first boot (or keep the app loopback-only until bootstrap finishes)
 - Treat agent enrollment tokens as secrets; rotate compromised agents under Admin → Agents
-- Set `SECRETS_ENCRYPTION_KEY` in production (`openssl rand -base64 32`) so TOTP seeds and agent dial tokens are envelope-encrypted in the DB; share the same key across HA replicas and keep it with backups (see `docs/deploy.md`)
+- Set `SECRETS_ENCRYPTION_KEY` (`openssl rand -base64 32`) so TOTP seeds, agent dial tokens, SSO credentials (OIDC client secret / SAML SP private key), and alert channel secrets (SMTP password / sensitive webhook headers) are envelope-encrypted in the DB; with an `https` `PUBLIC_URL` or `PRODUCTION=true`, an empty key refuses to start (fail-closed). Share the same key across HA replicas and keep it with backups (see `docs/deploy.md`). Run `deploy/check-prod-ready.sh --strict` before go-live
 - OIDC: ensure the IdP sets `email_verified` for accounts you expect to link to existing local users; unverified emails are not used for account linking
 - Prefer binding any agent-local status page to loopback unless you intentionally expose it
 - For main→agent control: prefer `STATUS_CONTROL_LISTEN=127.0.0.1:8091` (or Docker host publish `127.0.0.1:8091:8091`) behind a TLS reverse proxy, and set `control_address` to `https://…`; the control HTTP plane is rate-limited per IP
-- Restrict who can create checks that hit internal network targets (admin-only in 1.3.0)
+- Restrict who can create checks that hit internal network targets (admin-only in 1.4.0)
 
 ## Dependency monitoring
 

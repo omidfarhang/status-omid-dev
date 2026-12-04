@@ -33,6 +33,8 @@ type Server struct {
 	OIDC      *auth.OIDCManager
 	SAML      *auth.SAMLManager
 	WebFS     fs.FS // dist contents (index.html at root)
+
+	loginLockout *accountLockout
 }
 
 // NewRouter builds the chi router for API + SPA.
@@ -43,12 +45,18 @@ func (s *Server) NewRouter() http.Handler {
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
+	// Only honor X-Forwarded-* / X-Real-IP from TRUSTED_PROXIES peers (CIDR allowlist).
+	r.Use(StripUntrustedForwardedHeaders(s.Cfg.TrustedProxies))
+	r.Use(ClientIPMiddleware(s.Cfg.TrustedProxies))
 	r.Use(scrubbingRequestLogger)
 	r.Use(middleware.Recoverer)
 	r.Use(SecurityHeaders)
 	r.Use(s.CORS)
+	r.Use(s.CSRF)
 
+	if s.loginLockout == nil {
+		s.loginLockout = newAccountLockout(loginAccountMaxFails, loginAccountLockWindow)
+	}
 	if s.OIDC == nil {
 		s.OIDC = auth.NewOIDCManager(s.Auth)
 	}
@@ -215,7 +223,7 @@ func scrubbingRequestLogger(next http.Handler) http.Handler {
 		defer func() {
 			uri := logutil.Scrub(r.RequestURI)
 			log.Printf(`"%s %s" %s %d %dB in %s`,
-				r.Method, uri, r.RemoteAddr, ww.Status(), ww.BytesWritten(), time.Since(start))
+				r.Method, uri, clientIP(r), ww.Status(), ww.BytesWritten(), time.Since(start))
 		}()
 		next.ServeHTTP(ww, r)
 	})

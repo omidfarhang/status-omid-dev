@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 	"time"
 
+	"github.com/omidfarhang/status-omid-dev/internal/config"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
@@ -59,7 +61,7 @@ func TestStatusPageConfigAndPublicStatus(t *testing.T) {
 	// Default config.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/status-page", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get status-page status=%d body=%s", rec.Code, rec.Body.String())
@@ -81,7 +83,7 @@ func TestStatusPageConfigAndPublicStatus(t *testing.T) {
 	)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPut, "/api/status-page", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	req.Header.Set("Content-Type", "application/json")
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -211,7 +213,7 @@ func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
 	}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPut, "/api/status-page", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	req.Header.Set("Content-Type", "application/json")
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -277,7 +279,10 @@ func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
 }
 
 func TestMultiStatusPagesAPI(t *testing.T) {
-	h := newTestServer(t)
+	// Honor X-Forwarded-Host only from TRUSTED_PROXIES peers (loopback here).
+	h, _ := newTestServerWithCfg(t, config.Config{
+		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
+	})
 	cookie := authedClient(t, h)
 
 	body := bytes.NewBufferString(`{
@@ -292,7 +297,7 @@ func TestMultiStatusPagesAPI(t *testing.T) {
 	}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/status-pages", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	req.Header.Set("Content-Type", "application/json")
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
@@ -308,7 +313,7 @@ func TestMultiStatusPagesAPI(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/status-pages", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list status=%d", rec.Code)
@@ -351,6 +356,7 @@ func TestMultiStatusPagesAPI(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/public/status", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
 	req.Header.Set("X-Forwarded-Host", "pay-status.example.com")
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

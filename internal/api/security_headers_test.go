@@ -16,11 +16,11 @@ func TestSecurityHeaders(t *testing.T) {
 	h.ServeHTTP(rec, req)
 
 	want := map[string]string{
-		"X-Frame-Options":           "DENY",
-		"X-Content-Type-Options":    "nosniff",
-		"Referrer-Policy":           "strict-origin-when-cross-origin",
-		"Permissions-Policy":        "camera=(), microphone=(), geolocation=()",
-		"Content-Security-Policy":   contentSecurityPolicy,
+		"X-Frame-Options":         "DENY",
+		"X-Content-Type-Options":  "nosniff",
+		"Referrer-Policy":         "strict-origin-when-cross-origin",
+		"Permissions-Policy":      "camera=(), microphone=(), geolocation=()",
+		"Content-Security-Policy": contentSecurityPolicy,
 	}
 	for k, v := range want {
 		if got := rec.Header().Get(k); got != v {
@@ -33,6 +33,8 @@ func TestSecurityHeaders(t *testing.T) {
 }
 
 func TestSecurityHeadersHSTSWhenForwardedHTTPS(t *testing.T) {
+	// X-Forwarded-Proto is only meaningful after StripUntrustedForwardedHeaders
+	// keeps it for a trusted peer; this unit test exercises the header reader.
 	h := SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))

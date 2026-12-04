@@ -6,14 +6,17 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"database/sql"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/secretbox"
 )
 
 const SSOConfigKey = "sso_config"
@@ -34,6 +37,7 @@ func DefaultSSOConfig() models.SSOConfig {
 }
 
 // GetSSOConfig loads SSO settings from the settings table.
+// OIDC client_secret and SAML SP private key are opened when sealed at rest.
 func (s *Store) GetSSOConfig(ctx context.Context) (models.SSOConfig, error) {
 	cfg := DefaultSSOConfig()
 	var raw string
@@ -53,10 +57,15 @@ func (s *Store) GetSSOConfig(ctx context.Context) (models.SSOConfig, error) {
 	if len(cfg.OIDC.Scopes) == 0 {
 		cfg.OIDC.Scopes = []string{"openid", "profile", "email"}
 	}
+	cfg, err = s.openSSOSecrets(cfg)
+	if err != nil {
+		return DefaultSSOConfig(), err
+	}
 	return cfg, nil
 }
 
 // SaveSSOConfig persists SSO settings. Generates a SAML SP keypair when enabling SAML without one.
+// OIDC client_secret and SAML SP private key are envelope-encrypted when a KEK is configured.
 func (s *Store) SaveSSOConfig(ctx context.Context, cfg models.SSOConfig, publicURL string) (models.SSOConfig, error) {
 	if cfg.DefaultRole != models.RoleAdmin && cfg.DefaultRole != models.RoleViewer {
 		cfg.DefaultRole = models.RoleViewer
@@ -98,7 +107,11 @@ func (s *Store) SaveSSOConfig(ctx context.Context, cfg models.SSOConfig, publicU
 		return cfg, fmt.Errorf("at least one login method must be enabled")
 	}
 
-	raw, err := json.Marshal(cfg)
+	toStore, err := s.sealSSOSecrets(cfg)
+	if err != nil {
+		return cfg, err
+	}
+	raw, err := json.Marshal(toStore)
 	if err != nil {
 		return cfg, err
 	}
@@ -110,6 +123,99 @@ func (s *Store) SaveSSOConfig(ctx context.Context, cfg models.SSOConfig, publicU
 		return cfg, err
 	}
 	return cfg, nil
+}
+
+// ReencryptSSOSecrets seals plaintext OIDC client_secret / SAML SP private key when a KEK is set.
+// Safe to call on every startup; returns 1 if the settings row was rewritten, else 0.
+func (s *Store) ReencryptSSOSecrets(ctx context.Context) (int, error) {
+	box := s.secretsBox()
+	if !box.Enabled() {
+		return 0, nil
+	}
+	var raw string
+	err := s.DB.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, SSOConfigKey).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if strings.TrimSpace(raw) == "" {
+		return 0, nil
+	}
+	var cfg models.SSOConfig
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		return 0, fmt.Errorf("parse sso_config: %w", err)
+	}
+	changed := false
+	if cfg.OIDC.ClientSecret != "" && !secretbox.IsSealed(cfg.OIDC.ClientSecret) {
+		sealed, err := box.Seal(cfg.OIDC.ClientSecret)
+		if err != nil {
+			return 0, err
+		}
+		cfg.OIDC.ClientSecret = sealed
+		changed = true
+	}
+	if cfg.SAML.SPPrivateKeyPEM != "" && !secretbox.IsSealed(cfg.SAML.SPPrivateKeyPEM) {
+		sealed, err := box.Seal(cfg.SAML.SPPrivateKeyPEM)
+		if err != nil {
+			return 0, err
+		}
+		cfg.SAML.SPPrivateKeyPEM = sealed
+		changed = true
+	}
+	if !changed {
+		return 0, nil
+	}
+	out, err := json.Marshal(cfg)
+	if err != nil {
+		return 0, err
+	}
+	res, err := s.DB.ExecContext(ctx, `
+		UPDATE settings SET value = ? WHERE key = ? AND value = ?
+	`, string(out), SSOConfigKey, raw)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+func (s *Store) sealSSOSecrets(cfg models.SSOConfig) (models.SSOConfig, error) {
+	out := cfg
+	sealed, err := sealSecretField(s.secretsBox(), out.OIDC.ClientSecret)
+	if err != nil {
+		return out, err
+	}
+	out.OIDC.ClientSecret = sealed
+	sealed, err = sealSecretField(s.secretsBox(), out.SAML.SPPrivateKeyPEM)
+	if err != nil {
+		return out, err
+	}
+	out.SAML.SPPrivateKeyPEM = sealed
+	return out, nil
+}
+
+func (s *Store) openSSOSecrets(cfg models.SSOConfig) (models.SSOConfig, error) {
+	out := cfg
+	plain, err := s.secretsBox().Open(out.OIDC.ClientSecret)
+	if err != nil {
+		return out, err
+	}
+	out.OIDC.ClientSecret = plain
+	plain, err = s.secretsBox().Open(out.SAML.SPPrivateKeyPEM)
+	if err != nil {
+		return out, err
+	}
+	out.SAML.SPPrivateKeyPEM = plain
+	return out, nil
+}
+
+func sealSecretField(box *secretbox.Box, value string) (string, error) {
+	if value == "" || secretbox.IsSealed(value) {
+		return value, nil
+	}
+	return box.Seal(value)
 }
 
 // PublicSSOStatus returns unauthenticated login options (no secrets).

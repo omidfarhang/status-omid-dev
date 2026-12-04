@@ -25,7 +25,8 @@ var (
 type Store struct {
 	DB         *db.DB
 	SessionTTL time.Duration
-	// Secrets encrypts TOTP seeds at rest when configured (SECRETS_ENCRYPTION_KEY).
+	// Secrets encrypts TOTP seeds and SSO secrets at rest when configured
+	// (SECRETS_ENCRYPTION_KEY).
 	Secrets *secretbox.Box
 }
 

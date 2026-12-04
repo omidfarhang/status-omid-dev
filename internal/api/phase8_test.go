@@ -13,7 +13,7 @@ import (
 
 func bootstrapAdmin(t *testing.T, h http.Handler) string {
 	t.Helper()
-	body := bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	body := bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
@@ -35,7 +35,7 @@ func TestChangePasswordAndSettings(t *testing.T) {
 	body := bytes.NewBufferString(`{"public_url":"https://status.example","retention_days":14,"theme":"dark"}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPatch, "/api/settings", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("patch settings status = %d body=%s", rec.Code, rec.Body.String())
@@ -56,20 +56,20 @@ func TestChangePasswordAndSettings(t *testing.T) {
 	}
 
 	// Wrong current password rejected.
-	body = bytes.NewBufferString(`{"current_password":"wrong","new_password":"password456"}`)
+	body = bytes.NewBufferString(`{"current_password":"wrong","new_password":"password45678"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/me/password", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for wrong password, got %d", rec.Code)
 	}
 
 	// Change password.
-	body = bytes.NewBufferString(`{"current_password":"password123","new_password":"password456"}`)
+	body = bytes.NewBufferString(`{"current_password":"password1234","new_password":"password45678"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/me/password", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("change password status = %d body=%s", rec.Code, rec.Body.String())
@@ -85,7 +85,7 @@ func TestChangePasswordAndSettings(t *testing.T) {
 	// Old session must be revoked.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/me", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("me with old cookie status = %d body=%s", rec.Code, rec.Body.String())
@@ -99,7 +99,7 @@ func TestChangePasswordAndSettings(t *testing.T) {
 	// Rotated session still works.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/me", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: newCookie})
+	addSession(req, newCookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("me with new cookie status = %d body=%s", rec.Code, rec.Body.String())
@@ -111,7 +111,7 @@ func TestChangePasswordAndSettings(t *testing.T) {
 	}
 
 	// Login with new password.
-	body = bytes.NewBufferString(`{"username":"admin","password":"password456"}`)
+	body = bytes.NewBufferString(`{"username":"admin","password":"password45678"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/login", body)
 	h.ServeHTTP(rec, req)
@@ -140,7 +140,7 @@ func TestRetentionPrune(t *testing.T) {
 	})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/checks", bytes.NewReader(payload))
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create check: %d %s", rec.Code, rec.Body.String())

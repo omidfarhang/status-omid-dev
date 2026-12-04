@@ -289,7 +289,7 @@ export function UsersPage() {
           </label>
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>Password</span>
-            <input className={fieldClass} style={fieldStyle} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
+            <input className={fieldClass} style={fieldStyle} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={12} />
           </label>
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>Role</span>
@@ -511,7 +511,7 @@ export function UserEditPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                minLength={8}
+                minLength={12}
                 placeholder={user.has_password ? "Leave blank to keep current" : "Set a password"}
               />
             </label>
