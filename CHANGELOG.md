@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-04
+
 ### Added
 
 - `/admin/alerts` ops UX: Delivery history tab (`GET /api/alerts/events`), channel test-send (`POST /api/alerts/channels/{id}/test`), webhook custom headers and SMTP TLS in the channel form, rule enable toggles with channel names / trigger chips, viewer-safe actions, and en/fa localization
