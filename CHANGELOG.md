@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Maintenance form treats start/end as wall-clock times in the window IANA timezone (no longer silently shifts via the browser zone)
+- Calendar day highlighting follows occurrence duration in the window timezone; disabled windows are visually demoted
+
+### Changed
+
+- `/admin/maintenance`: richer day panel and schedule-from-day flow, sorted active/upcoming vs past list with enable/disable toggles, check search with select-all/clear and team grouping, timezone combobox with UTC/browser shortcuts, and en/fa localization
+
 ## [1.4.2] - 2026-12-04
 
 ### Security
