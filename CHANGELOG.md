@@ -7,10 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-04
+
 ### Security
 
 - Emit stable `auth_fail ip=… path=… reason=…` log lines (no username) on password, setup-token, and MFA login failures for optional host fail2ban
 - Optional nginx `limit_req` on `/api/login` and `/api/setup` (zone `status_auth`) in reverse-proxy examples; ship `docs/fail2ban/` filter/jail samples (prefer nginx access logs; stock bot/scanner jails for probe noise)
+- Close high ACL gaps: team-scope overview TopProblems / `config_json`, incidents, agent status-page GET, and maintenance listing; extend RBAC tests
+
+### Changed
+
+- Focused agent client/runner and WS reconnect/replay tests; optional SPA smoke in CI
 
 ## [1.4.1] - 2026-12-04
 
