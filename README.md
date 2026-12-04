@@ -88,7 +88,7 @@ Images: `ghcr.io/omidfarhang/status-omid-dev/{server,agent}`.
 |-----|----------|
 | [docs/README.md](docs/README.md) | Docs index and locked product decisions |
 | [docs/prd.md](docs/prd.md) | Product requirements |
-| [docs/features.md](docs/features.md) | 1.4.0 vs later features |
+| [docs/features.md](docs/features.md) | 1.4.1 vs later features |
 | [docs/architecture.md](docs/architecture.md) | Components and agent protocol |
 | [docs/deploy.md](docs/deploy.md) | GHCR, Compose, nginx, agents |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |

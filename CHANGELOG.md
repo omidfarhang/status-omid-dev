@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-04
+
+### Changed
+
+- Bump `github.com/jackc/pgx/v5` from 5.9.2 to 5.13.0
+- Bump `github.com/ncruces/go-sqlite3` from 0.38.1 to 0.38.2
+- Bump `github.com/coreos/go-oidc/v3` from 3.21.0 to 3.22.0
+- Refresh related Go module indirects (`go-jose`, `golang-jwt`, `puddle`, `cbor`, and others)
+
 ## [1.4.0] - 2026-12-04
 
 ### Security
