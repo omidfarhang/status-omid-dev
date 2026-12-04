@@ -61,7 +61,8 @@ Dockerfiles:
 ```bash
 cd deploy
 cp .env.example .env
-# Fill the production env checklist below (IMAGE_TAG, SECRETS_ENCRYPTION_KEY, …)
+# Complete the go-live checklist below, then:
+./check-prod-ready.sh --strict
 docker compose pull
 docker compose up -d
 # Point host nginx at 127.0.0.1:$APP_PORT — see nginx-reverse-proxy.conf.example
@@ -74,22 +75,26 @@ cd deploy
 git pull && docker compose pull && docker compose up -d
 ```
 
-### Production env checklist
+### Go-live checklist (required)
 
-Complete before treating an install as production:
+Complete **all** of these before treating a single-node install as production. Skipping any of them is the main prod risk.
 
-| Check | Action |
-|-------|--------|
-| Pin images | Set `IMAGE_TAG` to a release tag (e.g. `v1.3.0`) or CI short SHA — not floating `latest`/`beta` |
-| Encrypt secrets at rest | Set `SECRETS_ENCRYPTION_KEY` (`openssl rand -base64 32`). Required for MFA / main→agent dial secrets in prod; store the key with backups |
-| Public origin | `PUBLIC_URL=https://…` and `COOKIE_SECURE` compatible (Secure forced when URL is https) |
-| First-boot gate | Set `SETUP_TOKEN` if `/admin/setup` is reachable before the first admin exists |
-| TLS at edge | Host nginx (or equivalent) terminates HTTPS; app stays on loopback `127.0.0.1:$APP_PORT` |
-| Backups | Schedule backup of the `status-data` volume (DB + `media/`) and keep `.env` / encryption key offline — see [Backup and restore](#backup-and-restore) |
-| External monitor | Probe `GET /healthz` and the public status URL from **outside** this host (Status does not monitor itself) |
+Run the automated gates from `deploy/` after filling `.env`:
 
-Agent hosts: copy [`deploy/.env.agent.example`](../deploy/.env.agent.example) → `.env.agent`, pin `IMAGE_TAG`, set `STATUS_TOKEN` and exactly one of `STATUS_URL` / `STATUS_CONTROL_LISTEN`.
+```bash
+./check-prod-ready.sh --strict   # fails if IMAGE_TAG floats, KEK empty, SETUP_TOKEN empty, etc.
+```
 
+| # | Must-do | How |
+|---|---------|-----|
+| 1 | **Pin images** | Set `IMAGE_TAG` to a release tag (e.g. `v1.3.0`) or CI short SHA — not floating `latest`/`beta` |
+| 2 | **Encrypt secrets at rest** | `SECRETS_ENCRYPTION_KEY=$(openssl rand -base64 32)` in `.env`. Required for MFA / main→agent dial secrets; **back the key up with the DB** |
+| 3 | **First-boot gate** | `SETUP_TOKEN=$(openssl rand -hex 24)` before first boot if `/admin/setup` is reachable; enter the same value on the setup form |
+| 4 | **Loopback + TLS** | Keep Compose publish on `127.0.0.1:$APP_PORT`; terminate HTTPS at host nginx ([`nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example)) |
+| 5 | **Schedule backups** | Cron [`./backup-status-data.sh`](../deploy/backup-status-data.sh) (and copy `.env` / KEK off-box); **test a restore once** — see [Backup and restore](#backup-and-restore) |
+| 6 | **External monitor** | Probe `GET /healthz` and the public status URL from **outside** this host — see [External monitoring](#external-monitoring) |
+
+Public origin: `PUBLIC_URL=https://…` (Secure cookies forced when the URL is https). Agent hosts: copy [`deploy/.env.agent.example`](../deploy/.env.agent.example) → `.env.agent`, pin `IMAGE_TAG`, set `STATUS_TOKEN` and exactly one of `STATUS_URL` / `STATUS_CONTROL_LISTEN`.
 ### Env
 
 See [`deploy/.env.example`](../deploy/.env.example):
@@ -189,7 +194,21 @@ Postgres (`status-pg` volume / external DSN): use `pg_dump` / restore instead of
 
 ### Backup (SQLite volume)
 
-Prefer a consistent copy. Easiest: brief downtime.
+Prefer the helper (brief downtime for a consistent tar; prunes local archives to `KEEP`, default 14):
+
+```bash
+cd deploy
+./backup-status-data.sh              # stop server → tar status-data → start server
+# ./backup-status-data.sh --online   # no stop; sqlite3 .backup + media/
+```
+
+**Schedule it** (example: daily 03:15 UTC). Copy archives and `.env` off-box.
+
+```cron
+15 3 * * * cd /path/to/status-omid-dev/deploy && ./backup-status-data.sh >>backups/cron.log 2>&1
+```
+
+Manual equivalent of the default (offline) path:
 
 ```bash
 cd deploy
@@ -207,10 +226,7 @@ docker run --rm \
 docker compose start server
 ```
 
-Online alternative (no stop): copy with SQLite's backup API from a one-shot container that shares the volume, or use `sqlite3 /data/status.db ".backup '/backups/status.db'"` plus a separate copy of `media/`. Do not rely on a raw `cp` of `status.db` while the server is writing.
-
-Keep several dated archives off-box (object storage, another host). Test a restore periodically.
-
+Do not rely on a raw `cp` of `status.db` while the server is writing. Keep several dated archives off-box (object storage, another host). **Test a restore once** before go-live and periodically after.
 ### Restore (SQLite volume)
 
 ```bash
@@ -241,8 +257,14 @@ From a checker **outside** this deployment (UptimeRobot, a second Status, cron +
 1. `https://status.omid.dev/healthz` — expect HTTP 200 and `"db":"ok"`
 2. `https://status.omid.dev/` (or your public status page URL) — expect HTTP 200 and a sane body
 
-Alert on prolonged failure. Do not rely solely on in-process metrics (none are shipped in 1.3.0).
+Verify from another host once after go-live:
 
+```bash
+curl -fsS https://status.omid.dev/healthz | grep -q '"db":"ok"'
+curl -fsS -o /dev/null -w '%{http_code}\n' https://status.omid.dev/
+```
+
+Alert on prolonged failure. Do not rely solely on in-process metrics (none are shipped in 1.3.0). Loopback probes from `./check-prod-ready.sh` are a sanity check only — they do **not** replace an external monitor.
 ## Agents (remote hosts)
 
 Agents are **not** part of the main Compose stack on `status.omid.dev`. They run on other machines and dial out to main.

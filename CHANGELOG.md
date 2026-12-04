@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Ops: go-live checklist helpers — `deploy/check-prod-ready.sh` (pin `IMAGE_TAG`, KEK, `SETUP_TOKEN`, https `PUBLIC_URL`, loopback publish) and `deploy/backup-status-data.sh` (scheduled `status-data` backups); docs cover cron + external `/healthz` verification
+
 ## [1.3.0] - 2026-12-04
 
 ### Security

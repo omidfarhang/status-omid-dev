@@ -18,6 +18,9 @@
 web/node_modules/
 web/dist/
 
+# Deploy backup archives (see deploy/backup-status-data.sh)
+deploy/backups/
+
 # Env / IDE
 .env
 .env.*
