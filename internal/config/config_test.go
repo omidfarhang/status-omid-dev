@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"encoding/base64"
+	"net/netip"
 	"testing"
 
 	"github.com/omidfarhang/status-omid-dev/internal/config"
@@ -49,6 +50,7 @@ func TestLoad_Defaults(t *testing.T) {
 	t.Setenv("PRODUCTION", "")
 	t.Setenv("PUBLIC_URL", "")
 	t.Setenv("COOKIE_SECURE", "")
+	t.Setenv("TRUSTED_PROXIES", "")
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
 	cfg, err := config.Load()
@@ -66,6 +68,9 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 	if cfg.CookieSecure {
 		t.Fatal("CookieSecure should be off by default for http PUBLIC_URL")
+	}
+	if len(cfg.TrustedProxies) == 0 {
+		t.Fatal("TrustedProxies should default to private/loopback CIDRs")
 	}
 }
 
@@ -191,5 +196,86 @@ func TestLoad_SecretsEncryptionKeyRequiredForPRODUCTION(t *testing.T) {
 	}
 	if len(cfg.SecretsEncryptionKey) != 32 {
 		t.Fatalf("key len = %d", len(cfg.SecretsEncryptionKey))
+	}
+}
+
+func TestLoad_TrustedProxiesDefault(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("HA_ENABLED", "")
+	t.Setenv("PRODUCTION", "")
+	t.Setenv("PUBLIC_URL", "http://localhost:8080")
+	t.Setenv("SECRETS_ENCRYPTION_KEY", "")
+	t.Setenv("TRUSTED_PROXIES", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.TrustedProxies) == 0 {
+		t.Fatal("expected default TrustedProxies")
+	}
+	loopback := netip.MustParseAddr("127.0.0.1")
+	found := false
+	for _, p := range cfg.TrustedProxies {
+		if p.Contains(loopback) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("default TrustedProxies should include 127.0.0.1; got %v", cfg.TrustedProxies)
+	}
+}
+
+func TestLoad_TrustedProxiesNone(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("HA_ENABLED", "")
+	t.Setenv("PRODUCTION", "")
+	t.Setenv("PUBLIC_URL", "http://localhost:8080")
+	t.Setenv("SECRETS_ENCRYPTION_KEY", "")
+	t.Setenv("TRUSTED_PROXIES", "none")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.TrustedProxies) != 0 {
+		t.Fatalf("TrustedProxies = %v, want empty", cfg.TrustedProxies)
+	}
+}
+
+func TestLoad_TrustedProxiesCustom(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("HA_ENABLED", "")
+	t.Setenv("PRODUCTION", "")
+	t.Setenv("PUBLIC_URL", "http://localhost:8080")
+	t.Setenv("SECRETS_ENCRYPTION_KEY", "")
+	t.Setenv("TRUSTED_PROXIES", "127.0.0.1, 10.0.0.0/8")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.TrustedProxies) != 2 {
+		t.Fatalf("len = %d, want 2 (%v)", len(cfg.TrustedProxies), cfg.TrustedProxies)
+	}
+	if cfg.TrustedProxies[0].String() != "127.0.0.1/32" {
+		t.Fatalf("first = %s", cfg.TrustedProxies[0])
+	}
+	if cfg.TrustedProxies[1].String() != "10.0.0.0/8" {
+		t.Fatalf("second = %s", cfg.TrustedProxies[1])
+	}
+}
+
+func TestLoad_TrustedProxiesInvalid(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("HA_ENABLED", "")
+	t.Setenv("PRODUCTION", "")
+	t.Setenv("PUBLIC_URL", "http://localhost:8080")
+	t.Setenv("SECRETS_ENCRYPTION_KEY", "")
+	t.Setenv("TRUSTED_PROXIES", "not-an-ip")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("expected error for invalid TRUSTED_PROXIES")
 	}
 }

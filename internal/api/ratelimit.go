@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/go-chi/chi/v5/middleware"
 )
 
 // publicStatusRateLimit is the per-IP ceiling for GET /api/public/status(+/{slug}) per minute.
@@ -58,6 +60,9 @@ func (l *ipLimiter) allow(ip string) bool {
 }
 
 func clientIP(r *http.Request) string {
+	if ip := middleware.GetClientIP(r.Context()); ip != "" {
+		return ip
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr

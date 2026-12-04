@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -37,6 +38,11 @@ type Config struct {
 	// HAEnabled runs leader election + config fan-out (Postgres only).
 	HAEnabled  bool
 	InstanceID string
+
+	// TrustedProxies is the CIDR allowlist of reverse proxies whose
+	// X-Forwarded-* / X-Real-IP headers are honored (client IP, HSTS, host).
+	// Empty means trust no forwarded headers (TCP peer only).
+	TrustedProxies []netip.Prefix
 }
 
 // Load reads configuration from environment variables with sensible defaults.
@@ -97,7 +103,67 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	proxies, err := parseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		return Config{}, fmt.Errorf("TRUSTED_PROXIES: %w", err)
+	}
+	cfg.TrustedProxies = proxies
+
 	return cfg, nil
+}
+
+// DefaultTrustedProxies is used when TRUSTED_PROXIES is unset. Covers loopback
+// (host nginx → published port) and typical Docker/private networks so Compose
+// + host nginx works without extra env. Set TRUSTED_PROXIES=none to trust no
+// forwarded headers, or a tighter comma-separated CIDR list in production.
+const DefaultTrustedProxies = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+
+// parseTrustedProxies parses TRUSTED_PROXIES. Unset/blank → DefaultTrustedProxies;
+// "none" or "-" → empty (ignore all forwarded headers); otherwise comma-separated
+// CIDRs or bare IPs (bare IPv4 → /32, bare IPv6 → /128).
+func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		raw = DefaultTrustedProxies
+	}
+	if strings.EqualFold(raw, "none") || raw == "-" {
+		return nil, nil
+	}
+	var out []netip.Prefix
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		p, err := parseProxyPrefix(part)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no valid CIDRs (use comma-separated prefixes, or none to disable)")
+	}
+	return out, nil
+}
+
+func parseProxyPrefix(s string) (netip.Prefix, error) {
+	if strings.Contains(s, "/") {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			return netip.Prefix{}, fmt.Errorf("invalid CIDR %q: %w", s, err)
+		}
+		return p, nil
+	}
+	ip, err := netip.ParseAddr(s)
+	if err != nil {
+		return netip.Prefix{}, fmt.Errorf("invalid IP/CIDR %q: %w", s, err)
+	}
+	bits := 32
+	if ip.Is6() {
+		bits = 128
+	}
+	return netip.PrefixFrom(ip, bits), nil
 }
 
 // SecretsBox returns an envelope Box for at-rest secrets (disabled when no key).

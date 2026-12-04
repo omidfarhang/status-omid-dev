@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `SECRETS_ENCRYPTION_KEY` also envelope-encrypts SSO credentials (OIDC `client_secret`, SAML SP private key) and alert channel secrets (SMTP password, sensitive webhook headers); plaintext rows are re-sealed on startup when the key is set
 - `SECRETS_ENCRYPTION_KEY` fail-closed when `PUBLIC_URL` is `https` or `PRODUCTION=true`: empty key refuses to start (local `http` may still omit it)
+- `TRUSTED_PROXIES` CIDR allowlist for `X-Forwarded-*` / `X-Real-IP` (replaces unconditional chi `RealIP`): client IP for rate limits/logs, HSTS via `X-Forwarded-Proto`, and custom host via `X-Forwarded-Host` are honored only from listed peers; default loopback + RFC1918; set `none` to ignore forwarded headers
 
 ### Changed
 
