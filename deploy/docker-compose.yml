@@ -3,7 +3,9 @@
 #
 # Default store: SQLite on the status-data volume.
 # Optional Postgres: docker compose --profile postgres up -d
-#   and set DATABASE_URL=postgres://status:${POSTGRES_PASSWORD}@postgres:5432/status?sslmode=disable
+#   set POSTGRES_PASSWORD in .env (required; no weak default) and
+#   DATABASE_URL=postgres://status:${POSTGRES_PASSWORD}@postgres:5432/status?sslmode=disable
+#   (sslmode=disable is for the in-compose DB without TLS; use sslmode=require for external/prod Postgres)
 # Multi-replica HA: use docker-compose.ha.yml (Postgres + HA_ENABLED; SQLite unsupported).
 
 services:
@@ -23,6 +25,12 @@ services:
       - status-data:/data
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz | grep -q '\"db\":\"ok\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -34,7 +42,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: status
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-status}
+      # No weak default — set POSTGRES_PASSWORD in .env before --profile postgres
+      # (Compose still interpolates this service when the profile is off, so we
+      # cannot use ${VAR:?…} here without breaking SQLite-only deploys.)
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: status
     volumes:
       - status-pg:/var/lib/postgresql/data

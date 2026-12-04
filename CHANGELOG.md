@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Ops: Compose `server` `/healthz` healthchecks; HA stack shares `status-data` for branding media; drop weak Compose `POSTGRES_PASSWORD` default (must set in `.env`); `deploy/backup-postgres.sh` + Postgres backup/restore and image rollback notes in `docs/deploy.md`; prefer `sslmode=require` for external Postgres DSNs
 - Ops: go-live checklist helpers — `deploy/check-prod-ready.sh` (pin `IMAGE_TAG`, KEK, `SETUP_TOKEN`, https `PUBLIC_URL`, loopback publish) and `deploy/backup-status-data.sh` (scheduled `status-data` backups); docs cover cron + external `/healthz` verification
 
 ## [1.3.0] - 2026-12-04

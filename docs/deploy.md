@@ -75,6 +75,20 @@ cd deploy
 git pull && docker compose pull && docker compose up -d
 ```
 
+Compose marks `server` healthy only when `GET /healthz` reports `"db":"ok"`. Check with `docker compose ps`.
+
+**Rollback** — re-pin `IMAGE_TAG` to the previous known-good tag (or SHA), then pull and recreate:
+
+```bash
+cd deploy
+# e.g. IMAGE_TAG was v1.3.1 → set back to v1.3.0 in .env
+# IMAGE_TAG=v1.3.0
+docker compose pull && docker compose up -d
+# HA: docker compose -f docker-compose.ha.yml pull && docker compose -f docker-compose.ha.yml up -d
+```
+
+Schema migrations are additive; rolling back the image does not undo DB columns. If a release required a one-way data change, restore from backup instead (see [Backup and restore](#backup-and-restore)).
+
 ### Go-live checklist (required)
 
 Complete **all** of these before treating a single-node install as production. Skipping any of them is the main prod risk.
@@ -91,7 +105,7 @@ Run the automated gates from `deploy/` after filling `.env`:
 | 2 | **Encrypt secrets at rest** | `SECRETS_ENCRYPTION_KEY=$(openssl rand -base64 32)` in `.env`. Required when `PUBLIC_URL` is https (or `PRODUCTION=true`) — the process will not start without it; **back the key up with the DB** |
 | 3 | **First-boot gate** | `SETUP_TOKEN=$(openssl rand -hex 24)` before first boot if `/admin/setup` is reachable; enter the same value on the setup form |
 | 4 | **Loopback + TLS** | Keep Compose publish on `127.0.0.1:$APP_PORT`; terminate HTTPS at host nginx ([`nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example)) |
-| 5 | **Schedule backups** | Cron [`./backup-status-data.sh`](../deploy/backup-status-data.sh) (and copy `.env` / KEK off-box); **test a restore once** — see [Backup and restore](#backup-and-restore) |
+| 5 | **Schedule backups** | SQLite: cron [`./backup-status-data.sh`](../deploy/backup-status-data.sh). Postgres: [`./backup-postgres.sh`](../deploy/backup-postgres.sh) plus media/`status-data`. Copy `.env` / KEK off-box; **test a restore once** — see [Backup and restore](#backup-and-restore) |
 | 6 | **External monitor** | Probe `GET /healthz` and the public status URL from **outside** this host — see [External monitoring](#external-monitoring) |
 
 Public origin: `PUBLIC_URL=https://…` (Secure cookies forced when the URL is https). Agent hosts: copy [`deploy/.env.agent.example`](../deploy/.env.agent.example) → `.env.agent`, pin `IMAGE_TAG`, set `STATUS_TOKEN` and exactly one of `STATUS_URL` / `STATUS_CONTROL_LISTEN`.
@@ -110,8 +124,8 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | `PRODUCTION` | Optional; when `true`/`1`/`yes`, requires `SECRETS_ENCRYPTION_KEY` even with an `http` `PUBLIC_URL`. Prefer setting `PUBLIC_URL` to `https` instead. |
 | `TRUSTED_PROXIES` | Comma-separated CIDRs (or bare IPs) of reverse proxies allowed to set `X-Forwarded-*` / `X-Real-IP`. Used for client IP (rate limits, logs), HSTS (`X-Forwarded-Proto`), and custom status-page host (`X-Forwarded-Host`). Default when unset: loopback + RFC1918 (`127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`) so host nginx → Compose works. Set `none` to ignore all forwarded headers. Tighten if the app port is reachable beyond your edge proxy. |
 | `RETENTION_DAYS` | Retention for raw results, `alert_events`, and resolved incidents (default `30`) |
-| `DATA_DIR` / `DATABASE_URL` | Default SQLite at `/data/status.db`; set `postgres://…` (or `postgresql://…`) for Postgres |
-| `POSTGRES_PASSWORD` | Only when using the `postgres` Compose profile |
+| `DATA_DIR` / `DATABASE_URL` | Default SQLite at `/data/status.db`; set `postgres://…` (or `postgresql://…`) for Postgres. Prefer `sslmode=require` for external/managed Postgres; use `sslmode=disable` only for the in-Compose `postgres` service (no TLS). |
+| `POSTGRES_PASSWORD` | **Required** when using the Compose `postgres` service / HA stack (no weak default). Generate a long random value. |
 | `HA_ENABLED` | `true` for multi-replica main (Postgres required) |
 | `INSTANCE_ID` | Optional replica identity (default: hostname) |
 
@@ -126,8 +140,10 @@ Postgres via Compose:
 
 ```bash
 cd deploy
-# In .env: POSTGRES_PASSWORD=… and
-# DATABASE_URL=postgres://status:…@postgres:5432/status?sslmode=disable
+# In .env: POSTGRES_PASSWORD=$(openssl rand -hex 24) and
+# DATABASE_URL=postgres://status:${POSTGRES_PASSWORD}@postgres:5432/status?sslmode=disable
+# (bundled postgres has no TLS). External/prod DSN example:
+# DATABASE_URL=postgres://status:…@db.example:5432/status?sslmode=require
 docker compose --profile postgres up -d
 ```
 
@@ -142,18 +158,21 @@ Requires **Postgres**. SQLite is rejected when `HA_ENABLED=true`.
 | Concern | Behavior |
 |---------|----------|
 | Store | Shared Postgres (`DATABASE_URL`) |
+| Media | Shared `status-data` volume at `/data` on every replica (`/data/media` branding uploads). Without it, logos/favicons uploaded on one replica are missing on the other. |
 | Singleton workers | Postgres advisory-lock leader election; only the leader runs local checker, offline sweeper, retention prune, session cleanup |
 | Sessions | Already in the DB — any replica can authenticate the same cookie (sticky sessions optional) |
 | OIDC login | State/nonce rows live in Postgres (`oidc_login_states`) so IdP callbacks need not stick to the replica that started login |
 | Secrets key | Same `SECRETS_ENCRYPTION_KEY` on every replica (required if any replica encrypts at rest) |
 | Agent WebSocket | Each replica has its own hub; config mutations `NOTIFY` peers so every hub can push snapshots |
-| Health | `GET /healthz` (or `/api/health`) pings the DB and returns `instance_id`, `leader`, `ha_enabled`, `db` |
+| Health | `GET /healthz` (or `/api/health`) pings the DB and returns `instance_id`, `leader`, `ha_enabled`, `db`; Compose `healthcheck` on each replica |
 
 Compose example with two replicas:
 
 ```bash
 cd deploy
-# .env must set POSTGRES_PASSWORD, DATABASE_URL=postgres://status:…@postgres:5432/status?sslmode=disable
+# .env must set POSTGRES_PASSWORD and
+# DATABASE_URL=postgres://status:…@postgres:5432/status?sslmode=disable
+# (in-compose DB). For managed Postgres use sslmode=require.
 # HA_ENABLED is forced true in docker-compose.ha.yml
 docker compose -f docker-compose.ha.yml up -d
 ```
@@ -165,6 +184,8 @@ Env extras: `HA_ENABLED`, optional `INSTANCE_ID` (defaults to hostname).
 **Do not** enable HA with SQLite or run two processes against the same SQLite file.
 
 Leader election needs a **session-stable** Postgres connection (direct or session pooling). Transaction-mode PgBouncer can silently break advisory locks — use a direct DSN for HA replicas.
+
+This Compose file is **process redundancy on one host** (two app containers + one Postgres). It is not multi-AZ HA: there is a single `status-pg` volume and no automatic DB failover.
 
 ### Nginx
 
@@ -192,7 +213,10 @@ The default single-node store lives in the Docker named volume **`status-data`**
 
 Also back up **`deploy/.env`** (or wherever you keep secrets): `SECRETS_ENCRYPTION_KEY`, `SETUP_TOKEN`, `POSTGRES_PASSWORD`, etc. The DB alone is not enough if the encryption key is lost.
 
-Postgres (`status-pg` volume / external DSN): use `pg_dump` / restore instead of copying SQLite files; still back up `.env` and the `media/` tree if you keep media on the app volume.
+| Store | What to back up |
+|-------|-----------------|
+| **SQLite** | `status-data` volume (DB + `media/`) via [`backup-status-data.sh`](../deploy/backup-status-data.sh) |
+| **Postgres** | `pg_dump` via [`backup-postgres.sh`](../deploy/backup-postgres.sh) **plus** the `status-data` media tree (HA and single-node Postgres still store uploads under `/data/media`) |
 
 ### Backup (SQLite volume)
 
@@ -249,6 +273,72 @@ docker compose start server
 ```
 
 Confirm `GET /healthz` and the admin UI after restore. Agents re-sync over WS/HTTP; local agent DBs only need restore if you care about unacked offline results on that host.
+
+### Backup (Postgres)
+
+Prefer the helper (logical dump; prunes local archives to `KEEP`, default 14):
+
+```bash
+cd deploy
+./backup-postgres.sh
+# HA stack:
+# COMPOSE_FILE=docker-compose.ha.yml ./backup-postgres.sh
+# External managed DB (needs local pg_dump):
+# DATABASE_URL='postgres://status:…@db.example:5432/status?sslmode=require' ./backup-postgres.sh
+```
+
+**Schedule it** (example: daily 03:30 UTC). Copy dumps, `.env`, and media off-box.
+
+```cron
+30 3 * * * cd /path/to/status-omid-dev/deploy && ./backup-postgres.sh >>backups/cron.log 2>&1
+```
+
+Manual equivalent against the Compose `postgres` service:
+
+```bash
+cd deploy
+mkdir -p backups
+docker compose --profile postgres exec -T postgres \
+  pg_dump -U status -d status --no-owner --format=plain \
+  | gzip -c >"backups/status-pg-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+# HA: docker compose -f docker-compose.ha.yml exec -T postgres …
+```
+
+Also archive media (Postgres does not store uploads):
+
+```bash
+VOL="$(docker volume ls -q --filter name=status-data | head -1)"
+docker run --rm -v "$VOL":/data:ro -v "$(pwd)/backups:/backups" alpine:3.20 \
+  tar czf "/backups/status-media-$(date -u +%Y%m%dT%H%M%SZ).tar.gz" -C /data media
+```
+
+Do **not** treat a raw copy of the `status-pg` data directory as a consistent backup while Postgres is running. Prefer `pg_dump` (or a filesystem snapshot with Postgres stopped / `pg_basebackup`).
+
+### Restore (Postgres)
+
+```bash
+cd deploy
+# Stop app containers so nothing writes during restore
+docker compose --profile postgres stop server
+# HA: docker compose -f docker-compose.ha.yml stop server1 server2
+
+DUMP=./backups/status-pg-YYYYMMDDThhmmssZ.sql.gz
+gunzip -c "$DUMP" | docker compose --profile postgres exec -T postgres \
+  psql -U status -d status -v ON_ERROR_STOP=1
+# HA: pipe into: docker compose -f docker-compose.ha.yml exec -T postgres psql …
+
+# Optional: restore media into status-data (destructive to current /data/media)
+# MEDIA=./backups/status-media-YYYYMMDDThhmmssZ.tar.gz
+# VOL="$(docker volume ls -q --filter name=status-data | head -1)"
+# docker run --rm -v "$VOL":/data -v "$(pwd)/backups:/backups:ro" alpine:3.20 \
+#   sh -c 'rm -rf /data/media; tar xzf /backups/'"$(basename "$MEDIA")"' -C /data'
+
+# Ensure .env still has the same SECRETS_ENCRYPTION_KEY and POSTGRES_PASSWORD
+docker compose --profile postgres start server
+# HA: docker compose -f docker-compose.ha.yml start server1 server2
+```
+
+For an **external** DSN, restore with local `psql` instead of `docker compose exec` (same dump file; use `sslmode=require` in the URL). Confirm `GET /healthz` afterward.
 
 ### External monitoring
 
