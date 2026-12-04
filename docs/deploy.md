@@ -12,7 +12,8 @@ Operations guide for Status **1.5.0** (control plane and agents).
 | Main Compose on the control-plane host | [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) |
 | Optional agent Compose on remote hosts | [`deploy/docker-compose.agent.yml`](../deploy/docker-compose.agent.yml) |
 | Publish HTTP only on localhost | `127.0.0.1:${APP_PORT:-8080}` |
-| TLS at host nginx | [`docs/nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example) |
+| TLS at host nginx (main) | [`docs/nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example) |
+| TLS at host nginx (agent control) | [`docs/nginx-agent-control.conf.example`](nginx-agent-control.conf.example) |
 | Optional fail2ban | [`docs/fail2ban/`](fail2ban/README.md) |
 | Images on GHCR | `ghcr.io/omidfarhang/status-omid-dev/{server,agent}` |
 | Deploy command | `git pull && docker compose pull && docker compose up -d` |
@@ -392,7 +393,7 @@ Agent requirements:
 
 ### `docker run` agent (preferred)
 
-Main → agent (matches UI default). Host publish defaults to **loopback** (SSH tunnel, same-host main, or a local TLS proxy). Inside the container the process still listens on `0.0.0.0` so Docker port mapping works. Prefer terminating TLS on the host and setting the agent’s `control_address` to `https://…`.
+Main → agent (matches UI default). Host publish defaults to **loopback** (SSH tunnel, same-host main, or a local TLS proxy). Inside the container the process still listens on `0.0.0.0` so Docker port mapping works. Prefer terminating TLS on the host with [`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) and setting the agent’s admin **control address** to `https://agent.example.com` (not the main `nginx-reverse-proxy.conf.example` / `status.omid.dev` vhost).
 
 ```bash
 docker pull ghcr.io/omidfarhang/status-omid-dev/agent:latest
@@ -406,6 +407,16 @@ docker run -d --restart unless-stopped \
   -v status-agent-data:/data \
   --cap-add=NET_RAW \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
+```
+
+Fresh named volumes are often root-owned while the image runs as `nobody` (uid `65534`). If the agent crash-loops on `/data/agent.db: permission denied`, fix once:
+
+```bash
+docker run --rm --user root --entrypoint sh \
+  -v status-agent-data:/data \
+  ghcr.io/omidfarhang/status-omid-dev/agent:latest \
+  -c 'chown -R 65534:65534 /data'
+docker restart status-agent
 ```
 
 To expose the control port on a reachable interface (firewall to main only), change the publish to e.g. `-p 8091:8091`. Do not leave bare HTTP open on the public internet when you can put TLS in front instead.

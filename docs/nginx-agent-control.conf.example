@@ -1,0 +1,84 @@
+# Example host nginx for a Status **agent** control listener (main → agent).
+# Do NOT reuse nginx-reverse-proxy.conf.example here — that file is for the main
+# control plane (status.omid.dev → APP_PORT). This proxies TLS to the agent only.
+#
+# Layout:
+#   - Agent container: STATUS_CONTROL_LISTEN=0.0.0.0:8091
+#   - Publish loopback: -p 127.0.0.1:8091:8091
+#   - This nginx: https://agent.example.com → 127.0.0.1:8091
+#   - Admin UI control_address: https://agent.example.com
+#     (paths are /control/ws, /control/hello, /control/config, …)
+#
+# Prerequisites:
+#   - certbot / Let's Encrypt for agent.example.com
+#   - DNS A/AAAA for agent.example.com → this host
+#   - include from the http {} context
+#   - firewall: allow 443 from the main server (and Cloudflare if used); do not
+#     expose bare :8091 publicly when TLS terminates here
+
+upstream status_agent_control {
+    server 127.0.0.1:8091;
+    keepalive 8;
+}
+
+# Optional edge throttle for control HTTP (agent also rate-limits per client IP).
+limit_req_zone $binary_remote_addr zone=status_agent_control:10m rate=10r/s;
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name agent.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name agent.example.com;
+
+    # ssl_certificate     /etc/letsencrypt/live/agent.example.com/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/agent.example.com/privkey.pem;
+    # include /etc/letsencrypt/options-ssl-nginx.conf;
+    # ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    # Control API is small JSON + long-lived WebSocket.
+    client_max_body_size 1m;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+
+    # WebSocket control channel — long-lived; explicit Upgrade headers required.
+    location /control/ws {
+        proxy_pass http://status_agent_control;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # hello / config / results / ack (and any other /control/*).
+    location /control/ {
+        limit_req zone=status_agent_control burst=40 nodelay;
+        limit_req_status 429;
+        proxy_pass http://status_agent_control;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_read_timeout 60s;
+    }
+
+    # Everything else — deny by default so this vhost is control-only.
+    location / {
+        return 404;
+    }
+}
