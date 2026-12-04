@@ -37,6 +37,10 @@ jobs:
           npm ci
           npm run build
 
+      - name: SPA unit tests
+        working-directory: web
+        run: npm test
+
       - name: npm audit
         working-directory: web
         run: npm audit --audit-level=high

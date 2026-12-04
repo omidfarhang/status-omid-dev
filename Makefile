@@ -1,4 +1,4 @@
-.PHONY: web server agent seed-bin build run dev seed test tidy govulncheck
+.PHONY: web server agent seed-bin build run dev seed test test-web tidy govulncheck
 
 GOPATH_BIN := $(shell go env GOPATH)/bin
 AIR := $(shell command -v air 2>/dev/null || echo $(GOPATH_BIN)/air)
@@ -36,6 +36,9 @@ seed: seed-bin
 
 test:
 	go test ./...
+
+test-web:
+	cd web && npm test
 
 govulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...

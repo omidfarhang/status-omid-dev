@@ -22,6 +22,7 @@ Useful targets:
 | `make build` | Build SPA into `internal/ui/dist`, then server + agent |
 | `make run` | Build and run the server with `DATA_DIR=./data` |
 | `make test` | `go test ./...` |
+| `make test-web` | Vitest smoke for `web/src` helpers (`cd web && npm test`) |
 | `make tidy` | `go mod tidy` |
 
 Do not commit `bin/`, `data/`, `web/node_modules/`, or local `.env` files.
@@ -39,7 +40,7 @@ Do not commit `bin/`, `data/`, `web/node_modules/`, or local `.env` files.
 2. Run `make test` (and exercise the UI path you touched) before opening a PR.
 3. Describe **what** changed and **why**; link related issues.
 4. For deploy/docs changes, update [`docs/deploy.md`](docs/deploy.md) or the README when behavior users rely on changes.
-5. CI must pass (SPA build + Go tests). Image publish: `master` → `beta`, `v*` tags → `latest` (+ version).
+5. CI must pass (SPA build + SPA unit tests + Go tests). Image publish: `master` → `beta`, `v*` tags → `latest` (+ version).
 
 ## Issue reports
 
