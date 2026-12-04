@@ -16,13 +16,13 @@ import (
 
 func authedClient(t *testing.T, h http.Handler) string {
 	t.Helper()
-	body := bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	body := bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated && rec.Code != http.StatusConflict {
 		// maybe already set up — try login
-		body = bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+		body = bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 		rec = httptest.NewRecorder()
 		req = httptest.NewRequest(http.MethodPost, "/api/login", body)
 		h.ServeHTTP(rec, req)
@@ -60,7 +60,7 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 	body := bytes.NewBufferString(`{"mute_until":"` + until + `"}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/checks/"+itoa(c.ID)+"/mute", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	req.Header.Set("Content-Type", "application/json")
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -75,7 +75,7 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodDelete, "/api/checks/"+itoa(c.ID)+"/mute", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unmute status=%d body=%s", rec.Code, rec.Body.String())
@@ -84,7 +84,7 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 	body = bytes.NewBufferString(`{"type":"webhook","name":"t","config":{"url":"http://127.0.0.1:1/hook"}}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/alerts/channels", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	req.Header.Set("Content-Type", "application/json")
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
@@ -96,7 +96,7 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 	body = bytes.NewBufferString(`{"name":"r","triggers":["down","recovery"],"channel_ids":[` + itoa(ch.ID) + `],"cooldown_sec":60,"enabled":true}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/alerts/rules", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	req.Header.Set("Content-Type", "application/json")
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
@@ -110,7 +110,7 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/incidents", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list incidents status=%d", rec.Code)
@@ -123,7 +123,7 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/incidents/"+itoa(incs[0].ID), nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get incident status=%d body=%s", rec.Code, rec.Body.String())
@@ -132,7 +132,7 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 	body = bytes.NewBufferString(`{"status":"monitoring","message":"Looking into it"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/incidents/"+itoa(incs[0].ID)+"/updates", body)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	req.Header.Set("Content-Type", "application/json")
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
@@ -146,7 +146,7 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/overview?window=7d", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("overview status=%d", rec.Code)
@@ -159,7 +159,7 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/checks/"+itoa(c.ID), nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("check detail status=%d", rec.Code)

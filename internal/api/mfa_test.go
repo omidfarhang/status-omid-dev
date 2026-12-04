@@ -14,7 +14,7 @@ import (
 func TestLoginRequiresTOTPWhenEnabled(t *testing.T) {
 	h := newTestServer(t)
 
-	body := bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	body := bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
@@ -28,7 +28,7 @@ func TestLoginRequiresTOTPWhenEnabled(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/me/2fa/totp/begin", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("totp begin status=%d body=%s", rec.Code, rec.Body.String())
@@ -44,7 +44,7 @@ func TestLoginRequiresTOTPWhenEnabled(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/me/2fa/totp/confirm", bytes.NewBufferString(`{"code":"`+code+`"}`))
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("totp confirm status=%d body=%s", rec.Code, rec.Body.String())
@@ -60,12 +60,12 @@ func TestLoginRequiresTOTPWhenEnabled(t *testing.T) {
 	// Logout then password login should demand MFA.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/logout", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(
-		`{"username":"admin","password":"password123"}`,
+		`{"username":"admin","password":"password1234"}`,
 	))
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

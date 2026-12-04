@@ -23,7 +23,7 @@ func TestTOTPEnrollmentAndLoginGate(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	store := &auth.Store{DB: sqlDB, SessionTTL: time.Hour}
-	user, err := store.BootstrapAdmin(ctx, "admin", "password123")
+	user, err := store.BootstrapAdmin(ctx, "admin", "password1234")
 	if err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestTOTPSecretEncryptedAtRest(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &auth.Store{DB: sqlDB, SessionTTL: time.Hour, Secrets: box}
-	user, err := store.BootstrapAdmin(ctx, "admin", "password123")
+	user, err := store.BootstrapAdmin(ctx, "admin", "password1234")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestReencryptTOTPSecrets(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	plainStore := &auth.Store{DB: sqlDB, SessionTTL: time.Hour}
-	user, err := plainStore.BootstrapAdmin(ctx, "admin", "password123")
+	user, err := plainStore.BootstrapAdmin(ctx, "admin", "password1234")
 	if err != nil {
 		t.Fatal(err)
 	}

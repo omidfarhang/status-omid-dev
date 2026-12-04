@@ -29,9 +29,6 @@ func (s *Store) BootstrapAdmin(ctx context.Context, username, password string) (
 	if username == "" {
 		return nil, fmt.Errorf("username is required")
 	}
-	if len(password) < 8 {
-		return nil, fmt.Errorf("password must be at least 8 characters")
-	}
 
 	hash, err := HashPassword(password)
 	if err != nil {

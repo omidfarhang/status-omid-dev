@@ -33,6 +33,8 @@ type Server struct {
 	OIDC      *auth.OIDCManager
 	SAML      *auth.SAMLManager
 	WebFS     fs.FS // dist contents (index.html at root)
+
+	loginLockout *accountLockout
 }
 
 // NewRouter builds the chi router for API + SPA.
@@ -50,7 +52,11 @@ func (s *Server) NewRouter() http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(SecurityHeaders)
 	r.Use(s.CORS)
+	r.Use(s.CSRF)
 
+	if s.loginLockout == nil {
+		s.loginLockout = newAccountLockout(loginAccountMaxFails, loginAccountLockWindow)
+	}
 	if s.OIDC == nil {
 		s.OIDC = auth.NewOIDCManager(s.Auth)
 	}

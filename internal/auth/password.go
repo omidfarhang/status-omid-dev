@@ -3,16 +3,57 @@ package auth
 import (
 	"context"
 	"fmt"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
-const bcryptCost = bcrypt.DefaultCost
+const (
+	bcryptCost = bcrypt.DefaultCost
 
-// HashPassword returns a bcrypt hash of the password.
+	// MinPasswordLen is the minimum accepted password length (runes).
+	MinPasswordLen = 12
+	// MaxPasswordBytes is bcrypt's effective input limit.
+	MaxPasswordBytes = 72
+)
+
+// ValidatePasswordPolicy checks length and basic composition rules.
+// Passwords must be at least MinPasswordLen characters, at most MaxPasswordBytes
+// bytes, and include at least one letter and one digit.
+func ValidatePasswordPolicy(password string) error {
+	if password == "" {
+		return fmt.Errorf("password is required")
+	}
+	n := utf8.RuneCountInString(password)
+	if n < MinPasswordLen {
+		return fmt.Errorf("password must be at least %d characters and include a letter and a number", MinPasswordLen)
+	}
+	if len(password) > MaxPasswordBytes {
+		return fmt.Errorf("password must be at most %d bytes", MaxPasswordBytes)
+	}
+	var hasLetter, hasDigit bool
+	for _, r := range password {
+		switch {
+		case unicode.IsLetter(r):
+			hasLetter = true
+		case unicode.IsDigit(r):
+			hasDigit = true
+		}
+		if hasLetter && hasDigit {
+			break
+		}
+	}
+	if !hasLetter || !hasDigit {
+		return fmt.Errorf("password must be at least %d characters and include a letter and a number", MinPasswordLen)
+	}
+	return nil
+}
+
+// HashPassword returns a bcrypt hash of the password after policy validation.
 func HashPassword(password string) (string, error) {
-	if len(password) < 8 {
-		return "", fmt.Errorf("password must be at least 8 characters")
+	if err := ValidatePasswordPolicy(password); err != nil {
+		return "", err
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 	if err != nil {

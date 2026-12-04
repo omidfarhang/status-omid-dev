@@ -35,7 +35,9 @@ Out of scope (unless there is a clear product bug):
 ## Hardening tips for operators
 
 - Terminate TLS at the reverse proxy; with an `https` `PUBLIC_URL`, session cookies are Secure by default and `COOKIE_SECURE=false` is rejected
-- Use the nginx examples’ security headers (HSTS, CSP, frame/nosniff/referrer); the Go process also sets them when reached directly or via `X-Forwarded-Proto` from a peer in `TRUSTED_PROXIES`
+- Use the nginx examples’ security headers (HSTS, CSP, frame/nosniff/referrer); the Go process also sets them when reached directly or via `X-Forwarded-Proto` from a peer in `TRUSTED_PROXIES`. CSP allows React `style=` attributes via `style-src-attr` while blocking injected `<style>` blocks
+- Local passwords must be at least 12 characters with a letter and a number; failed logins are limited per IP and locked per account (5 failures / 15 minutes)
+- Admin UI API mutations send a double-submit CSRF header (`X-CSRF-Token` matching the `status_csrf` cookie); keep SameSite cookies and do not disable CSRF in production builds
 - Keep the optional nginx `limit_req` on `/api/public/` (see `docs/nginx-*.conf.example`); the app already rate-limits `/api/public/status` per client IP (resolved via trusted-proxy `X-Forwarded-For` when applicable)
 - Keep the Compose publish bind on loopback (`127.0.0.1`) and do not expose the app port publicly without TLS; configure `TRUSTED_PROXIES` (CIDR allowlist; default loopback + RFC1918, or `none` to ignore forwarded headers) so clients cannot spoof `X-Forwarded-*` if the port is ever reachable directly
 - Before first admin exists, anyone who can reach `/admin/setup` can claim the instance — set `SETUP_TOKEN` for internet-facing first boot (or keep the app loopback-only until bootstrap finishes)

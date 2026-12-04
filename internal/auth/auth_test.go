@@ -30,7 +30,7 @@ func TestBootstrapAndSession(t *testing.T) {
 		t.Fatalf("expected needs setup, got needs=%v err=%v", needs, err)
 	}
 
-	user, err := store.BootstrapAdmin(ctx, "admin", "password123")
+	user, err := store.BootstrapAdmin(ctx, "admin", "password1234")
 	if err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
@@ -43,7 +43,7 @@ func TestBootstrapAndSession(t *testing.T) {
 		t.Fatalf("expected setup complete, needs=%v err=%v", needs, err)
 	}
 
-	if _, err := store.BootstrapAdmin(ctx, "other", "password123"); !errors.Is(err, auth.ErrSetupCompleted) {
+	if _, err := store.BootstrapAdmin(ctx, "other", "password1234"); !errors.Is(err, auth.ErrSetupCompleted) {
 		t.Fatalf("expected ErrSetupCompleted, got %v", err)
 	}
 
@@ -97,7 +97,7 @@ func TestBootstrapAdminConcurrent(t *testing.T) {
 		i := i
 		go func() {
 			defer wg.Done()
-			_, err := store.BootstrapAdmin(ctx, fmt.Sprintf("admin%d", i), "password123")
+			_, err := store.BootstrapAdmin(ctx, fmt.Sprintf("admin%d", i), "password1234")
 			if err == nil {
 				okCount.Add(1)
 				return
@@ -125,11 +125,11 @@ func TestBootstrapAdminConcurrent(t *testing.T) {
 }
 
 func TestPasswordHash(t *testing.T) {
-	hash, err := auth.HashPassword("password123")
+	hash, err := auth.HashPassword("password1234")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !auth.CheckPassword(hash, "password123") {
+	if !auth.CheckPassword(hash, "password1234") {
 		t.Fatal("password should match")
 	}
 	if auth.CheckPassword(hash, "wrong") {

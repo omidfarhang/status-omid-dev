@@ -17,7 +17,7 @@ func TestAgentStatusPageAPI(t *testing.T) {
 	h, st := newTestServerWithStore(t)
 	ctx := context.Background()
 
-	body := bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	body := bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
@@ -32,7 +32,7 @@ func TestAgentStatusPageAPI(t *testing.T) {
 	})
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/agents", bytes.NewReader(payload))
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create agent: %d %s", rec.Code, rec.Body.String())
@@ -59,7 +59,7 @@ func TestAgentStatusPageAPI(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, path, nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get: %d %s", rec.Code, rec.Body.String())
@@ -79,7 +79,7 @@ func TestAgentStatusPageAPI(t *testing.T) {
 	})
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPut, path, bytes.NewReader(put))
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("put: %d %s", rec.Code, rec.Body.String())

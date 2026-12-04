@@ -434,6 +434,7 @@ func (s *Server) completeLogin(w http.ResponseWriter, ctx context.Context, u *mo
 		return
 	}
 	s.setSessionCookie(w, token)
+	s.issueCSRFCookie(w)
 	writeJSON(w, http.StatusOK, loginResponse{
 		User:          u,
 		NeedsSetup:    false,

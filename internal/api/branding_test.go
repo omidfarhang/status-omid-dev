@@ -15,12 +15,12 @@ import (
 
 func setupAdmin(t *testing.T, h http.Handler) string {
 	t.Helper()
-	body := bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	body := bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
-		body = bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+		body = bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 		rec = httptest.NewRecorder()
 		req = httptest.NewRequest(http.MethodPost, "/api/login", body)
 		h.ServeHTTP(rec, req)
@@ -55,7 +55,7 @@ func TestPublicBrandingAndSettingsPatch(t *testing.T) {
 	}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPatch, "/api/settings", patch)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("patch settings status=%d body=%s", rec.Code, rec.Body.String())
@@ -94,7 +94,7 @@ func TestMediaUploadAndServe(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/media", &buf)
 	req.Header.Set("Content-Type", w.FormDataContentType())
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("upload status=%d body=%s", rec.Code, rec.Body.String())
@@ -128,7 +128,7 @@ func TestMediaUploadAndServe(t *testing.T) {
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/media", &bad)
 	req.Header.Set("Content-Type", bw.FormDataContentType())
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for text upload, got %d body=%s", rec.Code, rec.Body.String())

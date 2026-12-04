@@ -71,7 +71,7 @@ func TestFindOrCreateSSOUser_RequiresVerifiedEmailToLink(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	st := &auth.Store{DB: sqlDB, SessionTTL: time.Hour}
-	local, err := st.BootstrapAdmin(ctx, "admin", "password123")
+	local, err := st.BootstrapAdmin(ctx, "admin", "password1234")
 	if err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}

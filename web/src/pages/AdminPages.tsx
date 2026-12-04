@@ -524,10 +524,10 @@ export function AccountPage() {
                 setNewPassword(e.target.value);
               }}
               required
-              minLength={8}
+              minLength={12}
             />
             <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-              At least 8 characters
+              At least 12 characters, with a letter and a number
             </span>
           </label>
           <label className="block text-sm">
@@ -543,7 +543,7 @@ export function AccountPage() {
                 setConfirmPassword(e.target.value);
               }}
               required
-              minLength={8}
+              minLength={12}
             />
           </label>
           {pwError ? <p style={{ color: "var(--danger)" }}>{pwError}</p> : null}

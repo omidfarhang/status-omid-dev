@@ -5,9 +5,10 @@ import (
 	"strings"
 )
 
-// Baseline CSP for the embedded SPA. style-src allows 'unsafe-inline' for React
-// inline styles; img-src allows https: for optional remote brand assets.
-const contentSecurityPolicy = "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'"
+// Baseline CSP for the embedded SPA.
+// style-src-attr allows React inline style attributes; style-src 'self' blocks
+// injected <style> blocks. img-src allows https: for optional remote brand assets.
+const contentSecurityPolicy = "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'; worker-src 'none'; frame-src 'none'; media-src 'none'; upgrade-insecure-requests"
 
 // SecurityHeaders sets browser hardening headers on every response.
 // HSTS is only added when the request is HTTPS (or X-Forwarded-Proto=https after

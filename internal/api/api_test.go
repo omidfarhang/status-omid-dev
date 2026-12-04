@@ -92,7 +92,7 @@ func TestSetupLoginMeFlow(t *testing.T) {
 	}
 
 	// Bootstrap.
-	body := bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	body := bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
@@ -107,7 +107,7 @@ func TestSetupLoginMeFlow(t *testing.T) {
 	// Authed me.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/me", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	_ = json.Unmarshal(rec.Body.Bytes(), &me)
 	if me["authenticated"] != true {
@@ -117,7 +117,7 @@ func TestSetupLoginMeFlow(t *testing.T) {
 	// Protected settings.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/settings", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("settings status = %d", rec.Code)
@@ -134,7 +134,7 @@ func TestSetupLoginMeFlow(t *testing.T) {
 	// Logout then me unauthenticated.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/logout", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("logout status = %d", rec.Code)
@@ -142,7 +142,7 @@ func TestSetupLoginMeFlow(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/me", nil)
-	req.AddCookie(&http.Cookie{Name: "status_session", Value: cookie})
+	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
 	_ = json.Unmarshal(rec.Body.Bytes(), &me)
 	if me["authenticated"] != false {
@@ -150,7 +150,7 @@ func TestSetupLoginMeFlow(t *testing.T) {
 	}
 
 	// Login again.
-	body = bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	body = bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/login", body)
 	h.ServeHTTP(rec, req)
@@ -168,6 +168,18 @@ func firstCookie(rec *httptest.ResponseRecorder, name string) string {
 	return ""
 }
 
+const testCSRFToken = "test-csrf-token"
+
+// addSession attaches a session cookie and a matching double-submit CSRF pair.
+func addSession(req *http.Request, session string) {
+	req.AddCookie(&http.Cookie{Name: "status_session", Value: session})
+	req.AddCookie(&http.Cookie{Name: "status_csrf", Value: testCSRFToken})
+	switch req.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		req.Header.Set("X-CSRF-Token", testCSRFToken)
+	}
+}
+
 func TestSetupRequiresToken(t *testing.T) {
 	h, _ := newTestServerWithCfg(t, config.Config{SetupToken: "bootstrap-secret"})
 
@@ -183,7 +195,7 @@ func TestSetupRequiresToken(t *testing.T) {
 		t.Fatalf("status = %#v", status)
 	}
 
-	body := bytes.NewBufferString(`{"username":"admin","password":"password123"}`)
+	body := bytes.NewBufferString(`{"username":"admin","password":"password1234"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
@@ -191,7 +203,7 @@ func TestSetupRequiresToken(t *testing.T) {
 		t.Fatalf("setup without token status = %d body=%s", rec.Code, rec.Body.String())
 	}
 
-	body = bytes.NewBufferString(`{"username":"admin","password":"password123","setup_token":"wrong"}`)
+	body = bytes.NewBufferString(`{"username":"admin","password":"password1234","setup_token":"wrong"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
@@ -199,7 +211,7 @@ func TestSetupRequiresToken(t *testing.T) {
 		t.Fatalf("setup wrong token status = %d body=%s", rec.Code, rec.Body.String())
 	}
 
-	body = bytes.NewBufferString(`{"username":"admin","password":"password123","setup_token":"bootstrap-secret"}`)
+	body = bytes.NewBufferString(`{"username":"admin","password":"password1234","setup_token":"bootstrap-secret"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
@@ -207,7 +219,7 @@ func TestSetupRequiresToken(t *testing.T) {
 		t.Fatalf("setup with token status = %d body=%s", rec.Code, rec.Body.String())
 	}
 
-	body = bytes.NewBufferString(`{"username":"other","password":"password123","setup_token":"bootstrap-secret"}`)
+	body = bytes.NewBufferString(`{"username":"other","password":"password1234","setup_token":"bootstrap-secret"}`)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/setup", body)
 	h.ServeHTTP(rec, req)
