@@ -26,10 +26,12 @@ type Config struct {
 	// SetupToken, when non-empty, must be supplied on POST /api/setup (first-admin bootstrap).
 	SetupToken string
 
-	// SecretsEncryptionKey is a 32-byte KEK for envelope-encrypting TOTP secrets
-	// and agent token_secret at rest. Nil when SECRETS_ENCRYPTION_KEY is unset
-	// (plaintext storage; allowed only for local http). Load fails closed when
-	// the key is empty and PUBLIC_URL is https or PRODUCTION is true.
+	// SecretsEncryptionKey is a 32-byte KEK for envelope-encrypting TOTP secrets,
+	// agent token_secret, SSO (OIDC client_secret / SAML SP key), and alert
+	// channel secrets (SMTP password / sensitive webhook headers) at rest.
+	// Nil when SECRETS_ENCRYPTION_KEY is unset (plaintext storage; allowed only
+	// for local http). Load fails closed when the key is empty and PUBLIC_URL
+	// is https or PRODUCTION is true.
 	SecretsEncryptionKey []byte
 
 	// HAEnabled runs leader election + config fan-out (Postgres only).

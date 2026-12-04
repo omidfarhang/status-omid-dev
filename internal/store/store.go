@@ -24,7 +24,7 @@ type Store struct {
 	// PublicURL is an optional fallback used when settings.public_url is empty
 	// (e.g. to absolutize /media URLs for agent status pages).
 	PublicURL string
-	// Secrets envelope-encrypts agent token_secret at rest when configured.
+	// Secrets envelope-encrypts agent token_secret and alert channel secrets at rest when configured.
 	Secrets *secretbox.Box
 }
 

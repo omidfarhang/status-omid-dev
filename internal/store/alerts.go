@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/secretbox"
 )
 
 // CreateAlertChannelInput creates an alert channel.
@@ -45,6 +46,7 @@ type UpdateAlertRuleInput struct {
 }
 
 // ListAlertChannels returns all channels (config may contain secrets — redacted by API layer).
+// SMTP passwords and sensitive webhook headers are opened when sealed at rest.
 func (s *Store) ListAlertChannels(ctx context.Context) ([]models.AlertChannel, error) {
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT id, type, name, config_json, created_at FROM alert_channels ORDER BY id
@@ -55,7 +57,7 @@ func (s *Store) ListAlertChannels(ctx context.Context) ([]models.AlertChannel, e
 	defer rows.Close()
 	var out []models.AlertChannel
 	for rows.Next() {
-		c, err := scanAlertChannel(rows)
+		c, err := s.scanAlertChannel(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -69,7 +71,7 @@ func (s *Store) GetAlertChannel(ctx context.Context, id int64) (*models.AlertCha
 	row := s.DB.QueryRowContext(ctx, `
 		SELECT id, type, name, config_json, created_at FROM alert_channels WHERE id = ?
 	`, id)
-	c, err := scanAlertChannel(row)
+	c, err := s.scanAlertChannel(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -79,7 +81,7 @@ func (s *Store) GetAlertChannel(ctx context.Context, id int64) (*models.AlertCha
 	return &c, nil
 }
 
-func scanAlertChannel(row scannable) (models.AlertChannel, error) {
+func (s *Store) scanAlertChannel(row scannable) (models.AlertChannel, error) {
 	var c models.AlertChannel
 	var created string
 	if err := row.Scan(&c.ID, &c.Type, &c.Name, &c.ConfigJSON, &created); err != nil {
@@ -90,6 +92,11 @@ func scanAlertChannel(row scannable) (models.AlertChannel, error) {
 		return c, err
 	}
 	c.CreatedAt = t
+	opened, err := openAlertConfigJSON(s.secretsBox(), c.Type, c.ConfigJSON)
+	if err != nil {
+		return c, err
+	}
+	c.ConfigJSON = opened
 	return c, nil
 }
 
@@ -107,9 +114,13 @@ func (s *Store) CreateAlertChannel(ctx context.Context, in CreateAlertChannelInp
 	if !json.Valid(cfg) {
 		return nil, fmt.Errorf("config must be valid json")
 	}
+	sealed, err := sealAlertConfigJSON(s.secretsBox(), typ, string(cfg))
+	if err != nil {
+		return nil, err
+	}
 	id, err := s.DB.ExecInsertID(ctx, `
 		INSERT INTO alert_channels (type, name, config_json) VALUES (?, ?, ?)
-	`, typ, name, string(cfg))
+	`, typ, name, sealed)
 	if err != nil {
 		return nil, err
 	}
@@ -132,13 +143,209 @@ func (s *Store) UpdateAlertChannel(ctx context.Context, id int64, in UpdateAlert
 	if !json.Valid(cfg) {
 		return nil, fmt.Errorf("config must be valid json")
 	}
-	_, err := s.DB.ExecContext(ctx, `
+	sealed, err := sealAlertConfigJSON(s.secretsBox(), typ, string(cfg))
+	if err != nil {
+		return nil, err
+	}
+	_, err = s.DB.ExecContext(ctx, `
 		UPDATE alert_channels SET type = ?, name = ?, config_json = ? WHERE id = ?
-	`, typ, strings.TrimSpace(in.Name), string(cfg), id)
+	`, typ, strings.TrimSpace(in.Name), sealed, id)
 	if err != nil {
 		return nil, err
 	}
 	return s.GetAlertChannel(ctx, id)
+}
+
+// ReencryptAlertChannelSecrets seals plaintext SMTP passwords and sensitive webhook
+// headers when a KEK is configured. Safe on every startup; returns rows rewritten.
+func (s *Store) ReencryptAlertChannelSecrets(ctx context.Context) (int, error) {
+	box := s.secretsBox()
+	if !box.Enabled() {
+		return 0, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT id, type, config_json FROM alert_channels
+	`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+
+	type row struct {
+		id     int64
+		typ    string
+		config string
+	}
+	var pending []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.typ, &r.config); err != nil {
+			return 0, err
+		}
+		needs, err := alertConfigNeedsSeal(r.typ, r.config)
+		if err != nil {
+			return 0, err
+		}
+		if needs {
+			pending = append(pending, r)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	n := 0
+	for _, r := range pending {
+		sealed, err := sealAlertConfigJSON(box, r.typ, r.config)
+		if err != nil {
+			return n, err
+		}
+		if sealed == r.config {
+			continue
+		}
+		res, err := s.DB.ExecContext(ctx, `
+			UPDATE alert_channels SET config_json = ? WHERE id = ? AND config_json = ?
+		`, sealed, r.id, r.config)
+		if err != nil {
+			return n, err
+		}
+		affected, _ := res.RowsAffected()
+		n += int(affected)
+	}
+	return n, nil
+}
+
+func sealAlertConfigJSON(box *secretbox.Box, typ, configJSON string) (string, error) {
+	if !box.Enabled() || strings.TrimSpace(configJSON) == "" {
+		return configJSON, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(configJSON), &m); err != nil {
+		return "", fmt.Errorf("alert config: %w", err)
+	}
+	if m == nil {
+		return configJSON, nil
+	}
+	if err := sealAlertConfigMap(box, typ, m); err != nil {
+		return "", err
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
+func openAlertConfigJSON(box *secretbox.Box, typ, configJSON string) (string, error) {
+	if strings.TrimSpace(configJSON) == "" {
+		return configJSON, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(configJSON), &m); err != nil {
+		return "", err
+	}
+	if m == nil {
+		return configJSON, nil
+	}
+	if err := openAlertConfigMap(box, typ, m); err != nil {
+		return "", err
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
+func sealAlertConfigMap(box *secretbox.Box, typ string, m map[string]any) error {
+	switch typ {
+	case models.AlertChannelSMTP:
+		if pw, ok := m["password"].(string); ok && pw != "" && !secretbox.IsSealed(pw) {
+			sealed, err := box.Seal(pw)
+			if err != nil {
+				return err
+			}
+			m["password"] = sealed
+		}
+	case models.AlertChannelWebhook:
+		headers, ok := m["headers"].(map[string]any)
+		if !ok {
+			return nil
+		}
+		for k, v := range headers {
+			s, ok := v.(string)
+			if !ok || s == "" || secretbox.IsSealed(s) || !models.SensitiveWebhookHeader(k) {
+				continue
+			}
+			sealed, err := box.Seal(s)
+			if err != nil {
+				return err
+			}
+			headers[k] = sealed
+		}
+	}
+	return nil
+}
+
+func openAlertConfigMap(box *secretbox.Box, typ string, m map[string]any) error {
+	switch typ {
+	case models.AlertChannelSMTP:
+		if pw, ok := m["password"].(string); ok && pw != "" {
+			plain, err := box.Open(pw)
+			if err != nil {
+				return err
+			}
+			m["password"] = plain
+		}
+	case models.AlertChannelWebhook:
+		headers, ok := m["headers"].(map[string]any)
+		if !ok {
+			return nil
+		}
+		for k, v := range headers {
+			s, ok := v.(string)
+			if !ok || s == "" || !models.SensitiveWebhookHeader(k) {
+				continue
+			}
+			plain, err := box.Open(s)
+			if err != nil {
+				return err
+			}
+			headers[k] = plain
+		}
+	}
+	return nil
+}
+
+func alertConfigNeedsSeal(typ, configJSON string) (bool, error) {
+	if strings.TrimSpace(configJSON) == "" {
+		return false, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(configJSON), &m); err != nil {
+		return false, err
+	}
+	if m == nil {
+		return false, nil
+	}
+	switch typ {
+	case models.AlertChannelSMTP:
+		if pw, ok := m["password"].(string); ok && pw != "" && !secretbox.IsSealed(pw) {
+			return true, nil
+		}
+	case models.AlertChannelWebhook:
+		headers, ok := m["headers"].(map[string]any)
+		if !ok {
+			return false, nil
+		}
+		for k, v := range headers {
+			s, ok := v.(string)
+			if ok && s != "" && !secretbox.IsSealed(s) && models.SensitiveWebhookHeader(k) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // DeleteAlertChannel deletes a channel.

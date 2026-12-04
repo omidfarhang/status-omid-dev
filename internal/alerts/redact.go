@@ -2,7 +2,6 @@ package alerts
 
 import (
 	"encoding/json"
-	"strings"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
@@ -22,8 +21,7 @@ func RedactChannelConfig(ch models.AlertChannel) models.AlertChannel {
 	case models.AlertChannelWebhook:
 		if headers, ok := m["headers"].(map[string]any); ok {
 			for k := range headers {
-				lk := strings.ToLower(k)
-				if strings.Contains(lk, "authorization") || strings.Contains(lk, "token") || strings.Contains(lk, "secret") {
+				if models.SensitiveWebhookHeader(k) {
 					headers[k] = "***"
 				}
 			}
