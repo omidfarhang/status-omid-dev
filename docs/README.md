@@ -7,7 +7,7 @@ Product, design, and operations docs for **Status**, a self-hosted uptime monito
 | Order | Doc | What it covers |
 |-------|-----|----------------|
 | 1 | [prd.md](prd.md) | Problem, goals, non-goals, users, success metrics, stack |
-| 2 | [features.md](features.md) | 1.3.0 vs later feature list, check types, alerts, UI |
+| 2 | [features.md](features.md) | 1.4.0 vs later feature list, check types, alerts, UI |
 | 3 | [architecture.md](architecture.md) | Components, hybrid agent protocol, data model |
 | 4 | [user-stories.md](user-stories.md) | User stories with Given / When / Then acceptance criteria |
 | 5 | [ui-sitemap.md](ui-sitemap.md) | Admin + public UI routes and IA decisions |
@@ -24,8 +24,8 @@ Repo community docs (root): [README](../README.md), [CONTRIBUTING](../CONTRIBUTI
 - **UI:** Public at `/`, admin at `/admin`; Overview charts; light/dark theme; per-check mute + maintenance windows calendar; GitHub Status–like public page
 - **Status pages:** Main public page; optional per-agent page from local DB (**disabled by default**)
 - **Build/deploy:** CI → GHCR → main `docker compose pull && up -d`; host nginx for `status.omid.dev`; agents via `docker run` (optional Compose / binary) on remote hosts
-- **Scope (1.3.0):** Control plane, agents (both control directions), probes (including HTTP chains), RBAC/SSO/local 2FA, multiple status pages, branding, i18n, maintenance calendar, and optional HA on Postgres; defer native chat apps, multi-tenant billing
+- **Scope (1.4.0):** Control plane, agents (both control directions), probes (including HTTP chains), RBAC/SSO/local 2FA, multiple status pages, branding, i18n, maintenance calendar, and optional HA on Postgres; defer native chat apps, multi-tenant billing
 
 ## Version
 
-These docs describe **Status 1.3.0**. Prefer the code and [deploy.md](deploy.md) if behavior has drifted.
+These docs describe **Status 1.4.0**. Prefer the code and [deploy.md](deploy.md) if behavior has drifted.

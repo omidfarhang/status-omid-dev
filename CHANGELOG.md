@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-04
+
 ### Security
 
 - `SECRETS_ENCRYPTION_KEY` also envelope-encrypts SSO credentials (OIDC `client_secret`, SAML SP private key) and alert channel secrets (SMTP password, sensitive webhook headers); plaintext rows are re-sealed on startup when the key is set
