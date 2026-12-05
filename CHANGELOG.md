@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-05
+
 ### Added
 
 - Admin list pagination: shared `{ items, total, limit, offset }` envelope on checks, agents, incidents, alerts (channels/rules/events), status pages, users, teams, and maintenance windows; UI prev/next controls (50/page); team ACL applied in SQL before `LIMIT`
