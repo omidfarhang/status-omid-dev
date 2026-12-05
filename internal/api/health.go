@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/ha"
+	"github.com/omidfarhang/status-omid-dev/internal/version"
 )
 
 const healthPingTimeout = 2 * time.Second
@@ -23,6 +24,7 @@ func (s *Server) HandleHealthz(w http.ResponseWriter, r *http.Request) {
 
 	body := map[string]any{
 		"ok":          true,
+		"version":     version.Version,
 		"ha_enabled":  st.Enabled,
 		"instance_id": st.InstanceID,
 		"leader":      st.Leader,

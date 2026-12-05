@@ -16,7 +16,7 @@ Features are split into **1.5.2** and **Later**. The 1.5.2 set is implemented in
 | Hybrid protocol | WebSocket preferred; HTTP poll/push fallback |
 | Control direction | Per-agent: **main→agent** (default for new) or **agent→main** (NAT-friendly); separate `control_address` for inbound control |
 | Local checker | Main runs checks locally as a built-in agent |
-| Agent inventory | Online/offline, last seen, version, labels/tags; optional probe address for agent-to-agent checks |
+| Agent inventory | Online/offline, last seen, version (outdated vs main), labels/tags; optional probe address for agent-to-agent checks; Update snippet for Docker recreate |
 
 ### Check types
 

@@ -16,10 +16,8 @@ import (
 	"github.com/omidfarhang/status-omid-dev/agent/statuspage"
 	"github.com/omidfarhang/status-omid-dev/agent/store"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/version"
 )
-
-// Version is reported on hello/heartbeat (override via -ldflags).
-var Version = "1.5.2"
 
 // parseLabelsEnv parses STATUS_LABELS JSON object into string map.
 func parseLabelsEnv(raw string) map[string]string {
@@ -84,7 +82,7 @@ func main() {
 	go rn.Start(ctx)
 
 	if controlListen != "" {
-		srv, err := controlserver.New(controlListen, token, Version, st)
+		srv, err := controlserver.New(controlListen, token, version.Version, st)
 		if err != nil {
 			log.Fatalf("agent control: %v", err)
 		}
@@ -96,9 +94,9 @@ func main() {
 		srv.OnConfig = rn.Wake
 		srv.OnStatusPage = onStatusPage
 		go srv.Start(ctx)
-		log.Printf("status-agent %s starting (main→agent listen=%s data=%s retention=%s)", Version, controlListen, dataDir, retention)
+		log.Printf("status-agent %s starting (main→agent listen=%s data=%s retention=%s)", version.Version, controlListen, dataDir, retention)
 	} else {
-		cl, err := client.New(baseURL, token, Version, st)
+		cl, err := client.New(baseURL, token, version.Version, st)
 		if err != nil {
 			log.Fatalf("agent client: %v", err)
 		}
@@ -110,7 +108,7 @@ func main() {
 		cl.OnConfig = rn.Wake
 		cl.OnStatusPage = onStatusPage
 		go cl.Start(ctx)
-		log.Printf("status-agent %s starting (agent→main url=%s data=%s retention=%s)", Version, baseURL, dataDir, retention)
+		log.Printf("status-agent %s starting (agent→main url=%s data=%s retention=%s)", version.Version, baseURL, dataDir, retention)
 	}
 
 	stop := make(chan os.Signal, 1)

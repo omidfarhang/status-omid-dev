@@ -15,7 +15,7 @@ RUN go mod download
 COPY . .
 COPY --from=web /src/internal/ui/dist ./internal/ui/dist
 ARG VERSION=1.0.0
-RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/status-server ./cmd/server
+RUN CGO_ENABLED=0 go build -ldflags="-s -w -X github.com/omidfarhang/status-omid-dev/internal/version.Version=${VERSION}" -o /out/status-server ./cmd/server
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata

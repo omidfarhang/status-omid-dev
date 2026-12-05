@@ -10,10 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Admin list pagination: shared `{ items, total, limit, offset }` envelope on checks, agents, incidents, alerts (channels/rules/events), status pages, users, teams, and maintenance windows; UI prev/next controls (50/page); team ACL applied in SQL before `LIMIT`
+- Agent outdated detection (`outdated` / `expected_version` on agent API); Update button with copy-paste Docker pull/recreate snippet that keeps `STATUS_TOKEN`
 
 ### Changed
 
 - Store hot paths note: admin list pagination is no longer deferred (batch result ingest remains deferred)
+- Agent token-rotate UI snippet includes `docker stop` / `docker rm` before `docker run` so the named container can be replaced
+- Shared `internal/version` for server/agent build version; server image ldflags set it; `/healthz` includes `version`
 
 ## [1.5.2] - 2026-12-05
 

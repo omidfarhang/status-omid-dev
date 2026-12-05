@@ -19,19 +19,39 @@ import {
 const field = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
+const AGENT_IMAGE = "ghcr.io/omidfarhang/status-omid-dev/agent";
+
+/** GHCR tag for the expected agent build (mirrors internal/version.ImageTag). */
+function agentImageTag(expectedVersion?: string | null): string {
+  const v = (expectedVersion || "").trim();
+  if (!v || v === "dev") return "latest";
+  if (v === "beta" || v === "latest") return v;
+  if (v.startsWith("v") || v.startsWith("V")) return `v${v.slice(1)}`;
+  return `v${v}`;
+}
+
 function installSnippet(
   publicURL: string,
   token: string,
   direction: AgentControlDirection,
   /** Inside the container; Docker publish needs 0.0.0.0. Prefer host bind 127.0.0.1. */
   controlListen = "0.0.0.0:8091",
+  /** When replacing an existing agent (e.g. after token rotate), stop/rm first. */
+  replaceExisting = false,
+  imageTag = "latest",
 ): string {
   const base = (publicURL || window.location.origin).replace(/\/$/, "");
+  const image = `${AGENT_IMAGE}:${imageTag}`;
+  const replacePrefix = replaceExisting
+    ? `docker stop status-agent
+docker rm status-agent
+`
+    : "";
   if (direction === "main_to_agent") {
     // Host publish defaults to loopback (tunnel / local TLS proxy). Inside Docker the
     // process must still listen on 0.0.0.0 for published ports to work (control +
     // optional status page). Publish 8090 now so enabling the page later just works.
-    return `docker run -d --restart unless-stopped \\
+    return `${replacePrefix}docker run -d --restart unless-stopped \\
   --name status-agent \\
   -e STATUS_CONTROL_LISTEN=${controlListen} \\
   -e STATUS_TOKEN=${token} \\
@@ -40,9 +60,9 @@ function installSnippet(
   -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
   --cap-add=NET_RAW \\
-  ghcr.io/omidfarhang/status-omid-dev/agent:latest`;
+  ${image}`;
   }
-  return `docker run -d --restart unless-stopped \\
+  return `${replacePrefix}docker run -d --restart unless-stopped \\
   --name status-agent \\
   -e STATUS_URL=${base} \\
   -e STATUS_TOKEN=${token} \\
@@ -50,7 +70,48 @@ function installSnippet(
   -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
   --cap-add=NET_RAW \\
-  ghcr.io/omidfarhang/status-omid-dev/agent:latest`;
+  ${image}`;
+}
+
+/** Pull new image and recreate the named container, keeping STATUS_TOKEN from the old one. */
+function updateSnippet(
+  publicURL: string,
+  direction: AgentControlDirection,
+  expectedVersion?: string | null,
+  controlListen = "0.0.0.0:8091",
+): string {
+  const base = (publicURL || window.location.origin).replace(/\/$/, "");
+  const image = `${AGENT_IMAGE}:${agentImageTag(expectedVersion)}`;
+  const tokenCapture = `TOKEN=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' status-agent | sed -n 's/^STATUS_TOKEN=//p')`;
+  if (direction === "main_to_agent") {
+    return `docker pull ${image}
+${tokenCapture}
+docker stop status-agent
+docker rm status-agent
+docker run -d --restart unless-stopped \\
+  --name status-agent \\
+  -e STATUS_CONTROL_LISTEN=${controlListen} \\
+  -e STATUS_TOKEN="$TOKEN" \\
+  -e DATA_DIR=/data \\
+  -p 127.0.0.1:8091:8091 \\
+  -p 127.0.0.1:8090:8090 \\
+  -v status-agent-data:/data \\
+  --cap-add=NET_RAW \\
+  ${image}`;
+  }
+  return `docker pull ${image}
+${tokenCapture}
+docker stop status-agent
+docker rm status-agent
+docker run -d --restart unless-stopped \\
+  --name status-agent \\
+  -e STATUS_URL=${base} \\
+  -e STATUS_TOKEN="$TOKEN" \\
+  -e DATA_DIR=/data \\
+  -p 127.0.0.1:8090:8090 \\
+  -v status-agent-data:/data \\
+  --cap-add=NET_RAW \\
+  ${image}`;
 }
 
 function TokenReveal({
@@ -59,14 +120,16 @@ function TokenReveal({
   title,
   direction = "main_to_agent",
   controlListen,
+  replaceExisting = false,
 }: {
   token: string;
   publicURL: string;
   title: string;
   direction?: AgentControlDirection;
   controlListen?: string;
+  replaceExisting?: boolean;
 }) {
-  const snippet = installSnippet(publicURL, token, direction, controlListen);
+  const snippet = installSnippet(publicURL, token, direction, controlListen, replaceExisting);
   const [copied, setCopied] = useState<"token" | "snippet" | null>(null);
 
   async function copy(kind: "token" | "snippet", text: string) {
@@ -118,7 +181,7 @@ function TokenReveal({
       <div>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Install snippet
+            {replaceExisting ? "Replace snippet" : "Install snippet"}
           </span>
           <button
             type="button"
@@ -136,6 +199,12 @@ function TokenReveal({
           {snippet}
         </pre>
         <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+          {replaceExisting ? (
+            <>
+              Stops and removes the existing <code>status-agent</code> container, then starts a
+              new one with the rotated token.{" "}
+            </>
+          ) : null}
           Or use optional{" "}
           <code>deploy/docker-compose.agent.yml</code> /{" "}
           <code>.env.agent</code>, or the agent binary with{" "}
@@ -180,6 +249,102 @@ function TokenReveal({
           >
             install docs
           </a>
+          .
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function UpdateReveal({
+  publicURL,
+  direction = "main_to_agent",
+  expectedVersion,
+  currentVersion,
+  controlListen,
+  onClose,
+}: {
+  publicURL: string;
+  direction?: AgentControlDirection;
+  expectedVersion?: string | null;
+  currentVersion?: string | null;
+  controlListen?: string;
+  onClose?: () => void;
+}) {
+  const snippet = updateSnippet(publicURL, direction, expectedVersion, controlListen);
+  const image = `${AGENT_IMAGE}:${agentImageTag(expectedVersion)}`;
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(snippet);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return (
+    <div
+      className="space-y-4 rounded-2xl border p-6"
+      style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            Update agent
+          </h2>
+          <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+            Running <code>{currentVersion || "—"}</code>
+            {expectedVersion ? (
+              <>
+                ; expected <code>{expectedVersion}</code>
+              </>
+            ) : null}
+            . Pulls <code>{image}</code>, keeps the existing <code>STATUS_TOKEN</code> from the
+            container, then recreates <code>status-agent</code>.
+          </p>
+        </div>
+        {onClose ? (
+          <button
+            type="button"
+            className="text-xs hover:underline"
+            style={{ color: "var(--fg-muted)" }}
+            onClick={onClose}
+          >
+            Dismiss
+          </button>
+        ) : null}
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            Update snippet
+          </span>
+          <button
+            type="button"
+            className="text-xs hover:underline"
+            style={{ color: "var(--accent)" }}
+            onClick={() => void copy()}
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+        <pre
+          className="mt-1 overflow-x-auto rounded-md border p-3 text-xs"
+          style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+        >
+          {snippet}
+        </pre>
+        <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+          Run on the agent host. Data volume <code>status-agent-data</code> is kept. Compose
+          installs:{" "}
+          <code>
+            docker compose -f docker-compose.agent.yml pull && docker compose -f
+            docker-compose.agent.yml up -d
+          </code>
           .
         </p>
       </div>
@@ -566,7 +731,17 @@ export function AgentsListPage() {
                   <td className="px-4 py-3" style={{ color: a.online ? "var(--ok)" : "var(--fg-muted)" }}>
                     {a.online ? "online" : "offline"}
                   </td>
-                  <td className="px-4 py-3">{a.version || "—"}</td>
+                  <td className="px-4 py-3">
+                    <span>{a.version || "—"}</span>
+                    {a.outdated ? (
+                      <span
+                        className="ml-2 text-xs font-medium"
+                        style={{ color: "var(--warn)" }}
+                      >
+                        outdated
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3">
                     {a.last_seen ? new Date(a.last_seen).toLocaleString() : "—"}
                   </td>
@@ -751,6 +926,7 @@ export function AgentDetailPage() {
   const [checks, setChecks] = useState<Check[]>([]);
   const [publicURL, setPublicURL] = useState("");
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
+  const [showUpdate, setShowUpdate] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rotating, setRotating] = useState(false);
   const [assignBusy, setAssignBusy] = useState(false);
@@ -852,6 +1028,19 @@ export function AgentDetailPage() {
                 >
                   Edit
                 </Link>
+                {agent.outdated ? (
+                  <button
+                    type="button"
+                    className="rounded-md px-3 py-2 text-sm font-medium"
+                    style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+                    onClick={() => {
+                      setShowUpdate(true);
+                      setRevealedToken(null);
+                    }}
+                  >
+                    Update
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   disabled={rotating}
@@ -884,6 +1073,18 @@ export function AgentDetailPage() {
           title="New enrollment token"
           direction={agent.control_direction || "main_to_agent"}
           controlListen="0.0.0.0:8091"
+          replaceExisting
+        />
+      ) : null}
+
+      {showUpdate && agent.outdated ? (
+        <UpdateReveal
+          publicURL={publicURL}
+          direction={agent.control_direction || "main_to_agent"}
+          expectedVersion={agent.expected_version}
+          currentVersion={agent.version}
+          controlListen="0.0.0.0:8091"
+          onClose={() => setShowUpdate(false)}
         />
       ) : null}
 
@@ -903,7 +1104,18 @@ export function AgentDetailPage() {
           <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
             Version
           </dt>
-          <dd className="mt-1 font-medium">{agent.version || "—"}</dd>
+          <dd className="mt-1 font-medium">
+            {agent.version || "—"}
+            {agent.outdated ? (
+              <span
+                className="ml-2 text-xs font-medium"
+                style={{ color: "var(--warn)" }}
+              >
+                outdated
+                {agent.expected_version ? ` (expected ${agent.expected_version})` : ""}
+              </span>
+            ) : null}
+          </dd>
         </div>
         <div>
           <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>

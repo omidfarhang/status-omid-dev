@@ -102,6 +102,7 @@ func (s *Server) HandlePutAgentAssignments(w http.ResponseWriter, r *http.Reques
 	if s.Scheduler != nil {
 		s.Scheduler.NotifyChange()
 	}
+	decorateAgentVersion(updated)
 	writeJSON(w, http.StatusOK, updated)
 }
 

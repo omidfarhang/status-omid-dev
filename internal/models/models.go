@@ -201,6 +201,10 @@ type Agent struct {
 	// (envelope-encrypted at rest when SECRETS_ENCRYPTION_KEY is set; same KEK
 	// also seals TOTP, SSO, and alert channel secrets).
 	Token string `json:"token,omitempty"`
+	// ExpectedVersion is main's build version; set on API responses for outdated checks.
+	ExpectedVersion string `json:"expected_version,omitempty"`
+	// Outdated is true when a remote agent's reported version is behind ExpectedVersion.
+	Outdated bool `json:"outdated"`
 }
 
 // AgentStatusPageConfig controls the optional read-only status page served by a remote agent.

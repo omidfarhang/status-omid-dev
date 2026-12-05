@@ -7,7 +7,31 @@ import (
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
+	"github.com/omidfarhang/status-omid-dev/internal/version"
 )
+
+// decorateAgentVersion marks whether a remote agent is behind main's build version.
+func decorateAgentVersion(a *models.Agent) {
+	if a == nil {
+		return
+	}
+	a.ExpectedVersion = version.Version
+	a.Outdated = false
+	if a.Slug != nil && *a.Slug == "local" {
+		return
+	}
+	ver := ""
+	if a.Version != nil {
+		ver = *a.Version
+	}
+	a.Outdated = version.IsOutdated(ver, version.Version)
+}
+
+func decorateAgentVersions(list []models.Agent) {
+	for i := range list {
+		decorateAgentVersion(&list[i])
+	}
+}
 
 // HandleListAgents lists local and remote agents.
 // Optional limit/offset paginate; omit limit for the full accessible set.
@@ -23,6 +47,7 @@ func (s *Server) HandleListAgents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to list agents")
 		return
 	}
+	decorateAgentVersions(list)
 	writePage(w, list, total, limit, offset)
 }
 
@@ -45,6 +70,7 @@ func (s *Server) HandleGetAgent(w http.ResponseWriter, r *http.Request) {
 	if !s.requireResourceAccess(w, r, a.TeamID) {
 		return
 	}
+	decorateAgentVersion(a)
 	writeJSON(w, http.StatusOK, a)
 }
 
@@ -96,6 +122,7 @@ func (s *Server) HandleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	if s.Scheduler != nil {
 		s.Scheduler.NotifyChange()
 	}
+	decorateAgentVersion(a)
 	writeJSON(w, http.StatusCreated, a)
 }
 
@@ -133,6 +160,7 @@ func (s *Server) HandleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 	if s.Scheduler != nil {
 		s.Scheduler.NotifyChange()
 	}
+	decorateAgentVersion(a)
 	writeJSON(w, http.StatusOK, a)
 }
 
@@ -159,6 +187,7 @@ func (s *Server) HandleRotateAgentToken(w http.ResponseWriter, r *http.Request) 
 	if s.Scheduler != nil {
 		s.Scheduler.NotifyChange()
 	}
+	decorateAgentVersion(a)
 	writeJSON(w, http.StatusOK, a)
 }
 

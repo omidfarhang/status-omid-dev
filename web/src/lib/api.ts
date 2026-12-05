@@ -395,6 +395,10 @@ export type Agent = {
   assigned_check_ids?: number[];
   /** Plaintext enrollment token; present only on create/rotate responses. */
   token?: string;
+  /** Main build version used for outdated detection. */
+  expected_version?: string;
+  /** True when a remote agent's reported version is behind expected_version. */
+  outdated?: boolean;
 };
 
 export type AgentInput = {
