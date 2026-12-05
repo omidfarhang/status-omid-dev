@@ -15,4 +15,4 @@ How should it work from the user’s point of view?
 Other approaches you considered.
 
 **Scope check**
-Does this fit 1.5.1, or is it closer to the “Later” list in `docs/features.md`?
+Does this fit 1.5.2, or is it closer to the “Later” list in `docs/features.md`?

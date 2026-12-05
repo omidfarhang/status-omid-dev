@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-05
+
 ### Added
 
 - Lightweight assign/detach APIs (`PUT /api/checks/{id}/assignments`, `PUT /api/agents/{id}/assignments`, `POST /api/assignments`) plus admin UI: edit assignees on check/agent detail; multi-select bulk assign/detach on both lists
