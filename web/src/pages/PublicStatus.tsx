@@ -14,6 +14,8 @@ import {
   type PublicComponent,
   type PublicDayCell,
   type PublicIncident,
+  type PublicLocation,
+  type PublicLocationCheck,
   type PublicStatus as PublicStatusData,
   type StatusPageGroup,
 } from "@/lib/api";
@@ -207,28 +209,70 @@ function ComponentRow({
       <div className="mt-3">
         <HistoryStrip cells={component.day_strip ?? []} rangeLabel={rangeLabel} />
       </div>
-      {(component.agents?.length ?? 0) >= 2 ? (
-        <div className="mt-4 space-y-3 border-t pt-3" style={{ borderColor: "var(--border)" }}>
-          <div className="text-xs font-medium uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            {t("nav.agents")}
-          </div>
-          {component.agents!.map((a) => {
-            const agentKey = componentLabelKey(a.status);
-            return (
-              <div key={a.id}>
-                <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span style={{ color: "var(--fg-muted)" }}>{a.name}</span>
-                  <span style={{ color: overallColor(a.status) }}>
-                    {agentKey ? t(agentKey) : a.status}
-                  </span>
-                </div>
-                <HistoryStrip cells={a.day_strip ?? []} rangeLabel={rangeLabel} />
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
     </div>
+  );
+}
+
+function LocationCheckRow({
+  check,
+  rangeLabel,
+}: {
+  check: PublicLocationCheck;
+  rangeLabel: { start: string; end: string };
+}) {
+  const { t } = useTranslation();
+  const labelKey = componentLabelKey(check.status);
+  return (
+    <div
+      className="border-b px-4 py-4 last:border-b-0 sm:px-5"
+      style={{ borderColor: "var(--border)" }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-medium">{check.name}</div>
+        <div className="text-sm font-medium" style={{ color: overallColor(check.status) }}>
+          {labelKey ? t(labelKey) : check.status}
+        </div>
+      </div>
+      <div className="mt-3">
+        <HistoryStrip cells={check.day_strip ?? []} rangeLabel={rangeLabel} />
+      </div>
+    </div>
+  );
+}
+
+function LocationSection({
+  location,
+  rangeLabel,
+}: {
+  location: PublicLocation;
+  rangeLabel: { start: string; end: string };
+}) {
+  const { t } = useTranslation();
+  const labelKey = componentLabelKey(location.status);
+  return (
+    <section
+      className="mb-10 overflow-hidden rounded-2xl border"
+      style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+    >
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3"
+        style={{ borderColor: "var(--border)" }}
+      >
+        <div className="text-sm font-medium">{location.name}</div>
+        <div className="text-sm font-medium" style={{ color: overallColor(location.status) }}>
+          {labelKey ? t(labelKey) : location.status}
+        </div>
+      </div>
+      {location.checks.length === 0 ? (
+        <p className="px-5 py-8 text-sm" style={{ color: "var(--fg-muted)" }}>
+          {t("public.noChecksInLocation")}
+        </p>
+      ) : (
+        location.checks.map((c) => (
+          <LocationCheckRow key={c.id} check={c} rangeLabel={rangeLabel} />
+        ))
+      )}
+    </section>
   );
 }
 
@@ -349,26 +393,16 @@ export function PublicStatusPage() {
     return comps.filter((c) => activeCheckIds.has(c.id));
   }, [data?.components, activeCheckIds]);
 
-  const componentsBySection = useMemo(() => {
-    if (!data) return [] as { title: string; items: PublicComponent[] }[];
-    if (groupFilter) {
-      const g = groups.find((x) => x.id === groupFilter);
-      return [{ title: g?.name ?? "Components", items: visibleComponents }];
-    }
-    if (groups.length === 0) {
-      return [{ title: "Components", items: visibleComponents }];
-    }
-    const used = new Set<number>();
-    const sections: { title: string; items: PublicComponent[] }[] = [];
-    for (const g of groups) {
-      const items = visibleComponents.filter((c) => g.check_ids.includes(c.id));
-      for (const c of items) used.add(c.id);
-      if (items.length) sections.push({ title: g.name, items });
-    }
-    const other = visibleComponents.filter((c) => !used.has(c.id));
-    if (other.length) sections.push({ title: "Other", items: other });
-    return sections;
-  }, [data, groups, groupFilter, visibleComponents]);
+  const visibleLocations = useMemo(() => {
+    const locs = data?.locations ?? [];
+    if (!activeCheckIds) return locs;
+    return locs
+      .map((loc) => ({
+        ...loc,
+        checks: loc.checks.filter((c) => activeCheckIds.has(c.id)),
+      }))
+      .filter((loc) => loc.checks.length > 0);
+  }, [data?.locations, activeCheckIds]);
 
   const filteredIncidents = useMemo(() => {
     const incs = data?.incidents ?? [];
@@ -618,9 +652,29 @@ export function PublicStatusPage() {
             </section>
           ) : null}
 
-          {componentsBySection.map((section) => (
+          <section
+            className="mb-10 overflow-hidden rounded-2xl border"
+            style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+          >
+            <div
+              className="border-b px-5 py-3 text-sm font-medium"
+              style={{ borderColor: "var(--border)" }}
+            >
+              {t("public.components")}
+            </div>
+            {visibleComponents.length === 0 ? (
+              <p className="px-5 py-8 text-sm" style={{ color: "var(--fg-muted)" }}>
+                {t("public.noComponents")}
+              </p>
+            ) : (
+              visibleComponents.map((c) => (
+                <ComponentRow key={c.id} component={c} rangeLabel={rangeLabel} />
+              ))
+            )}
+          </section>
+
+          {visibleLocations.length === 0 ? (
             <section
-              key={section.title}
               className="mb-10 overflow-hidden rounded-2xl border"
               style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
             >
@@ -628,19 +682,25 @@ export function PublicStatusPage() {
                 className="border-b px-5 py-3 text-sm font-medium"
                 style={{ borderColor: "var(--border)" }}
               >
-                {section.title}
+                {t("public.locations")}
               </div>
-              {section.items.length === 0 ? (
-                <p className="px-5 py-8 text-sm" style={{ color: "var(--fg-muted)" }}>
-                  No components in this section.
-                </p>
-              ) : (
-                section.items.map((c) => (
-                  <ComponentRow key={c.id} component={c} rangeLabel={rangeLabel} />
-                ))
-              )}
+              <p className="px-5 py-8 text-sm" style={{ color: "var(--fg-muted)" }}>
+                {t("public.noLocations")}
+              </p>
             </section>
-          ))}
+          ) : (
+            <>
+              <h2
+                className="mb-3 text-sm font-medium uppercase tracking-wide"
+                style={{ color: "var(--fg-muted)" }}
+              >
+                {t("public.locations")}
+              </h2>
+              {visibleLocations.map((loc) => (
+                <LocationSection key={loc.id} location={loc} rangeLabel={rangeLabel} />
+              ))}
+            </>
+          )}
 
           <section>
             <h2 className="mb-3 text-xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>

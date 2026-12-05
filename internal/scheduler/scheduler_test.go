@@ -150,6 +150,70 @@ func TestSSLWarnBecomesWarnState(t *testing.T) {
 	}
 }
 
+func TestMultiAgentPartialDownIsWarn(t *testing.T) {
+	st, eng, checkID, localID := setup(t)
+	ctx := context.Background()
+	remote, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "edge", ControlDirection: models.ControlDirectionAgentToMain})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := st.GetCheck(ctx, checkID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.UpdateCheck(ctx, checkID, store.UpdateCheckInput{
+		Name: c.Name, Type: c.Type, Config: []byte(c.ConfigJSON),
+		IntervalSec: c.IntervalSec, TimeoutMs: c.TimeoutMs, Retries: c.Retries,
+		FailThreshold: 1, AgentIDs: []int64{localID, remote.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.TouchAgentHeartbeat(ctx, remote.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().UTC()
+	if err := eng.IngestOutcome(ctx, checkID, localID, true, 10, "ok", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := eng.IngestOutcome(ctx, checkID, remote.ID, false, 10, "fail", now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetCheck(ctx, checkID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != models.StateWarn {
+		t.Fatalf("partial down state=%s, want warn", got.State)
+	}
+	incs, err := st.ListIncidentsForCheck(ctx, checkID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(incs) != 0 {
+		t.Fatalf("expected no incident for partial down, got %#v", incs)
+	}
+
+	if err := eng.IngestOutcome(ctx, checkID, localID, false, 10, "fail", now.Add(2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	got, err = st.GetCheck(ctx, checkID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != models.StateDown {
+		t.Fatalf("all locations down state=%s, want down", got.State)
+	}
+	incs, err = st.ListIncidentsForCheck(ctx, checkID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(incs) != 1 || incs[0].Status != models.IncidentOpen {
+		t.Fatalf("expected 1 open incident after full down, got %#v", incs)
+	}
+}
+
 func TestRejectUnassignedIngest(t *testing.T) {
 	st, eng, checkID, _ := setup(t)
 	ctx := context.Background()

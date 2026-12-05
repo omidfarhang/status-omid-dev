@@ -11,7 +11,7 @@ Production instance: [https://status.omid.dev](https://status.omid.dev)
 - **Offline durability** — agents keep a local SQLite store and replay results after reconnect (≥ 24h retention by default)
 - **Dashboard** — overview charts, uptime %, incidents, per-check mute, light/dark theme
 - **Alerts** — SMTP email and generic webhooks (Slack/Discord-compatible)
-- **Status pages** — public page at `/` on main; optional per-agent local status page (off by default)
+- **Status pages** — public page at `/` on main, grouped by location (agent); optional per-agent local status page (off by default)
 - **Single binary deploy** — Go server with embedded React SPA; agents via GHCR image or static binary
 - **Optional HA** — multiple main replicas on shared Postgres (`HA_ENABLED`); see [`docs/deploy.md`](docs/deploy.md)
 

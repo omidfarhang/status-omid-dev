@@ -235,8 +235,8 @@ func (e *Engine) rollupState(ctx context.Context, check *models.Check) (string, 
 		return models.StateUnknown, nil
 	}
 
-	anyOnline := false
-	anyDown := false
+	onlineAssignees := 0
+	downAssignees := 0
 	anySuccess := false
 	anyWarn := false
 
@@ -244,9 +244,9 @@ func (e *Engine) rollupState(ctx context.Context, check *models.Check) (string, 
 		if !a.Online {
 			continue
 		}
-		anyOnline = true
+		onlineAssignees++
 		if a.Fail >= check.FailThreshold {
-			anyDown = true
+			downAssignees++
 		}
 		if a.Succ > 0 {
 			anySuccess = true
@@ -256,12 +256,16 @@ func (e *Engine) rollupState(ctx context.Context, check *models.Check) (string, 
 		}
 	}
 
-	if !anyOnline {
+	if onlineAssignees == 0 {
 		return models.StateUnknown, nil
 	}
-	// DOWN if any online assignee met the fail threshold.
-	if anyDown {
+	// DOWN only when every online location has met the fail threshold.
+	if downAssignees == onlineAssignees {
 		return models.StateDown, nil
+	}
+	// Partial location failure → degraded/warn (yellow), not a full outage.
+	if downAssignees > 0 {
+		return models.StateWarn, nil
 	}
 	// SSL warn (and similar): success streak with warn message → visible warn, not plain UP.
 	if anyWarn {

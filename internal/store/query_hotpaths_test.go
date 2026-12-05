@@ -106,7 +106,7 @@ func TestBatchedListChecksAgentsAndConfirmingAgents(t *testing.T) {
 	}
 }
 
-func TestPublicStatusMaintenanceAndCompareAgentsBatched(t *testing.T) {
+func TestPublicStatusMaintenanceAndLocationsBatched(t *testing.T) {
 	sqlDB, err := db.Open("sqlite://" + filepath.Join(t.TempDir(), "pub.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestPublicStatusMaintenanceAndCompareAgentsBatched(t *testing.T) {
 	settings.AllowedWindows = []string{models.StatusWindow24h}
 	settings.DefaultWindow = models.StatusWindow24h
 	settings.Groups = []models.StatusPageGroup{
-		{Name: "Edge", CheckIDs: []int64{c1.ID, c2.ID}, CompareAgents: true},
+		{Name: "Edge", CheckIDs: []int64{c1.ID, c2.ID}},
 	}
 	if _, err := st.UpdateStatusPage(ctx, page.ID, store.StatusPageWriteInput{
 		Title: page.Title, Slug: page.Slug, Blurb: page.Blurb, IsDefault: true,
@@ -189,5 +189,13 @@ func TestPublicStatusMaintenanceAndCompareAgentsBatched(t *testing.T) {
 	}
 	if len(byID[c2.ID].Agents) < 2 {
 		t.Fatalf("c2 agents=%d", len(byID[c2.ID].Agents))
+	}
+	if len(pub.Locations) != 2 {
+		t.Fatalf("locations=%d %#v", len(pub.Locations), pub.Locations)
+	}
+	for _, loc := range pub.Locations {
+		if len(loc.Checks) != 2 {
+			t.Fatalf("location %s checks=%d", loc.Name, len(loc.Checks))
+		}
 	}
 }

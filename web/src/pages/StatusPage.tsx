@@ -794,8 +794,8 @@ export function StatusPageAdmin() {
               Groups
             </h2>
             <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
-              Optional sections for the public page. Enable “Compare agents” to show per-agent history
-              for multi-assigned checks in that group.
+              Optional filter groups for the public page. Published checks are shown grouped by
+              location (agent); groups only filter which checks appear.
             </p>
 
             <div className="flex flex-wrap gap-2">
@@ -866,17 +866,6 @@ export function StatusPageAdmin() {
                         Remove
                       </button>
                     </div>
-                    <label className="mt-3 flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={g.compare_agents}
-                        disabled={!isAdmin}
-                        onChange={(e) =>
-                          updateGroup(g.id, { compare_agents: e.target.checked })
-                        }
-                      />
-                      Compare agents (per-agent strips for multi-assigned checks)
-                    </label>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {orderedSelected.map((c) => {
                         const inGroup = g.check_ids.includes(c.id);

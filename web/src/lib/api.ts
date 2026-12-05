@@ -93,6 +93,22 @@ export type PublicAgentView = {
   day_strip: PublicDayCell[];
 };
 
+export type PublicLocationCheck = {
+  id: number;
+  name: string;
+  status: string;
+  state: string;
+  day_strip: PublicDayCell[];
+};
+
+export type PublicLocation = {
+  id: number;
+  name: string;
+  status: string;
+  state: string;
+  checks: PublicLocationCheck[];
+};
+
 export type PublicComponent = {
   id: number;
   name: string;
@@ -164,6 +180,7 @@ export type PublicStatus = {
   overall: string;
   overall_label: string;
   components: PublicComponent[];
+  locations?: PublicLocation[];
   incidents: PublicIncident[];
   scheduled_maintenance?: PublicMaintenanceWindow[];
   setup_needed?: boolean;
@@ -464,11 +481,18 @@ export type LatencyPoint = {
   agent_id?: number;
 };
 
+export type CheckLocationStats = {
+  agent_id: number;
+  agent_name: string;
+  history: HistoryBucket[];
+};
+
 export type CheckStats = {
   uptime: UptimeWindow[];
   latency: LatencyPoint[];
   history?: HistoryBucket[];
   history_window?: string;
+  locations?: CheckLocationStats[];
 };
 
 export type CheckDetail = {

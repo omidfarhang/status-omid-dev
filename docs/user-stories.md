@@ -25,7 +25,7 @@ Acceptance criteria use Given / When / Then. Stories describe **1.5.1** behavior
 - **Given** agents A and/or B are online (or the local agent)  
 - **When** I create a check on main and assign it to one agent, or to multiple agents, and save  
 - **Then** each assigned agent receives the check via WebSocket (&lt; 5s) or HTTP poll (≤ 60s)  
-- **And** results from each assigned agent appear on the check detail view  
+- **And** results and per-location uptime history from each assigned agent appear on the check detail view  
 - **And** unassigned agents do not run that check
 
 ### US-02a — Agent-to-agent monitoring
@@ -200,7 +200,8 @@ Acceptance criteria use Given / When / Then. Stories describe **1.5.1** behavior
 
 - **Given** the admin configured the default status page and selected checks  
 - **When** I open `/` (not `/admin`)  
-- **Then** I see an overall summary, per-check component rows with status, a history strip, and past incidents  
+- **Then** I see an overall summary, aggregated component strips, locations (agents) each listing their checks with status and a history strip, and past incidents  
+- **And** a multi-assigned check is degraded when only some locations are down, and down when every online location is down  
 - **And** I cannot access admin configuration from that page  
 
 ### US-14e — Multiple public status pages
@@ -218,7 +219,7 @@ Acceptance criteria use Given / When / Then. Stories describe **1.5.1** behavior
 
 ### US-14d — Status page history controls and groups
 
-**As** an admin, **I want** to choose refresh rate, which history intervals/windows visitors may use, and named component groups (with optional multi-agent compare) **so that** the public page exposes the right detail without clutter.
+**As** an admin, **I want** to choose refresh rate, which history intervals/windows visitors may use, and optional named filter groups **so that** the public page exposes the right detail without clutter.
 
 **Acceptance**
 
@@ -229,7 +230,20 @@ Acceptance criteria use Given / When / Then. Stories describe **1.5.1** behavior
 - **And** choosing a fine interval clamps or filters windows that exceed that interval’s max span (interval is never coarsened)  
 - **And** visitors can seek the active window earlier/later by one window length (including the default 90d page) within retention and reset to live  
 - **And** history strips fit the row width without horizontal scrolling  
-- **And** when a group has compare-agents enabled, multi-assigned checks show per-agent history strips  
+- **And** the public page is grouped by **location** (agent), with each published check shown under every assignee that runs it (including a single location)  
+- **And** admin groups only filter which checks appear; they are not the primary public sections  
+
+### US-14f — Check detail per-location history
+
+**As** an operator, **I want** each assigned location’s uptime history on the check detail page **so that** I can see which vantage point is failing without leaving the check.
+
+**Acceptance**
+
+- **Given** a check assigned to one or more agents  
+- **When** I open `/admin/checks/:id`  
+- **Then** I see the aggregated uptime history chart  
+- **And** I see a **Locations** section with a standalone history chart per assigned agent  
+- **And** the checks list mini status strip remains aggregated across agents  
 
 ### US-14b — Per-check mute
 

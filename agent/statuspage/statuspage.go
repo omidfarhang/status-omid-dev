@@ -260,15 +260,28 @@ async function load() {
       if (pollTimer) clearInterval(pollTimer);
       pollTimer = setInterval(load, pollMs);
     }
-    const comps = (data.components || []).map(c => {
-      const cells = (c.day_strip || []).map(d => {
+    const stripRow = (name, status, dayStrip) => {
+      const cells = (dayStrip || []).map(d => {
         const cls = d.status === "operational" ? "ok" : d.status === "incident" ? "bad" : "";
         return '<span class="' + cls + '" title="' + d.date + '"></span>';
       }).join("");
-      return '<div class="row"><div><div>' + escapeHtml(c.name) +
+      return '<div class="row"><div><div>' + escapeHtml(name) +
         '</div><div class="strip">' + cells + '</div></div>' +
-        '<span class="badge" style="color:' + color(c.status) + '">' + label(c.status) + '</span></div>';
-    }).join("") || '<p class="meta">No components configured.</p>';
+        '<span class="badge" style="color:' + color(status) + '">' + label(status) + '</span></div>';
+    };
+    let body = "";
+    const locations = data.locations || [];
+    if (locations.length) {
+      body = locations.map(loc => {
+        const checks = (loc.checks || []).map(c => stripRow(c.name, c.status, c.day_strip)).join("");
+        return '<div style="margin-bottom:1.25rem"><div class="row" style="margin-bottom:.5rem"><strong>' +
+          escapeHtml(loc.name) + '</strong><span class="badge" style="color:' + color(loc.status) + '">' +
+          label(loc.status) + '</span></div>' + (checks || '<p class="meta">No checks.</p>') + '</div>';
+      }).join("");
+    } else {
+      body = (data.components || []).map(c => stripRow(c.name, c.status, c.day_strip)).join("")
+        || '<p class="meta">No components configured.</p>';
+    }
     const brandLine = brand
       ? '<p class="meta">' + escapeHtml(brand) + ' · agent-local (read-only)</p>'
       : '<p class="meta">Agent-local status (read-only)</p>';
@@ -282,7 +295,7 @@ async function load() {
       '<div class="banner" style="border-color:' + color(data.overall) + '"><strong style="color:' +
       color(data.overall) + '">' + escapeHtml(data.overall_label || label(data.overall)) +
       '</strong>' + (data.message ? '<p class="meta" style="margin:.4rem 0 0">' + escapeHtml(data.message) + '</p>' : '') +
-      '</div><section>' + comps + '</section>';
+      '</div><section>' + body + '</section>';
   } catch (e) {
     root.innerHTML = '<p class="err">Failed to load status.</p>';
   }

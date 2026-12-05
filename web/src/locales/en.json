@@ -141,7 +141,10 @@
       "custom": "Custom",
       "from": "From",
       "to": "To",
-      "applyRange": "Apply"
+      "applyRange": "Apply",
+      "locations": "Locations",
+      "locationsHint": "Uptime history for each assigned location (agent).",
+      "perLocationOutcomes": "Per-location outcomes"
     }
   },
   "public": {
@@ -164,7 +167,12 @@
     "group": "Group",
     "allGroups": "All",
     "interval": "Interval",
-    "window": "Window"
+    "window": "Window",
+    "components": "Components",
+    "noComponents": "No components to show.",
+    "locations": "Locations",
+    "noLocations": "No locations to show.",
+    "noChecksInLocation": "No checks at this location."
   },
   "common": {
     "check": "Check #{{id}}",

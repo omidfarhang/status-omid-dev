@@ -2183,6 +2183,61 @@ export function CheckDetailPage() {
         </div>
       </section>
 
+      {(stats?.locations?.length ?? 0) > 0 ? (
+        <section>
+          <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            {t("checks.detail.locations")}
+          </h2>
+          <p className="mt-0.5 text-sm" style={{ color: "var(--fg-muted)" }}>
+            {t("checks.detail.locationsHint")}
+          </p>
+          <div className="mt-3 space-y-4">
+            {stats!.locations!.map((loc) => (
+              <div key={loc.agent_id}>
+                <div className="mb-2 text-sm font-medium">{loc.agent_name}</div>
+                <div
+                  className="h-48 rounded-xl border p-2 sm:h-56"
+                  style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+                >
+                  {loc.history.length === 0 ? (
+                    <p
+                      className="flex h-full items-center justify-center text-sm"
+                      style={{ color: "var(--fg-muted)" }}
+                    >
+                      {t("checks.detail.noHistory")}
+                    </p>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart data={loc.history}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
+                        <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
+                        <YAxis
+                          yAxisId="left"
+                          domain={[0, 100]}
+                          tick={{ fontSize: 11 }}
+                          stroke="var(--fg-muted)"
+                          unit="%"
+                        />
+                        <Tooltip />
+                        <Line
+                          yAxisId="left"
+                          type="monotone"
+                          dataKey="uptime_pct"
+                          name="Uptime %"
+                          stroke="var(--ok)"
+                          strokeWidth={2}
+                          dot={false}
+                        />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <section
         className="rounded-2xl border p-4"
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
@@ -2288,7 +2343,7 @@ export function CheckDetailPage() {
 
       <section>
         <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          Per-agent outcomes
+          {t("checks.detail.perLocationOutcomes")}
         </h2>
         {runtimes.length === 0 ? (
           <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>

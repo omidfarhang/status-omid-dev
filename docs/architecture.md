@@ -180,7 +180,7 @@ This does not require agents to open a control API to each other—only the same
 | Admin UI | Main server at **`/admin/*`** | Auth required | Main DB |
 | Agent status page | Each agent | **Disabled** | That agent’s local DB only |
 
-Main public pages are GitHub Status–like (components, day history, past incidents)—see [ui-sitemap.md](ui-sitemap.md). Enabling an agent status page is an admin opt-in pushed in config: listen address/port, title, which of *this agent’s* checks to show.
+Main public pages are GitHub Status–like (locations → checks, day history, past incidents)—see [ui-sitemap.md](ui-sitemap.md). The public payload includes `locations[]` (checks inverted under each assigned agent) in addition to aggregated `components[]` for overall rollup. Enabling an agent status page is an admin opt-in pushed in config: listen address/port, title, which of *this agent’s* checks to show.
 
 ## Data model
 

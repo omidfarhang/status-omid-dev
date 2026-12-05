@@ -110,6 +110,12 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 		message = "No checks are published on this agent status page yet."
 	}
 
+	locName := cfg.BrandName
+	if locName == "" {
+		locName = "Local"
+	}
+	locations := buildLocalLocations(locName, components)
+
 	return &models.PublicStatus{
 		Title:        cfg.Title,
 		Blurb:        cfg.Blurb,
@@ -119,6 +125,7 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 		Overall:      overall,
 		OverallLabel: label,
 		Components:   components,
+		Locations:    locations,
 		Incidents:    []models.PublicIncident{},
 		Message:      message,
 		Settings: models.PublicStatusViewSettings{
@@ -135,6 +142,66 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 		End:         rangeEnd,
 		GeneratedAt: now,
 	}, nil
+}
+
+func buildLocalLocations(name string, components []models.PublicComponent) []models.PublicLocation {
+	if len(components) == 0 {
+		return []models.PublicLocation{}
+	}
+	checks := make([]models.PublicLocationCheck, 0, len(components))
+	var down, warn, unknown, maint, up int
+	for _, c := range components {
+		checks = append(checks, models.PublicLocationCheck{
+			ID:       c.ID,
+			Name:     c.Name,
+			Status:   c.Status,
+			State:    c.State,
+			DayStrip: c.DayStrip,
+		})
+		switch c.State {
+		case models.StateDown:
+			down++
+		case models.StateWarn:
+			warn++
+		case models.StateUp:
+			up++
+		case models.StateMaintenance:
+			maint++
+		default:
+			unknown++
+		}
+	}
+	state := models.StateUp
+	switch {
+	case down > 0:
+		state = models.StateDown
+	case warn > 0:
+		state = models.StateWarn
+	case unknown > 0 && up == 0 && maint == 0:
+		state = models.StateUnknown
+	case unknown > 0:
+		state = models.StateWarn
+	case maint == len(components):
+		state = models.StateMaintenance
+	}
+	status := models.PublicOperational
+	switch state {
+	case models.StateDown:
+		status = models.PublicMajorOutage
+	case models.StateWarn:
+		status = models.PublicDegraded
+	case models.StateUnknown:
+		status = models.PublicUnknown
+	case models.StateMaintenance:
+		status = models.PublicMaintenance
+	}
+	return []models.PublicLocation{{
+		ID:     1,
+		Name:   name,
+		Status: status,
+		State:  state,
+		Checks: checks,
+	}}
 }
 
 func (s *Store) publicComponent(

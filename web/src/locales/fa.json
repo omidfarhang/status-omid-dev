@@ -141,7 +141,10 @@
       "custom": "سفارشی",
       "from": "از",
       "to": "تا",
-      "applyRange": "اعمال"
+      "applyRange": "اعمال",
+      "locations": "مکان‌ها",
+      "locationsHint": "تاریخچه آپتایم برای هر مکان (ایجنت) اختصاص‌یافته.",
+      "perLocationOutcomes": "نتایج هر مکان"
     }
   },
   "public": {
@@ -164,7 +167,12 @@
     "group": "گروه",
     "allGroups": "همه",
     "interval": "بازه زمانی",
-    "window": "پنجره"
+    "window": "پنجره",
+    "components": "اجزاء",
+    "noComponents": "جزئی برای نمایش نیست.",
+    "locations": "مکان‌ها",
+    "noLocations": "مکانی برای نمایش نیست.",
+    "noChecksInLocation": "مانیتوری در این مکان نیست."
   },
   "common": {
     "check": "مانیتور #{{id}}",

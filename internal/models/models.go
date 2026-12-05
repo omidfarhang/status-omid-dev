@@ -226,7 +226,7 @@ type AgentStatusPageConfig struct {
 func DefaultAgentStatusPageConfig() AgentStatusPageConfig {
 	def := DefaultStatusPageSettings()
 	return AgentStatusPageConfig{
-		Enabled:            false,
+		Enabled: false,
 		// 0.0.0.0 so Docker -p 127.0.0.1:8090:8090 can reach the listener; host publish
 		// should stay loopback. Prefer 127.0.0.1 only for bare-metal behind a local proxy.
 		ListenAddr:         "0.0.0.0:8090",
@@ -420,12 +420,20 @@ type LatencyPoint struct {
 	AgentID   int64     `json:"agent_id,omitempty"`
 }
 
+// CheckLocationStats is per-agent (location) history for check detail.
+type CheckLocationStats struct {
+	AgentID   int64           `json:"agent_id"`
+	AgentName string          `json:"agent_name"`
+	History   []HistoryBucket `json:"history"`
+}
+
 // CheckStats is uptime + latency history for check detail.
 type CheckStats struct {
-	Uptime        []UptimeWindow  `json:"uptime"`
-	Latency       []LatencyPoint  `json:"latency"`
-	History       []HistoryBucket `json:"history,omitempty"`
-	HistoryWindow string          `json:"history_window,omitempty"`
+	Uptime        []UptimeWindow       `json:"uptime"`
+	Latency       []LatencyPoint       `json:"latency"`
+	History       []HistoryBucket      `json:"history,omitempty"`
+	HistoryWindow string               `json:"history_window,omitempty"`
+	Locations     []CheckLocationStats `json:"locations,omitempty"`
 }
 
 // CheckDetail is check + per-agent runtime + recent results/incidents.
@@ -535,13 +543,31 @@ type PublicDayCell struct {
 	IncidentCount int      `json:"incident_count,omitempty"`
 }
 
-// PublicAgentView is a per-agent breakdown under a multi-assigned public component.
+// PublicAgentView is a per-agent breakdown under a public component (compat).
 type PublicAgentView struct {
 	ID       int64           `json:"id"`
 	Name     string          `json:"name"`
 	Status   string          `json:"status"`
 	State    string          `json:"state"`
 	DayStrip []PublicDayCell `json:"day_strip"`
+}
+
+// PublicLocationCheck is one check row under a public location (agent).
+type PublicLocationCheck struct {
+	ID       int64           `json:"id"`
+	Name     string          `json:"name"`
+	Status   string          `json:"status"`
+	State    string          `json:"state"`
+	DayStrip []PublicDayCell `json:"day_strip"`
+}
+
+// PublicLocation groups published checks by agent (location).
+type PublicLocation struct {
+	ID     int64                 `json:"id"`
+	Name   string                `json:"name"`
+	Status string                `json:"status"`
+	State  string                `json:"state"`
+	Checks []PublicLocationCheck `json:"checks"`
 }
 
 // PublicComponent is one check row on the public status page.
@@ -590,6 +616,7 @@ type PublicStatus struct {
 	Overall              string                    `json:"overall"`
 	OverallLabel         string                    `json:"overall_label"`
 	Components           []PublicComponent         `json:"components"`
+	Locations            []PublicLocation          `json:"locations,omitempty"`
 	Incidents            []PublicIncident          `json:"incidents"`
 	ScheduledMaintenance []PublicMaintenanceWindow `json:"scheduled_maintenance,omitempty"`
 	SetupNeeded          bool                      `json:"setup_needed,omitempty"`

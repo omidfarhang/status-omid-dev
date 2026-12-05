@@ -220,12 +220,39 @@ func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, op
 	if err != nil {
 		return nil, err
 	}
-	hist, win, err := s.checkHistoryRange(ctx, checkID, start, end, bucket, label)
+	hist, win, err := s.checkHistoryRange(ctx, checkID, start, end, bucket, label, 0)
 	if err != nil {
 		return nil, err
 	}
 	stats.History = hist
 	stats.HistoryWindow = win
+
+	agentIDs, err := s.checkAgentIDs(ctx, checkID)
+	if err != nil {
+		return nil, err
+	}
+	if len(agentIDs) > 0 {
+		names, err := s.agentNamesByID(ctx, agentIDs)
+		if err != nil {
+			return nil, err
+		}
+		stats.Locations = make([]models.CheckLocationStats, 0, len(agentIDs))
+		for _, aid := range agentIDs {
+			locHist, _, err := s.checkHistoryRange(ctx, checkID, start, end, bucket, label, aid)
+			if err != nil {
+				return nil, err
+			}
+			name := names[aid]
+			if name == "" {
+				name = fmt.Sprintf("Agent %d", aid)
+			}
+			stats.Locations = append(stats.Locations, models.CheckLocationStats{
+				AgentID:   aid,
+				AgentName: name,
+				History:   locHist,
+			})
+		}
+	}
 
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT checked_at, COALESCE(latency_ms, 0), ok, agent_id
@@ -268,15 +295,18 @@ func (s *Store) CheckHistory(ctx context.Context, checkID int64, window string, 
 	if err != nil {
 		return nil, window, err
 	}
-	return s.checkHistoryRange(ctx, checkID, start, end, bucket, label)
+	return s.checkHistoryRange(ctx, checkID, start, end, bucket, label, 0)
 }
 
+// checkHistoryRange aggregates results into history buckets.
+// If agentID > 0, only that agent's results are included (incidents stay check-level).
 func (s *Store) checkHistoryRange(
 	ctx context.Context,
 	checkID int64,
 	start, end time.Time,
 	bucket time.Duration,
 	label string,
+	agentID int64,
 ) ([]models.HistoryBucket, string, error) {
 	start = start.UTC().Truncate(bucket)
 	end = end.UTC()
@@ -297,14 +327,21 @@ func (s *Store) checkHistoryRange(
 		}
 	}
 
-	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
+	resultSQL := fmt.Sprintf(`
 		SELECT %s AS bucket,
 		       COUNT(*),
 		       COALESCE(SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END), 0)
 		FROM results
 		WHERE check_id = ? AND checked_at >= ? AND checked_at < ?
-		GROUP BY bucket
-	`, historySQLBucketExpr(bucket)), checkID, formatTime(start), formatTime(end))
+	`, historySQLBucketExpr(bucket))
+	resultArgs := []any{checkID, formatTime(start), formatTime(end)}
+	if agentID > 0 {
+		resultSQL += ` AND agent_id = ?`
+		resultArgs = append(resultArgs, agentID)
+	}
+	resultSQL += ` GROUP BY bucket`
+
+	rows, err := s.DB.QueryContext(ctx, resultSQL, resultArgs...)
 	if err != nil {
 		return nil, label, err
 	}
@@ -329,30 +366,33 @@ func (s *Store) checkHistoryRange(
 		return nil, label, err
 	}
 
-	incRows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
-		SELECT %s AS bucket, COUNT(*)
-		FROM incidents
-		WHERE check_id = ? AND opened_at >= ? AND opened_at < ?
-		GROUP BY bucket
-	`, incidentSQLBucketExpr(bucket)), checkID, formatTime(start), formatTime(end))
-	if err != nil {
-		return nil, label, err
-	}
-	defer incRows.Close()
-	for incRows.Next() {
-		var raw string
-		var n int
-		if err := incRows.Scan(&raw, &n); err != nil {
+	// Incidents are check-level; only attach to the aggregated (all-agents) series.
+	if agentID == 0 {
+		incRows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
+			SELECT %s AS bucket, COUNT(*)
+			FROM incidents
+			WHERE check_id = ? AND opened_at >= ? AND opened_at < ?
+			GROUP BY bucket
+		`, incidentSQLBucketExpr(bucket)), checkID, formatTime(start), formatTime(end))
+		if err != nil {
 			return nil, label, err
 		}
-		i, found := index[normalizeHistoryGroupKey(raw, bucket)]
-		if !found {
-			continue
+		defer incRows.Close()
+		for incRows.Next() {
+			var raw string
+			var n int
+			if err := incRows.Scan(&raw, &n); err != nil {
+				return nil, label, err
+			}
+			i, found := index[normalizeHistoryGroupKey(raw, bucket)]
+			if !found {
+				continue
+			}
+			buckets[i].IncidentsOpened = n
 		}
-		buckets[i].IncidentsOpened = n
-	}
-	if err := incRows.Err(); err != nil {
-		return nil, label, err
+		if err := incRows.Err(); err != nil {
+			return nil, label, err
+		}
 	}
 	return buckets, label, nil
 }

@@ -172,7 +172,7 @@ func TestPublicStatusUnauthenticated(t *testing.T) {
 	}
 }
 
-func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
+func TestStatusPageSettingsIntervalAndLocations(t *testing.T) {
 	h, st := newTestServerWithStore(t)
 	cookie := authedClient(t, h)
 	ctx := context.Background()
@@ -199,7 +199,7 @@ func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
 	}
 
 	body := bytes.NewBufferString(`{
-		"title":"Compare",
+		"title":"Locations",
 		"blurb":"",
 		"check_ids":[` + itoa(check.ID) + `],
 		"settings":{
@@ -208,7 +208,7 @@ func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
 			"allowed_intervals":["1h","1d"],
 			"default_window":"24h",
 			"allowed_windows":["24h","7d"],
-			"groups":[{"id":"edge","name":"Edge","check_ids":[` + itoa(check.ID) + `],"compare_agents":true}]
+			"groups":[{"id":"edge","name":"Edge","check_ids":[` + itoa(check.ID) + `]}]
 		}
 	}`)
 	rec := httptest.NewRecorder()
@@ -226,7 +226,7 @@ func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
 	if cfg.Settings.RefreshIntervalSec != 20 || cfg.Settings.DefaultInterval != models.StatusInterval1h {
 		t.Fatalf("settings=%#v", cfg.Settings)
 	}
-	if len(cfg.Settings.Groups) != 1 || !cfg.Settings.Groups[0].CompareAgents {
+	if len(cfg.Settings.Groups) != 1 {
 		t.Fatalf("groups=%#v", cfg.Settings.Groups)
 	}
 
@@ -260,7 +260,18 @@ func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
 		t.Fatalf("hourly strip len=%d", n)
 	}
 	if len(pub.Components[0].Agents) < 2 {
-		t.Fatalf("expected per-agent compare views, got %#v", pub.Components[0].Agents)
+		t.Fatalf("expected per-agent views on component, got %#v", pub.Components[0].Agents)
+	}
+	if len(pub.Locations) != 2 {
+		t.Fatalf("expected 2 locations, got %#v", pub.Locations)
+	}
+	for _, loc := range pub.Locations {
+		if len(loc.Checks) != 1 || loc.Checks[0].ID != check.ID {
+			t.Fatalf("location %#v missing check", loc)
+		}
+		if len(loc.Checks[0].DayStrip) < 20 {
+			t.Fatalf("location strip too short: %d", len(loc.Checks[0].DayStrip))
+		}
 	}
 
 	// Disallowed interval falls back to default.
@@ -275,6 +286,77 @@ func TestStatusPageSettingsIntervalAndCompareAgents(t *testing.T) {
 	}
 	if pub.Interval != models.StatusInterval1h || pub.Window != models.StatusWindow24h {
 		t.Fatalf("expected clamp to defaults, got iv=%s win=%s", pub.Interval, pub.Window)
+	}
+}
+
+func TestPublicStatusLocationsSingleAgent(t *testing.T) {
+	h, st := newTestServerWithStore(t)
+	cookie := authedClient(t, h)
+	ctx := context.Background()
+
+	localID, err := st.LocalAgentID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check, err := st.CreateCheck(ctx, store.CreateCheckInput{
+		Name:          "Solo",
+		Type:          models.CheckTypeHTTP,
+		Config:        []byte(`{"url":"http://127.0.0.1:9"}`),
+		IntervalSec:   60,
+		TimeoutMs:     1000,
+		FailThreshold: 1,
+		AgentIDs:      []int64{localID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := bytes.NewBufferString(`{
+		"title":"Solo page",
+		"blurb":"",
+		"check_ids":[` + itoa(check.ID) + `],
+		"settings":{
+			"refresh_interval_sec":30,
+			"default_interval":"1d",
+			"allowed_intervals":["1d"],
+			"default_window":"90d",
+			"allowed_windows":["90d"],
+			"groups":[]
+		}
+	}`)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/api/status-page", body)
+	addSession(req, cookie)
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put status-page status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	now := time.Now().UTC()
+	eng := &scheduler.Engine{Store: st}
+	if err := eng.IngestOutcome(ctx, check.ID, localID, true, 10, "ok", now); err != nil {
+		t.Fatal(err)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/public/status", nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var pub models.PublicStatus
+	if err := json.Unmarshal(rec.Body.Bytes(), &pub); err != nil {
+		t.Fatal(err)
+	}
+	if len(pub.Locations) != 1 {
+		t.Fatalf("expected 1 location for single agent, got %#v", pub.Locations)
+	}
+	if len(pub.Locations[0].Checks) != 1 || pub.Locations[0].Checks[0].ID != check.ID {
+		t.Fatalf("location checks=%#v", pub.Locations[0].Checks)
+	}
+	if len(pub.Components[0].Agents) != 1 {
+		t.Fatalf("expected component agents even for single assignee, got %#v", pub.Components[0].Agents)
 	}
 }
 

@@ -55,7 +55,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 |-------|---------|
 | `/admin/checks` | List all monitors; filters by state/type/agent; empty CTA “Create check” |
 | `/admin/checks/new` | Create check: type, config, interval/thresholds, **multi-select agent assignment on the same form**; agent-to-agent and **HTTP chain** (ordered steps + extracts) are check types here (not their own nav items) |
-| `/admin/checks/:id` | Detail: rolled-up state, **per-agent results** when multi-assigned (HTTP chain shows per-step outcomes), latency/uptime history charts, incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
+| `/admin/checks/:id` | Detail: rolled-up state, aggregated uptime history, **per-location** uptime charts + outcomes for each assigned agent (HTTP chain shows per-step outcomes), latency chart, incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
 | `/admin/checks/:id/edit` | Edit config and assignments |
 
 **Mute:** on check detail, set a mute with an end time; muted checks do not page alerts and can show a maintenance-style state until the mute ends or is cleared.
@@ -98,7 +98,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 | Route | Purpose |
 |-------|---------|
 | `/admin/status-page` | List pages; create new page (slug/title) |
-| `/admin/status-page/:id` | Per-page: slug, default flag, custom host, logo/favicon, title, blurb, published checks + order; refresh/history allowlists; groups (optional compare-agents); preview `/` or `/s/{slug}` |
+| `/admin/status-page/:id` | Per-page: slug, default flag, custom host, logo/favicon, title, blurb, published checks + order; refresh/history allowlists; optional filter groups; preview `/` or `/s/{slug}` |
 
 Not a second top-level “agent status” nav item—agent page config stays under the agent.
 
@@ -126,7 +126,7 @@ Not a second top-level “agent status” nav item—agent page config stays und
 
 ## Public status pages — `/` and `/s/{slug}` (GitHub Status–like)
 
-Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state, per-component rows, day-level history, past incidents—not a bare badge list.
+Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state, history strips, past incidents—not a bare badge list. Primary sections are **locations** (agents).
 
 - **Default page** at `/` (and `GET /api/public/status`)
 - **Named pages** at `/s/{slug}` (and `GET /api/public/status/{slug}`)
@@ -138,16 +138,17 @@ Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state,
  
 2. **Quiet toolbar** — group filter when multiple groups; interval/window selects from allowlist (windows filtered by active interval max); earlier/later/live seek pages by one window within retention; URL query sync (`interval`, `window`, `end`, `group`)  
 3. **Current overall status** — single summary (e.g. all operational / degraded / major outage style wording mapped to our states) plus subtle “as of” timestamp  
-4. **Scheduled maintenance** — active and upcoming windows that affect published components (when any exist)  
-5. **Component list** — grouped by admin sections when configured; each check as a row: name, current status, history strip for the active interval/window; optional nested **by agent** strips when the group has compare-agents  
-6. **Uptime history** — full-width green / incident / no-data cells at the chosen resolution (no horizontal scroll); hover for bucket detail; seek moves the visible window through time  
-7. **Past incidents** — reverse-chronological, grouped by day (filtered to the selected group when active), with status updates when stored  
+4. **Scheduled maintenance** — active and upcoming windows that affect published checks (when any exist)  
+5. **Components** — aggregated check rows (name, rolled-up status, combined history strip). Multi-agent rollup: all online locations down → major outage; some locations down → degraded (yellow).  
+6. **Locations** — one section per assigned agent; under each, published checks at that location (name, status, that location’s history strip). Multi-assigned checks appear under every assignee. Admin groups only filter which checks are shown.  
+7. **Uptime history** — full-width green / incident / no-data cells at the chosen resolution (no horizontal scroll); hover for bucket detail; seek moves the visible window through time  
+8. **Past incidents** — reverse-chronological, grouped by day (filtered to the selected group when active), with status updates when stored  
 
 No admin chrome. No login. Charts here are status-history strips + incident narrative, not admin analytics.
 
 ### Agent-local public page
 
-Same general idea, **scaled down**: overall summary, component rows for checks that agent runs, history from the agent DB with admin-configured refresh/interval/window. Enablement and content configured under `/admin/agents/:id/status-page`.
+Same general idea, **scaled down**: overall summary, a single local location wrapping that agent’s published checks, history from the agent DB with admin-configured refresh/interval/window. Enablement and content configured under `/admin/agents/:id/status-page`.
 
 ---
 
@@ -160,7 +161,7 @@ Same general idea, **scaled down**: overall summary, component rows for checks t
 | Overview density | Compact live summary + charts + problems + checks table |
 | Enrollment | Token + install snippet **and** link to full docs |
 | Lists | Empty states with one primary CTA |
-| Multi-agent checks | Per-agent outcomes on check detail |
+| Multi-agent checks | Per-location outcomes and history charts on check detail; public page groups by location |
 | Responsive | Tables/panels adapt; no separate mobile app IA |
 
 ---
@@ -181,8 +182,8 @@ Accepted IA decisions that the current UI follows:
 | S8 | Responsive admin, not a separate mobile product |
 | S9 | Nav: Overview · Checks · Agents · Incidents · Maintenance · Alerts · Status pages · Users · Teams · Settings |
 | S10 | Empty states with primary CTA |
-| S11 | Per-agent results on multi-assigned check detail |
-| S12 | Public page GitHub Status–like (components, day history, past incidents) |
+| S11 | Per-location results and history on assigned check detail |
+| S12 | Public page GitHub Status–like (locations → checks, day history, past incidents) |
 | Q1 | Overview = dense live summary (still one composition, not a full ops wall) |
 | Q2 | Incident detail = both `/admin/incidents/:id` and highlight on check |
 | Q3 | Assignment on same create form |

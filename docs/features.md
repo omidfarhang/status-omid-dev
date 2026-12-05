@@ -42,8 +42,8 @@ Features are split into **1.5.1** and **Later**. The 1.5.1 set is implemented in
 
 - Admin under `/admin`; dense **Overview** with live counts, compact metrics strip, top problems, recent incidents, history charts, and an at-a-glance checks table (polls every few seconds; see [ui-sitemap.md](ui-sitemap.md))
 - Checks list is live-reactive (same polling cadence) with compact state pills
-- Per-check detail: current state, per-agent outcomes when multi-assigned, latency/uptime history, incident links
-- Uptime % / history windows: **24h / 7d / 30d / 90d / 1y** on overview and check detail (longer ranges need matching result retention)
+- Per-check detail: current state, per-location (agent) outcomes and uptime history charts, aggregated latency/uptime history, incident links
+- Uptime % / history windows: **24h / 7d / 30d / 90d / 1y** on overview and check detail (longer ranges need matching result retention); checks list mini strips stay aggregated across agents
 - Incident list + dedicated incident detail routes
 - Agent health view (connectivity and version)
 - Per-check **mute** with end time (suppresses alert paging while muted; UI can show maintenance-style state)
@@ -72,10 +72,12 @@ Rules:
 - Multiple named pages, each with its own title, blurb, check selection, groups, and history allowlists
 - Public URLs by **slug** (`/s/{slug}`) and optional **custom Host** mapping (`Host` / `X-Forwarded-Host` → page); default page also at `/`
 - Optional per-page **logo** and **favicon** URLs
-- **GitHub Status–like:** overall summary, per-check component rows, history strip, past incidents with updates
+- **GitHub Status–like:** overall summary, history strips, past incidents with updates
+- Public layout: aggregated **component** strips first, then **locations** (each assigned agent) with per-location status and history strips (always, including a single assignee)
+- Multi-agent rollup: failing at every online location → down; failing at some locations → degraded/warn (yellow)
 - Admin controls **refresh interval**, **default + allowed** history intervals (`realtime` / `1m` / `5m` / `15m` / `1h` / `1d`) and windows (`1h` / `6h` / `12h` / `24h` / `7d` / `30d` / `90d`)
 - Interval is primary: fine intervals clamp the max window (e.g. `1m` ≤ 24h, `5m` ≤ 7d, `1h` ≤ 30d, `1d` ≤ 90d); the public toolbar only offers windows that fit the active interval
-- Admin-defined **component groups** (optional); per-group **compare agents** expands multi-assigned checks into per-agent strips
+- Admin-defined **groups** (optional) act as a visitor filter over which checks appear; they are not the primary visual sections
 - Visitors get a quiet toolbar: filter by group, switch interval/window within the allowlist, seek earlier/later by one window page (including `90d`), sync to URL query; history strips are full-width with no horizontal scroll
 - Defaults remain daily / 90 days / 30s refresh so existing pages stay uncluttered
 - No admin chrome; no login required
@@ -83,8 +85,8 @@ Rules:
 **Per-agent (optional)**
 
 - Disabled by default; configured under agent settings in admin
-- When enabled, agent serves a read-only status page from its local database (same general pattern, scaled down)
-- Supports the same refresh + interval/window defaults/allowlist (no groups / agent compare)
+- When enabled, agent serves a read-only status page from its local database (same general pattern, scaled down; one local location wrapping published checks)
+- Supports the same refresh + interval/window defaults/allowlist (no admin groups)
 - Not a substitute for main’s global view; useful when main is unreachable or for site-local visibility
 - Does not accept configuration or control from the network—status read-only only
 - Bind address/port configurable; document exposing it only where intended

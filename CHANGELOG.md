@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Public status payload `locations[]`: checks grouped by agent (location), each with a per-location history strip (including single-agent assignments)
+- Check detail `stats.locations`: standalone per-location uptime history charts alongside the aggregated series
+
+### Changed
+
+- Public status page shows aggregated **Components** strips above **Locations** (per-agent) sections; admin groups remain an optional filter only
+- Drop the status-page “Compare agents” toggle; per-location history is always included when a check has assignees (`compare_agents` in saved JSON is ignored)
+- Multi-agent check rollup: all online locations failing → `down`; some locations failing → `warn` / degraded (yellow); incidents and down alerts open only on full outage
+
 ## [1.5.1] - 2026-12-05
 
 ### Fixed

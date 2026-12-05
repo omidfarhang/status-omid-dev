@@ -63,12 +63,12 @@ func (s *Store) GetDefaultStatusPage(ctx context.Context) (*models.StatusPageCon
 		FROM status_page ORDER BY id ASC LIMIT 1`)
 	if errors.Is(err, ErrNotFound) {
 		return &models.StatusPageConfig{
-			Slug:     "default",
-			Title:    "Status",
-			Blurb:    "",
+			Slug:      "default",
+			Title:     "Status",
+			Blurb:     "",
 			IsDefault: true,
-			CheckIDs: []int64{},
-			Settings: models.DefaultStatusPageSettings(),
+			CheckIDs:  []int64{},
+			Settings:  models.DefaultStatusPageSettings(),
 		}, nil
 	}
 	return cfg, err
@@ -603,13 +603,9 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 	}
 
 	groupByCheck := map[int64]models.StatusPageGroup{}
-	compareAgents := map[int64]bool{}
 	for _, g := range cfg.Settings.Groups {
 		for _, cid := range g.CheckIDs {
 			groupByCheck[cid] = g
-			if g.CompareAgents {
-				compareAgents[cid] = true
-			}
 		}
 	}
 
@@ -624,13 +620,11 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 		return nil, err
 	}
 
-	compareCheckIDs := make([]int64, 0, len(compareAgents))
+	publishedIDs := make([]int64, 0, len(checks))
 	for _, c := range checks {
-		if compareAgents[c.ID] {
-			compareCheckIDs = append(compareCheckIDs, c.ID)
-		}
+		publishedIDs = append(publishedIDs, c.ID)
 	}
-	agentViewsByCheck, err := s.publicAgentViewsForChecks(ctx, compareCheckIDs, interval, rangeStart, rangeEnd)
+	agentViewsByCheck, err := s.publicAgentViewsForChecks(ctx, publishedIDs, interval, rangeStart, rangeEnd)
 	if err != nil {
 		return nil, err
 	}
@@ -655,12 +649,13 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 		if comp.DayStrip == nil {
 			comp.DayStrip = emptyHistoryStrip(interval, rangeStart, rangeEnd)
 		}
-		if agents := agentViewsByCheck[c.ID]; len(agents) >= 2 {
+		if agents := agentViewsByCheck[c.ID]; len(agents) >= 1 {
 			comp.Agents = agents
 		}
 		out.Components = append(out.Components, comp)
 	}
 
+	out.Locations = buildPublicLocations(out.Components, agentViewsByCheck)
 	out.Overall, out.OverallLabel, out.Message = rollupOverall(out.Components)
 
 	incs, err := s.publicIncidents(ctx, cfg.CheckIDs, 50)
@@ -694,7 +689,88 @@ func (s *Store) publicAgentViews(
 	return out, nil
 }
 
-// publicAgentViewsForChecks builds compare-agent strips for many checks with batched queries.
+// buildPublicLocations inverts check→agent views into location→checks for the public page.
+func buildPublicLocations(
+	components []models.PublicComponent,
+	agentViewsByCheck map[int64][]models.PublicAgentView,
+) []models.PublicLocation {
+	type locAcc struct {
+		id     int64
+		name   string
+		checks []models.PublicLocationCheck
+	}
+	order := make([]int64, 0)
+	byID := map[int64]*locAcc{}
+
+	for _, c := range components {
+		for _, a := range agentViewsByCheck[c.ID] {
+			acc, ok := byID[a.ID]
+			if !ok {
+				acc = &locAcc{id: a.ID, name: a.Name}
+				byID[a.ID] = acc
+				order = append(order, a.ID)
+			}
+			acc.checks = append(acc.checks, models.PublicLocationCheck{
+				ID:       c.ID,
+				Name:     c.Name,
+				Status:   a.Status,
+				State:    a.State,
+				DayStrip: a.DayStrip,
+			})
+		}
+	}
+
+	out := make([]models.PublicLocation, 0, len(order))
+	for _, id := range order {
+		acc := byID[id]
+		state := rollupLocationState(acc.checks)
+		out = append(out, models.PublicLocation{
+			ID:     acc.id,
+			Name:   acc.name,
+			State:  state,
+			Status: mapCheckStateToPublic(state),
+			Checks: acc.checks,
+		})
+	}
+	return out
+}
+
+func rollupLocationState(checks []models.PublicLocationCheck) string {
+	if len(checks) == 0 {
+		return models.StateUnknown
+	}
+	var down, warn, unknown, maint, up int
+	for _, c := range checks {
+		switch c.State {
+		case models.StateDown:
+			down++
+		case models.StateWarn:
+			warn++
+		case models.StateUp:
+			up++
+		case models.StateMaintenance:
+			maint++
+		default:
+			unknown++
+		}
+	}
+	switch {
+	case down > 0:
+		return models.StateDown
+	case warn > 0:
+		return models.StateWarn
+	case unknown > 0 && up == 0 && maint == 0:
+		return models.StateUnknown
+	case unknown > 0:
+		return models.StateWarn
+	case maint == len(checks):
+		return models.StateMaintenance
+	default:
+		return models.StateUp
+	}
+}
+
+// publicAgentViewsForChecks builds per-agent history strips for many checks with batched queries.
 // History strips are fetched once per distinct agent across the check set.
 func (s *Store) publicAgentViewsForChecks(
 	ctx context.Context,
