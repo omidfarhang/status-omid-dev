@@ -2,6 +2,8 @@
   "brand": "Status",
   "loading": "Loading…",
   "signingOut": "Signing out…",
+  "live": "Live",
+  "liveHint": "Updating every few seconds",
   "role": {
     "admin": "Admin",
     "viewer": "Viewer"
@@ -46,7 +48,6 @@
     "title": "Overview",
     "subtitle": "Live summary of checks, agents, and incidents.",
     "overallHealth": "Overall health",
-    "live": "Live",
     "health": {
       "loading": "Loading…",
       "none": "No checks configured",
@@ -93,7 +94,6 @@
   "agents": {
     "title": "Agents",
     "subtitle": "Local and remote checkers that run assigned monitors.",
-    "live": "Updating every few seconds",
     "add": "Add agent",
     "addFirst": "Add your first agent",
     "loading": "Loading…",
@@ -227,7 +227,6 @@
     "loading": "Loading…",
     "empty": "No checks yet.",
     "emptyFiltered": "No checks match these filters.",
-    "live": "Updating every few seconds",
     "filter": {
       "state": "State",
       "type": "Type",

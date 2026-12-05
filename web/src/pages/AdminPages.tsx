@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { LiveBadge } from "@/components/LiveBadge";
 import { MiniStatusStrip } from "@/components/MiniStatusStrip";
 import { PageHeader } from "@/components/PageHeader";
 import {
@@ -106,21 +107,7 @@ export function OverviewPage() {
       <PageHeader
         title={t("overview.title")}
         subtitle={t("overview.subtitle")}
-        action={
-          <span
-            className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] uppercase tracking-wide"
-            style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
-          >
-            <span className="relative flex h-2 w-2">
-              <span
-                className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60"
-                style={{ background: "var(--ok)" }}
-              />
-              <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: "var(--ok)" }} />
-            </span>
-            {t("overview.live")}
-          </span>
-        }
+        action={<LiveBadge />}
       />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 

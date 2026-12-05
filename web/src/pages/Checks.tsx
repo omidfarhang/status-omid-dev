@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { AssignmentBulkModal } from "@/components/AssignmentBulkModal";
+import { LiveBadge } from "@/components/LiveBadge";
 import { MiniStatusStrip } from "@/components/MiniStatusStrip";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
@@ -289,9 +290,7 @@ export function ChecksListPage() {
             ) : undefined
           }
         />
-        <span className="text-[11px]" style={{ color: "var(--fg-muted)" }}>
-          {t("checks.live")}
-        </span>
+        <LiveBadge />
       </div>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 

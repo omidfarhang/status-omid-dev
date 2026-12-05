@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { AssignmentBulkModal } from "@/components/AssignmentBulkModal";
 import { BrandAssetField } from "@/components/BrandAssetField";
+import { LiveBadge } from "@/components/LiveBadge";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import {
@@ -129,24 +130,6 @@ function LabelChips({ labelsJson }: { labelsJson?: string | null }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function LiveBadge({ label }: { label: string }) {
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] uppercase tracking-wide"
-      style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
-    >
-      <span className="relative flex h-2 w-2">
-        <span
-          className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60"
-          style={{ background: "var(--ok)" }}
-        />
-        <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: "var(--ok)" }} />
-      </span>
-      {label}
-    </span>
   );
 }
 
@@ -810,7 +793,7 @@ export function AgentsListPage() {
             ) : undefined
           }
         />
-        <LiveBadge label={t("agents.live")} />
+        <LiveBadge />
       </div>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
@@ -1323,7 +1306,7 @@ export function AgentDetailPage() {
             </div>
           }
         />
-        <LiveBadge label={t("agents.live")} />
+        <LiveBadge />
       </div>
 
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
