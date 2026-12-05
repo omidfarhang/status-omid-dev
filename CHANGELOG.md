@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-05
+
+### Added
+
+- Admin overview check table: mini status strips with the same window selector as the checks list; shared `MiniStatusStrip` component
+
+### Fixed
+
+- Multi-agent history strip buckets: some agents up / some down → `degraded` (warn) instead of treating any failure as a full incident; public and agent-local status pages render the warn color
+
 ## [1.5.3] - 2026-12-05
 
 ### Added
