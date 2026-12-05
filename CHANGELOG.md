@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.6] - 2026-12-05
+
 ### Added
 
 - Self-service Account profile: display name and email via `PATCH /api/me` (email read-only for SSO; uniqueness check for local accounts)
