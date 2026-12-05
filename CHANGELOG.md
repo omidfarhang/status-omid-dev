@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.5] - 2026-12-05
+
+### Added
+
+- Agents list live polling (~5s) for online/offline and last seen (same cadence as overview/checks)
+- Agents list summary strip: online / offline / outdated / total for the current page
+
+### Changed
+
+- Agents admin UX: richer list/detail/form/status-page layout with full en/fa localization for agent copy
+
 ## [1.5.4] - 2026-12-05
 
 ### Added
