@@ -1000,6 +1000,44 @@ type histAgg struct {
 	total     int
 	ok        int
 	incidents int
+	agents    map[int64]*agentHistAgg
+}
+
+type agentHistAgg struct {
+	total int
+	ok    int
+}
+
+// stripStatusFromAgg maps bucket aggregates to a day-strip status.
+// Check-level strips (multiple agents) use the same consensus as live state:
+// all up → operational, mixed → degraded, all down → incident.
+func stripStatusFromAgg(a *histAgg) string {
+	if a == nil {
+		return models.DayNoData
+	}
+	var up, down int
+	for _, ag := range a.agents {
+		if ag == nil || ag.total == 0 {
+			continue
+		}
+		if ag.ok == ag.total {
+			up++
+		} else {
+			down++
+		}
+	}
+	switch {
+	case up > 0 && down > 0:
+		return models.DayDegraded
+	case down > 0:
+		return models.DayIncident
+	case up > 0:
+		return models.DayOperational
+	case a.incidents > 0:
+		return models.DayIncident
+	default:
+		return models.DayNoData
+	}
 }
 
 const historyStripCellCap = 2200
@@ -1130,21 +1168,21 @@ func (s *Store) buildHistoryStrips(
 	}
 
 	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
-		SELECT check_id, %s AS bucket,
+		SELECT check_id, agent_id, %s AS bucket,
 		       COUNT(*), COALESCE(SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END), 0)
 		FROM results
 		WHERE check_id IN (%s) AND checked_at >= ? AND checked_at < ?%s
-		GROUP BY check_id, bucket
+		GROUP BY check_id, agent_id, bucket
 	`, bucketExpr, inClause, agentFilter), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var checkID int64
+		var checkID, agentIDRow int64
 		var bucket string
 		var total, ok int
-		if err := rows.Scan(&checkID, &bucket, &total, &ok); err != nil {
+		if err := rows.Scan(&checkID, &agentIDRow, &bucket, &total, &ok); err != nil {
 			return nil, err
 		}
 		key := normalizeBucketKey(bucket, interval)
@@ -1154,12 +1192,22 @@ func (s *Store) buildHistoryStrips(
 		}
 		a := m[key]
 		if a == nil {
-			a = &histAgg{}
+			a = &histAgg{agents: map[int64]*agentHistAgg{}}
 			m[key] = a
+		}
+		if a.agents == nil {
+			a.agents = map[int64]*agentHistAgg{}
 		}
 		// 5m/15m roll up multiple minute SQL buckets into one cell.
 		a.total += total
 		a.ok += ok
+		ag := a.agents[agentIDRow]
+		if ag == nil {
+			ag = &agentHistAgg{}
+			a.agents[agentIDRow] = ag
+		}
+		ag.total += total
+		ag.ok += ok
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1220,7 +1268,7 @@ func (s *Store) buildHistoryStrips(
 				key := bucketKey(d, interval)
 				a := m[key]
 				if a == nil {
-					a = &histAgg{}
+					a = &histAgg{agents: map[int64]*agentHistAgg{}}
 					m[key] = a
 				}
 				a.incidents++
@@ -1239,21 +1287,18 @@ func (s *Store) buildHistoryStrips(
 			if !ok {
 				continue
 			}
+			strip[i].Status = stripStatusFromAgg(a)
 			if a.incidents > 0 {
-				strip[i].Status = models.DayIncident
 				strip[i].IncidentCount = a.incidents
-			} else if a.total > 0 {
-				strip[i].Status = models.DayOperational
+			} else if strip[i].Status == models.DayIncident || strip[i].Status == models.DayDegraded {
+				fails := a.total - a.ok
+				if fails > 0 {
+					strip[i].IncidentCount = fails
+				}
 			}
 			if a.total > 0 {
 				pct := float64(a.ok) / float64(a.total) * 100
 				strip[i].UptimePct = &pct
-				if a.incidents == 0 && pct < 99 {
-					strip[i].Status = models.DayIncident
-					if strip[i].IncidentCount == 0 {
-						strip[i].IncidentCount = a.total - a.ok
-					}
-				}
 			}
 		}
 		out[checkID] = strip

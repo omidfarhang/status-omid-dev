@@ -87,7 +87,7 @@ export type SSOConfig = {
 
 export type PublicDayCell = {
   date: string;
-  status: "operational" | "incident" | "no_data" | string;
+  status: "operational" | "degraded" | "incident" | "no_data" | string;
   uptime_pct?: number;
   incident_count?: number;
 };

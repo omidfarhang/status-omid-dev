@@ -60,6 +60,8 @@ function dayColor(status: string): string {
   switch (status) {
     case "operational":
       return "var(--ok)";
+    case "degraded":
+      return "var(--warn)";
     case "incident":
       return "var(--danger)";
     default:
@@ -173,7 +175,9 @@ function HistoryStrip({
                   ? t("public.unknown")
                   : tip.cell.status === "incident"
                     ? `${t("overview.incidents")}${tip.cell.incident_count ? ` ×${tip.cell.incident_count}` : ""}`
-                    : t("public.operational")}
+                    : tip.cell.status === "degraded"
+                      ? t("public.degraded")
+                      : t("public.operational")}
                 {tip.cell.uptime_pct != null
                   ? ` · ${t("public.uptimePct", { pct: tip.cell.uptime_pct.toFixed(1) })}`
                   : ""}

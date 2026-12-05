@@ -5,6 +5,8 @@ function stripCellColor(status: string): string {
   switch (status) {
     case "operational":
       return "var(--ok)";
+    case "degraded":
+      return "var(--warn)";
     case "incident":
       return "var(--danger)";
     default:

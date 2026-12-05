@@ -471,6 +471,7 @@ const (
 // Day-strip cell statuses.
 const (
 	DayOperational = "operational"
+	DayDegraded    = "degraded" // some agents up, some down in the bucket
 	DayIncident    = "incident"
 	DayNoData      = "no_data"
 )
@@ -542,7 +543,7 @@ type StatusPageConfig struct {
 // Date is the bucket start (YYYY-MM-DD for daily; RFC3339 for finer intervals).
 type PublicDayCell struct {
 	Date          string   `json:"date"`
-	Status        string   `json:"status"` // operational | incident | no_data
+	Status        string   `json:"status"` // operational | degraded | incident | no_data
 	UptimePct     *float64 `json:"uptime_pct,omitempty"`
 	IncidentCount int      `json:"incident_count,omitempty"`
 }

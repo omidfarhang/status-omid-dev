@@ -205,6 +205,7 @@ h1 { font-size: 1.75rem; margin: 0 0 .35rem; letter-spacing: -0.02em; }
 .strip { display: flex; gap: 1px; margin-top: .45rem; overflow-x: auto; }
 .strip span { width: 4px; height: 22px; border-radius: 1px; flex-shrink: 0; background: color-mix(in oklab, var(--muted) 35%, transparent); }
 .strip span.ok { background: var(--ok); }
+.strip span.warn { background: var(--warn); }
 .strip span.bad { background: var(--danger); }
 .err { color: var(--danger); }
 </style>
@@ -262,7 +263,7 @@ async function load() {
     }
     const stripRow = (name, status, dayStrip) => {
       const cells = (dayStrip || []).map(d => {
-        const cls = d.status === "operational" ? "ok" : d.status === "incident" ? "bad" : "";
+        const cls = d.status === "operational" ? "ok" : d.status === "degraded" ? "warn" : d.status === "incident" ? "bad" : "";
         return '<span class="' + cls + '" title="' + d.date + '"></span>';
       }).join("");
       return '<div class="row"><div><div>' + escapeHtml(name) +
