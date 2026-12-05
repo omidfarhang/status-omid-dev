@@ -34,7 +34,7 @@ Features are split into **1.5.1** and **Later**. The 1.5.1 set is implemented in
 
 - Per-check interval, timeout, retries
 - Fail threshold: N consecutive failures → DOWN
-- Assign a check to one or more agents (multi-location)
+- Assign a check to one or more agents (multi-location); edit assignees from check or agent detail; bulk assign/detach from checks and agents lists
 - Agent-to-agent checks: pick source agent(s) and target agent on main; sources execute and report
 - Labels for grouping agents (reported on hello/heartbeat)
 

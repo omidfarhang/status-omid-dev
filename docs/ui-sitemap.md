@@ -53,9 +53,9 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/checks` | List all monitors; filters by state/type/agent; empty CTA “Create check” |
+| `/admin/checks` | List all monitors; filters by state/type/agent; empty CTA “Create check”; **multi-select + Assign/Detach agents** toolbar for bulk assignment |
 | `/admin/checks/new` | Create check: type, config, interval/thresholds, **multi-select agent assignment on the same form**; agent-to-agent and **HTTP chain** (ordered steps + extracts) are check types here (not their own nav items) |
-| `/admin/checks/:id` | Detail: rolled-up state, aggregated uptime history, **per-location** uptime charts + outcomes for each assigned agent (HTTP chain shows per-step outcomes), latency chart, incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
+| `/admin/checks/:id` | Detail: rolled-up state, **editable assigned agents**, aggregated uptime history, **per-location** uptime charts + outcomes for each assigned agent (HTTP chain shows per-step outcomes), latency chart, incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
 | `/admin/checks/:id/edit` | Edit config and assignments |
 
 **Mute:** on check detail, set a mute with an end time; muted checks do not page alerts and can show a maintenance-style state until the mute ends or is cleared.
@@ -70,9 +70,9 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/agents` | Inventory: online/offline, last seen, version; empty CTA “Add agent” |
+| `/admin/agents` | Inventory: online/offline, last seen, version; empty CTA “Add agent”; **multi-select + Assign/Detach checks** toolbar for bulk assignment |
 | `/admin/agents/new` | Name/labels, **control direction** (default main→agent) + control address, enrollment token + direction-aware install snippet |
-| `/admin/agents/:id` | Health, control direction/address, probe address, labels, assigned checks (reverse list), link to agent status-page settings |
+| `/admin/agents/:id` | Health, control direction/address, probe address, labels, **editable assigned checks**, link to agent status-page settings |
 | `/admin/agents/:id/edit` | Edit metadata / control direction & address / probe address / rotate token |
 | `/admin/agents/:id/status-page` | Optional agent-local status page: enable (default off), bind, title, refresh/history allowlist, which of this agent’s checks to show |
 
@@ -156,7 +156,7 @@ Same general idea, **scaled down**: overall summary, a single local location wra
 
 | Topic | Decision |
 |-------|----------|
-| Primary object | **Checks**; agents are inventory; assign on check create/edit; agent detail shows reverse assignments |
+| Primary object | **Checks**; agents are inventory; assign on check create/edit **and** via check/agent detail + list bulk actions |
 | Agent-to-agent | Check type inside New check—no top-level nav |
 | Overview density | Compact live summary + charts + problems + checks table |
 | Enrollment | Token + install snippet **and** link to full docs |
@@ -187,6 +187,7 @@ Accepted IA decisions that the current UI follows:
 | Q1 | Overview = dense live summary (still one composition, not a full ops wall) |
 | Q2 | Incident detail = both `/admin/incidents/:id` and highlight on check |
 | Q3 | Assignment on same create form |
+| Q8 | Lightweight assign/detach on check + agent detail; bulk assign/detach from both lists |
 | Q4 | Enrollment snippet plus docs link |
 | Q5 | Public at `/`, admin under `/admin` |
 | Q6 | Simple per-check mute with end time (plus scheduled maintenance calendar) |

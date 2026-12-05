@@ -1193,6 +1193,216 @@ func setAssignmentsTx(ctx context.Context, tx *db.Tx, checkID int64, agentIDs []
 	return nil
 }
 
+// SetCheckAssignments replaces the agent list for a single check.
+func (s *Store) SetCheckAssignments(ctx context.Context, checkID int64, agentIDs []int64) (*models.Check, error) {
+	agentIDs = uniqueIDs(agentIDs)
+	if len(agentIDs) == 0 {
+		return nil, fmt.Errorf("at least one agent assignment is required")
+	}
+	prev, err := s.GetCheck(ctx, checkID)
+	if err != nil {
+		return nil, err
+	}
+
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM check_assignments WHERE check_id = ?`, checkID); err != nil {
+		return nil, err
+	}
+	if err := setAssignmentsTx(ctx, tx, checkID, agentIDs); err != nil {
+		return nil, err
+	}
+	affected := uniqueIDs(append(append([]int64{}, prev.AgentIDs...), agentIDs...))
+	if err := bumpConfigVersionsTx(ctx, tx, affected); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.GetCheck(ctx, checkID)
+}
+
+// SetAgentAssignments replaces which checks are assigned to a single agent.
+// Detaching the last assignee of any check is rejected.
+func (s *Store) SetAgentAssignments(ctx context.Context, agentID int64, checkIDs []int64) (*models.Agent, error) {
+	checkIDs = uniqueIDs(checkIDs)
+	if _, err := s.GetAgent(ctx, agentID); err != nil {
+		return nil, err
+	}
+	for _, cid := range checkIDs {
+		if _, err := s.GetCheck(ctx, cid); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return nil, fmt.Errorf("check %d not found", cid)
+			}
+			return nil, err
+		}
+	}
+
+	prevCheckIDs, err := s.agentAssignedCheckIDs(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	desired := map[int64]struct{}{}
+	for _, id := range checkIDs {
+		desired[id] = struct{}{}
+	}
+	prevSet := map[int64]struct{}{}
+	for _, id := range prevCheckIDs {
+		prevSet[id] = struct{}{}
+	}
+
+	var toAdd, toRemove []int64
+	for _, id := range checkIDs {
+		if _, ok := prevSet[id]; !ok {
+			toAdd = append(toAdd, id)
+		}
+	}
+	for _, id := range prevCheckIDs {
+		if _, ok := desired[id]; !ok {
+			toRemove = append(toRemove, id)
+		}
+	}
+
+	if len(toRemove) > 0 {
+		byCheck, err := s.checkAgentIDsByCheckIDs(ctx, toRemove)
+		if err != nil {
+			return nil, err
+		}
+		for _, cid := range toRemove {
+			assignees := byCheck[cid]
+			if len(assignees) <= 1 {
+				return nil, fmt.Errorf("cannot detach agent from check %d: at least one agent assignment is required", cid)
+			}
+		}
+	}
+
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	for _, cid := range toAdd {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT OR IGNORE INTO check_assignments (check_id, agent_id) VALUES (?, ?)
+		`, cid, agentID); err != nil {
+			return nil, err
+		}
+	}
+	for _, cid := range toRemove {
+		if _, err := tx.ExecContext(ctx, `
+			DELETE FROM check_assignments WHERE check_id = ? AND agent_id = ?
+		`, cid, agentID); err != nil {
+			return nil, err
+		}
+	}
+	if err := bumpConfigVersionsTx(ctx, tx, []int64{agentID}); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.GetAgent(ctx, agentID)
+}
+
+// AssignmentOp is assign or detach for bulk updates.
+type AssignmentOp string
+
+const (
+	AssignmentOpAssign AssignmentOp = "assign"
+	AssignmentOpDetach AssignmentOp = "detach"
+)
+
+// BulkAssignments adds or removes the cartesian product of check_ids × agent_ids.
+func (s *Store) BulkAssignments(ctx context.Context, checkIDs, agentIDs []int64, op AssignmentOp) error {
+	checkIDs = uniqueIDs(checkIDs)
+	agentIDs = uniqueIDs(agentIDs)
+	if len(checkIDs) == 0 {
+		return fmt.Errorf("at least one check_id is required")
+	}
+	if len(agentIDs) == 0 {
+		return fmt.Errorf("at least one agent_id is required")
+	}
+	if op != AssignmentOpAssign && op != AssignmentOpDetach {
+		return fmt.Errorf("op must be assign or detach")
+	}
+
+	for _, aid := range agentIDs {
+		if _, err := s.GetAgent(ctx, aid); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return fmt.Errorf("agent %d not found", aid)
+			}
+			return err
+		}
+	}
+	for _, cid := range checkIDs {
+		if _, err := s.GetCheck(ctx, cid); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return fmt.Errorf("check %d not found", cid)
+			}
+			return err
+		}
+	}
+
+	if op == AssignmentOpDetach {
+		byCheck, err := s.checkAgentIDsByCheckIDs(ctx, checkIDs)
+		if err != nil {
+			return err
+		}
+		removeSet := map[int64]struct{}{}
+		for _, aid := range agentIDs {
+			removeSet[aid] = struct{}{}
+		}
+		for _, cid := range checkIDs {
+			remaining := 0
+			for _, aid := range byCheck[cid] {
+				if _, drop := removeSet[aid]; !drop {
+					remaining++
+				}
+			}
+			if remaining == 0 {
+				return fmt.Errorf("cannot detach: check %d would have no agents", cid)
+			}
+		}
+	}
+
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if op == AssignmentOpAssign {
+		for _, cid := range checkIDs {
+			for _, aid := range agentIDs {
+				if _, err := tx.ExecContext(ctx, `
+					INSERT OR IGNORE INTO check_assignments (check_id, agent_id) VALUES (?, ?)
+				`, cid, aid); err != nil {
+					return err
+				}
+			}
+		}
+	} else {
+		for _, cid := range checkIDs {
+			for _, aid := range agentIDs {
+				if _, err := tx.ExecContext(ctx, `
+					DELETE FROM check_assignments WHERE check_id = ? AND agent_id = ?
+				`, cid, aid); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if err := bumpConfigVersionsTx(ctx, tx, agentIDs); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func bumpConfigVersionsTx(ctx context.Context, tx *db.Tx, agentIDs []int64) error {
 	for _, aid := range uniqueIDs(agentIDs) {
 		if _, err := tx.ExecContext(ctx, `UPDATE agents SET config_version = config_version + 1 WHERE id = ?`, aid); err != nil {

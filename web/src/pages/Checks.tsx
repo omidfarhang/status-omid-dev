@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { AssignmentBulkModal } from "@/components/AssignmentBulkModal";
 import { PageHeader } from "@/components/PageHeader";
 import {
   CHECK_DETAIL_WINDOWS,
@@ -225,6 +226,10 @@ export function ChecksListPage() {
   const [typeFilter, setTypeFilter] = useState("");
   const [agentFilter, setAgentFilter] = useState("");
   const [stripWindow, setStripWindow] = useState<string>("60m");
+  const [selected, setSelected] = useState<number[]>([]);
+  const [bulkMode, setBulkMode] = useState<"assign" | "detach" | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
 
   const hasFilters = Boolean(stateFilter || typeFilter || agentFilter);
 
@@ -250,6 +255,7 @@ export function ChecksListPage() {
           if (!cancelled) {
             setChecks(list);
             setError(null);
+            setSelected((prev) => prev.filter((id) => list.some((c) => c.id === id)));
           }
         })
         .catch((e: Error) => {
@@ -265,6 +271,44 @@ export function ChecksListPage() {
 
   const field = "rounded-md border px-2.5 py-1 text-sm";
   const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+
+  const agentName = (id: number) => agents.find((a) => a.id === id)?.name ?? `#${id}`;
+
+  function toggleRow(id: number) {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function toggleAll() {
+    if (!checks) return;
+    const ids = checks.map((c) => c.id);
+    setSelected((prev) => (ids.every((id) => prev.includes(id)) ? [] : ids));
+  }
+
+  async function runBulk(agentIds: number[]) {
+    if (!bulkMode || selected.length === 0) return;
+    setBulkBusy(true);
+    setBulkError(null);
+    try {
+      await api.bulkAssignments({
+        check_ids: selected,
+        agent_ids: agentIds,
+        op: bulkMode,
+      });
+      const list = await api.listChecks({
+        state: stateFilter || undefined,
+        type: typeFilter || undefined,
+        agent_id: agentFilter ? Number(agentFilter) : undefined,
+        window: stripWindow,
+      });
+      setChecks(list);
+      setSelected([]);
+      setBulkMode(null);
+    } catch (e) {
+      setBulkError(e instanceof Error ? e.message : "bulk assignment failed");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -378,6 +422,45 @@ export function ChecksListPage() {
         </label>
       </div>
 
+      {isAdmin && selected.length > 0 ? (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <span style={{ color: "var(--fg-muted)" }}>{selected.length} selected</span>
+          <button
+            type="button"
+            className="rounded-md px-2.5 py-1 font-medium"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+            onClick={() => {
+              setBulkError(null);
+              setBulkMode("assign");
+            }}
+          >
+            Assign agents
+          </button>
+          <button
+            type="button"
+            className="rounded-md border px-2.5 py-1"
+            style={{ borderColor: "var(--border)" }}
+            onClick={() => {
+              setBulkError(null);
+              setBulkMode("detach");
+            }}
+          >
+            Detach agents
+          </button>
+          <button
+            type="button"
+            className="text-xs underline-offset-2 hover:underline"
+            style={{ color: "var(--fg-muted)" }}
+            onClick={() => setSelected([])}
+          >
+            Clear
+          </button>
+        </div>
+      ) : null}
+
       {!checks ? (
         <p style={{ color: "var(--fg-muted)" }}>{t("checks.loading")}</p>
       ) : checks.length === 0 ? (
@@ -401,6 +484,16 @@ export function ChecksListPage() {
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
               <tr className="text-[11px] uppercase tracking-wide">
+                {isAdmin ? (
+                  <th className="px-3 py-2 font-medium">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all checks"
+                      checked={checks.length > 0 && checks.every((c) => selected.includes(c.id))}
+                      onChange={toggleAll}
+                    />
+                  </th>
+                ) : null}
                 <th className="px-3 py-2 font-medium">{t("checks.cols.name")}</th>
                 <th className="px-3 py-2 font-medium">{t("checks.cols.type")}</th>
                 <th className="px-3 py-2 font-medium">{t("checks.cols.state")}</th>
@@ -416,6 +509,16 @@ export function ChecksListPage() {
                   className="border-t transition-colors hover:bg-[color-mix(in_oklab,var(--bg-elevated)_70%,transparent)]"
                   style={{ borderColor: "var(--border)" }}
                 >
+                  {isAdmin ? (
+                    <td className="px-3 py-1.5">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${c.name}`}
+                        checked={selected.includes(c.id)}
+                        onChange={() => toggleRow(c.id)}
+                      />
+                    </td>
+                  ) : null}
                   <td className="px-3 py-1.5">
                     <Link to={`/admin/checks/${c.id}`} className="font-medium hover:underline">
                       {c.name}
@@ -431,13 +534,36 @@ export function ChecksListPage() {
                     <MiniStatusStrip cells={c.status_strip ?? []} />
                   </td>
                   <td className="px-3 py-1.5 tabular-nums">{c.interval_sec}s</td>
-                  <td className="px-3 py-1.5 tabular-nums">{c.agent_ids?.length ?? 0}</td>
+                  <td className="px-3 py-1.5 text-xs" style={{ color: "var(--fg-muted)" }}>
+                    {(c.agent_ids ?? []).length === 0
+                      ? "—"
+                      : (c.agent_ids ?? []).map(agentName).join(", ")}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      {bulkMode ? (
+        <AssignmentBulkModal
+          title={bulkMode === "assign" ? "Assign agents" : "Detach agents"}
+          subtitle={`${selected.length} check${selected.length === 1 ? "" : "s"} selected`}
+          items={agents.map((a) => ({
+            id: a.id,
+            label: a.name,
+            hint: a.slug === "local" ? "built-in" : a.online ? "online" : "offline",
+          }))}
+          confirmLabel={bulkMode === "assign" ? "Assign" : "Detach"}
+          busy={bulkBusy}
+          error={bulkError}
+          onClose={() => {
+            if (!bulkBusy) setBulkMode(null);
+          }}
+          onConfirm={runBulk}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1821,6 +1947,7 @@ function uptimeFromHistory(history: HistoryBucket[]): { pct: number; total: numb
 
 export function CheckDetailPage() {
   const { t } = useTranslation();
+  const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const highlightIncident = Number(searchParams.get("incident") || 0) || null;
@@ -1834,11 +1961,14 @@ export function CheckDetailPage() {
   const [customToLocal, setCustomToLocal] = useState(() => toLocalInputValue(new Date()));
   const [appliedCustom, setAppliedCustom] = useState<{ from: string; to: string } | null>(null);
   const [detail, setDetail] = useState<CheckDetail | null>(null);
+  const [agents, setAgents] = useState<Agent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [muteUntilLocal, setMuteUntilLocal] = useState(() =>
     toLocalInputValue(new Date(Date.now() + 2 * 3600_000)),
   );
   const [muteBusy, setMuteBusy] = useState(false);
+  const [assignBusy, setAssignBusy] = useState(false);
+  const [assignDraft, setAssignDraft] = useState<number[] | null>(null);
 
   const rangeQuery = customActive && appliedCustom ? appliedCustom : undefined;
   const activeWindowLabel =
@@ -1869,6 +1999,13 @@ export function CheckDetailPage() {
   }
 
   useEffect(() => {
+    api
+      .listAgents()
+      .then(setAgents)
+      .catch(() => setAgents([]));
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     const load = () =>
       api
@@ -1891,6 +2028,24 @@ export function CheckDetailPage() {
     if (!confirm("Delete this check?")) return;
     await api.deleteCheck(checkId);
     navigate("/admin/checks");
+  }
+
+  async function saveAssignments() {
+    if (!assignDraft || assignDraft.length === 0) {
+      setError("At least one agent assignment is required");
+      return;
+    }
+    setAssignBusy(true);
+    setError(null);
+    try {
+      await api.setCheckAssignments(checkId, assignDraft);
+      setDetail(await reloadDetail());
+      setAssignDraft(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "assignment update failed");
+    } finally {
+      setAssignBusy(false);
+    }
   }
 
   async function onMute() {
@@ -2044,6 +2199,101 @@ export function CheckDetailPage() {
           </button>
         ))}
       </div>
+
+      <section
+        className="rounded-2xl border p-4"
+        style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              Assigned agents
+            </h2>
+            <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+              Agents that run this check. At least one is required.
+            </p>
+          </div>
+          {isAdmin && assignDraft == null ? (
+            <button
+              type="button"
+              className="rounded-md border px-3 py-1.5 text-sm"
+              style={{ borderColor: "var(--border)" }}
+              onClick={() => setAssignDraft([...(check.agent_ids ?? [])])}
+            >
+              Edit
+            </button>
+          ) : null}
+        </div>
+        {assignDraft == null ? (
+          <ul className="mt-3 flex flex-wrap gap-2 text-sm">
+            {(check.agent_ids ?? []).length === 0 ? (
+              <li style={{ color: "var(--fg-muted)" }}>None</li>
+            ) : (
+              (check.agent_ids ?? []).map((aid) => {
+                const a = agents.find((x) => x.id === aid);
+                return (
+                  <li key={aid}>
+                    <Link
+                      to={`/admin/agents/${aid}`}
+                      className="rounded-md border px-2.5 py-1 hover:underline"
+                      style={{ borderColor: "var(--border)" }}
+                    >
+                      {a?.name ?? `#${aid}`}
+                    </Link>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        ) : (
+          <div className="mt-3 space-y-3">
+            <div className="space-y-2">
+              {agents.map((a) => (
+                <label key={a.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={assignDraft.includes(a.id)}
+                    onChange={() =>
+                      setAssignDraft((prev) => {
+                        const cur = prev ?? [];
+                        return cur.includes(a.id) ? cur.filter((x) => x !== a.id) : [...cur, a.id];
+                      })
+                    }
+                  />
+                  <span>
+                    {a.name}
+                    {a.slug === "local" ? (
+                      <span className="ml-2 text-xs" style={{ color: "var(--fg-muted)" }}>
+                        built-in
+                      </span>
+                    ) : null}
+                  </span>
+                </label>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={assignBusy || assignDraft.length === 0}
+                className="rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-60"
+                style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+                onClick={() => void saveAssignments()}
+              >
+                {assignBusy ? "Saving…" : "Save assignments"}
+              </button>
+              <button
+                type="button"
+                disabled={assignBusy}
+                className="rounded-md border px-3 py-1.5 text-sm"
+                style={{ borderColor: "var(--border)" }}
+                onClick={() => setAssignDraft(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
 
       <section>
         <div className="flex flex-wrap items-end justify-between gap-3">

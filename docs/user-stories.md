@@ -128,10 +128,12 @@ Acceptance criteria use Given / When / Then. Stories describe **1.5.1** behavior
 **Acceptance**
 
 - **Given** agents A and B are online  
-- **When** I assign the same check to both  
+- **When** I assign the same check to both (create/edit form, check detail, agent detail, or list bulk actions)  
 - **Then** both report results  
 - **And** the UI can show per-agent outcome  
-- **And** if A goes offline, B’s results still update overall state per product rules
+- **And** if A goes offline, B’s results still update overall state per product rules  
+- **And** I can detach an agent without opening the full check edit form  
+- **And** detaching the last assignee of a check is rejected
 
 ### US-10 — Offline agent yields unknown
 

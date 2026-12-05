@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { AssignmentBulkModal } from "@/components/AssignmentBulkModal";
 import { BrandAssetField } from "@/components/BrandAssetField";
 import { PageHeader } from "@/components/PageHeader";
 import {
@@ -368,14 +369,53 @@ function AgentForm({
 export function AgentsListPage() {
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [agents, setAgents] = useState<Agent[] | null>(null);
+  const [checks, setChecks] = useState<Check[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [bulkMode, setBulkMode] = useState<"assign" | "detach" | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
 
   useEffect(() => {
-    api
-      .listAgents()
-      .then(setAgents)
+    Promise.all([api.listAgents(), api.listChecks()])
+      .then(([agentList, checkList]) => {
+        setAgents(agentList);
+        setChecks(checkList);
+      })
       .catch((e: Error) => setError(e.message));
   }, []);
+
+  function toggleRow(id: number) {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function toggleAll() {
+    if (!agents) return;
+    const ids = agents.map((a) => a.id);
+    setSelected((prev) => (ids.every((id) => prev.includes(id)) ? [] : ids));
+  }
+
+  async function runBulk(checkIds: number[]) {
+    if (!bulkMode || selected.length === 0) return;
+    setBulkBusy(true);
+    setBulkError(null);
+    try {
+      await api.bulkAssignments({
+        check_ids: checkIds,
+        agent_ids: selected,
+        op: bulkMode,
+      });
+      const [agentList, checkList] = await Promise.all([api.listAgents(), api.listChecks()]);
+      setAgents(agentList);
+      setChecks(checkList);
+      setSelected([]);
+      setBulkMode(null);
+    } catch (e) {
+      setBulkError(e instanceof Error ? e.message : "bulk assignment failed");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -395,6 +435,46 @@ export function AgentsListPage() {
         }
       />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+
+      {isAdmin && selected.length > 0 ? (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <span style={{ color: "var(--fg-muted)" }}>{selected.length} selected</span>
+          <button
+            type="button"
+            className="rounded-md px-2.5 py-1 font-medium"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+            onClick={() => {
+              setBulkError(null);
+              setBulkMode("assign");
+            }}
+          >
+            Assign checks
+          </button>
+          <button
+            type="button"
+            className="rounded-md border px-2.5 py-1"
+            style={{ borderColor: "var(--border)" }}
+            onClick={() => {
+              setBulkError(null);
+              setBulkMode("detach");
+            }}
+          >
+            Detach checks
+          </button>
+          <button
+            type="button"
+            className="text-xs underline-offset-2 hover:underline"
+            style={{ color: "var(--fg-muted)" }}
+            onClick={() => setSelected([])}
+          >
+            Clear
+          </button>
+        </div>
+      ) : null}
+
       {!agents ? (
         <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
       ) : agents.length === 0 ? (
@@ -418,6 +498,16 @@ export function AgentsListPage() {
           <table className="w-full min-w-[560px] text-left text-sm">
             <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
               <tr>
+                {isAdmin ? (
+                  <th className="px-4 py-3 font-medium">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all agents"
+                      checked={agents.length > 0 && agents.every((a) => selected.includes(a.id))}
+                      onChange={toggleAll}
+                    />
+                  </th>
+                ) : null}
                 <th className="px-4 py-3 font-medium">Name</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Version</th>
@@ -428,6 +518,16 @@ export function AgentsListPage() {
             <tbody>
               {agents.map((a) => (
                 <tr key={a.id} className="border-t" style={{ borderColor: "var(--border)" }}>
+                  {isAdmin ? (
+                    <td className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${a.name}`}
+                        checked={selected.includes(a.id)}
+                        onChange={() => toggleRow(a.id)}
+                      />
+                    </td>
+                  ) : null}
                   <td className="px-4 py-3">
                     <Link to={`/admin/agents/${a.id}`} className="font-medium hover:underline">
                       {a.name}
@@ -452,6 +552,25 @@ export function AgentsListPage() {
           </table>
         </div>
       )}
+
+      {bulkMode ? (
+        <AssignmentBulkModal
+          title={bulkMode === "assign" ? "Assign checks" : "Detach checks"}
+          subtitle={`${selected.length} agent${selected.length === 1 ? "" : "s"} selected`}
+          items={checks.map((c) => ({
+            id: c.id,
+            label: c.name,
+            hint: c.type,
+          }))}
+          confirmLabel={bulkMode === "assign" ? "Assign" : "Detach"}
+          busy={bulkBusy}
+          error={bulkError}
+          onClose={() => {
+            if (!bulkBusy) setBulkMode(null);
+          }}
+          onConfirm={runBulk}
+        />
+      ) : null}
     </div>
   );
 }
@@ -590,6 +709,7 @@ export function AgentEditPage() {
 
 export function AgentDetailPage() {
   const { t } = useTranslation();
+  const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const { id: idParam } = useParams();
   const navigate = useNavigate();
   const id = Number(idParam);
@@ -599,6 +719,9 @@ export function AgentDetailPage() {
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rotating, setRotating] = useState(false);
+  const [assignBusy, setAssignBusy] = useState(false);
+  const [assignDraft, setAssignDraft] = useState<number[] | null>(null);
+  const [checkFilter, setCheckFilter] = useState("");
 
   useEffect(() => {
     if (!id) return;
@@ -634,6 +757,22 @@ export function AgentDetailPage() {
     navigate("/admin/agents");
   }
 
+  async function saveAssignments() {
+    if (!assignDraft) return;
+    setAssignBusy(true);
+    setError(null);
+    try {
+      const a = await api.setAgentAssignments(id, assignDraft);
+      setAgent(a);
+      setAssignDraft(null);
+      setCheckFilter("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "assignment update failed");
+    } finally {
+      setAssignBusy(false);
+    }
+  }
+
   if (error && !agent) return <p style={{ color: "var(--danger)" }}>{error}</p>;
   if (!agent) return <p style={{ color: "var(--fg-muted)" }}>Loading…</p>;
 
@@ -642,6 +781,11 @@ export function AgentDetailPage() {
     id: cid,
     name: checks.find((c) => c.id === cid)?.name,
   }));
+  const filteredChecks = checks.filter((c) => {
+    const q = checkFilter.trim().toLowerCase();
+    if (!q) return true;
+    return c.name.toLowerCase().includes(q) || c.type.toLowerCase().includes(q);
+  });
 
   return (
     <div className="space-y-6">
@@ -768,17 +912,101 @@ export function AgentDetailPage() {
           <dd className="mt-1 font-medium font-mono text-sm">{agent.labels_json || "{}"}</dd>
         </div>
         <div className="sm:col-span-2">
-          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Assigned checks
-          </dt>
-          <dd className="mt-1 font-medium">
-            {assigned.length === 0
-              ? "None"
-              : assigned.map((c) => (
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+              Assigned checks
+            </dt>
+            {isAdmin && assignDraft == null ? (
+              <button
+                type="button"
+                className="rounded-md border px-2.5 py-1 text-xs"
+                style={{ borderColor: "var(--border)" }}
+                onClick={() => setAssignDraft([...(agent.assigned_check_ids ?? [])])}
+              >
+                Edit
+              </button>
+            ) : null}
+          </div>
+          <dd className="mt-2 font-medium">
+            {assignDraft == null ? (
+              assigned.length === 0 ? (
+                <span style={{ color: "var(--fg-muted)" }}>None</span>
+              ) : (
+                assigned.map((c) => (
                   <Link key={c.id} to={`/admin/checks/${c.id}`} className="mr-3 hover:underline">
                     {c.name ?? `#${c.id}`}
                   </Link>
-                ))}
+                ))
+              )
+            ) : (
+              <div className="space-y-3 font-normal">
+                <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
+                  Detaching the last agent from a check is blocked. Save replaces this agent&apos;s
+                  assignment list.
+                </p>
+                <input
+                  type="search"
+                  className="w-full max-w-md rounded-md border px-2.5 py-1.5 text-sm"
+                  style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+                  placeholder="Filter checks…"
+                  value={checkFilter}
+                  onChange={(e) => setCheckFilter(e.target.value)}
+                />
+                <div className="max-h-64 space-y-1 overflow-y-auto rounded-md border p-2" style={{ borderColor: "var(--border)" }}>
+                  {filteredChecks.length === 0 ? (
+                    <p className="py-2 text-center text-sm" style={{ color: "var(--fg-muted)" }}>
+                      No checks match.
+                    </p>
+                  ) : (
+                    filteredChecks.map((c) => (
+                      <label key={c.id} className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={assignDraft.includes(c.id)}
+                          onChange={() =>
+                            setAssignDraft((prev) => {
+                              const cur = prev ?? [];
+                              return cur.includes(c.id)
+                                ? cur.filter((x) => x !== c.id)
+                                : [...cur, c.id];
+                            })
+                          }
+                        />
+                        <span>
+                          {c.name}
+                          <span className="ml-2 text-xs uppercase" style={{ color: "var(--fg-muted)" }}>
+                            {c.type}
+                          </span>
+                        </span>
+                      </label>
+                    ))
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={assignBusy}
+                    className="rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-60"
+                    style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+                    onClick={() => void saveAssignments()}
+                  >
+                    {assignBusy ? "Saving…" : "Save assignments"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={assignBusy}
+                    className="rounded-md border px-3 py-1.5 text-sm"
+                    style={{ borderColor: "var(--border)" }}
+                    onClick={() => {
+                      setAssignDraft(null);
+                      setCheckFilter("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
           </dd>
         </div>
       </dl>

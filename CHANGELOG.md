@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Lightweight assign/detach APIs (`PUT /api/checks/{id}/assignments`, `PUT /api/agents/{id}/assignments`, `POST /api/assignments`) plus admin UI: edit assignees on check/agent detail; multi-select bulk assign/detach on both lists
 - Public status payload `locations[]`: checks grouped by agent (location), each with a per-location history strip (including single-agent assignments)
 - Check detail `stats.locations`: standalone per-location uptime history charts alongside the aggregated series
 

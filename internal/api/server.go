@@ -136,14 +136,18 @@ func (s *Server) NewRouter() http.Handler {
 				r.Post("/checks", s.HandleCreateCheck)
 				r.Put("/checks/{id}", s.HandleUpdateCheck)
 				r.Delete("/checks/{id}", s.HandleDeleteCheck)
+				r.Put("/checks/{id}/assignments", s.HandlePutCheckAssignments)
 				r.Post("/checks/{id}/mute", s.HandleMuteCheck)
 				r.Delete("/checks/{id}/mute", s.HandleUnmuteCheck)
 
 				r.Post("/agents", s.HandleCreateAgent)
 				r.Patch("/agents/{id}", s.HandleUpdateAgent)
+				r.Put("/agents/{id}/assignments", s.HandlePutAgentAssignments)
 				r.Post("/agents/{id}/rotate-token", s.HandleRotateAgentToken)
 				r.Put("/agents/{id}/status-page", s.HandlePutAgentStatusPage)
 				r.Delete("/agents/{id}", s.HandleDeleteAgent)
+
+				r.Post("/assignments", s.HandleBulkAssignments)
 
 				r.Post("/incidents/{id}/updates", s.HandlePostIncidentUpdate)
 

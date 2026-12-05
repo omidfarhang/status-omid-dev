@@ -785,6 +785,11 @@ export const api = {
     request<Check>(`/api/checks/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteCheck: (id: number) =>
     request<{ status: string }>(`/api/checks/${id}`, { method: "DELETE" }),
+  setCheckAssignments: (id: number, agentIds: number[]) =>
+    request<Check>(`/api/checks/${id}/assignments`, {
+      method: "PUT",
+      body: JSON.stringify({ agent_ids: agentIds }),
+    }),
   muteCheck: (id: number, muteUntil: string) =>
     request<CheckDetail>(`/api/checks/${id}/mute`, {
       method: "POST",
@@ -798,6 +803,16 @@ export const api = {
     request<Agent>("/api/agents", { method: "POST", body: JSON.stringify(body) }),
   updateAgent: (id: number, body: AgentInput) =>
     request<Agent>(`/api/agents/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  setAgentAssignments: (id: number, checkIds: number[]) =>
+    request<Agent>(`/api/agents/${id}/assignments`, {
+      method: "PUT",
+      body: JSON.stringify({ check_ids: checkIds }),
+    }),
+  bulkAssignments: (body: { check_ids: number[]; agent_ids: number[]; op: "assign" | "detach" }) =>
+    request<{ status: string }>("/api/assignments", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   rotateAgentToken: (id: number) =>
     request<Agent>(`/api/agents/${id}/rotate-token`, { method: "POST" }),
   deleteAgent: (id: number) =>

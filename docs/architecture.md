@@ -142,7 +142,7 @@ Both directions prefer WebSocket and fall back to HTTP. Message kinds and config
 
 ## Check execution model
 
-1. Admin creates a check on main and assigns it to **one or more** agents (including local).
+1. Admin creates a check on main and assigns it to **one or more** agents (including local). Assignments can also change via `PUT /api/checks/{id}/assignments`, `PUT /api/agents/{id}/assignments`, or `POST /api/assignments` (bulk assign/detach) without rewriting the full check.
 2. Scheduler/config publisher includes the check in each assignee’s config version.
 3. Agent persists the assigned config in its local DB and runs the probe on its interval.
 4. Agent writes each result to the local DB, then reports to main (or queues if disconnected).
