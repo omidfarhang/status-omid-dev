@@ -120,6 +120,93 @@ func TestChangePasswordAndSettings(t *testing.T) {
 	}
 }
 
+func TestUpdateMe(t *testing.T) {
+	h, st := newTestServerWithStore(t)
+	cookie := bootstrapAdmin(t, h)
+	ctx := context.Background()
+
+	// Happy path: local user updates display name + email.
+	body := bytes.NewBufferString(`{"display_name":"Admin User","email":"admin@example.com"}`)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPatch, "/api/me", body)
+	addSession(req, cookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update me status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var me map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &me)
+	if me["display_name"] != "Admin User" {
+		t.Fatalf("display_name = %#v", me["display_name"])
+	}
+	if me["email"] != "admin@example.com" {
+		t.Fatalf("email = %#v", me["email"])
+	}
+
+	// Create another local user with a unique email.
+	body = bytes.NewBufferString(`{"username":"other","password":"password1234","role":"viewer","email":"other@example.com"}`)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/users", body)
+	addSession(req, cookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create other: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Duplicate email rejected.
+	body = bytes.NewBufferString(`{"email":"Other@example.com"}`)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPatch, "/api/me", body)
+	addSession(req, cookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for duplicate email, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Invalid email rejected.
+	body = bytes.NewBufferString(`{"email":"not-an-email"}`)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPatch, "/api/me", body)
+	addSession(req, cookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid email, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// SSO users cannot change email.
+	_, err := st.DB.ExecContext(ctx, `
+		UPDATE users SET auth_provider = 'oidc', external_subject = 'sso-sub-1' WHERE username = 'admin'
+	`)
+	if err != nil {
+		t.Fatalf("mark admin as SSO: %v", err)
+	}
+	body = bytes.NewBufferString(`{"email":"new@example.com"}`)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPatch, "/api/me", body)
+	addSession(req, cookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for SSO email change, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "identity provider") {
+		t.Fatalf("expected IdP message, got %s", rec.Body.String())
+	}
+
+	// SSO users can still update display name.
+	body = bytes.NewBufferString(`{"display_name":"SSO Admin"}`)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPatch, "/api/me", body)
+	addSession(req, cookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("SSO display name update status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &me)
+	if me["display_name"] != "SSO Admin" {
+		t.Fatalf("display_name after SSO update = %#v", me["display_name"])
+	}
+}
+
 func TestRetentionPrune(t *testing.T) {
 	h, st := newTestServerWithStore(t)
 	cookie := bootstrapAdmin(t, h)

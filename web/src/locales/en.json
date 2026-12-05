@@ -466,5 +466,78 @@
       "recurrenceUntil": "Recurrence until must be after start.",
       "recurrenceUntilInvalid": "Recurrence until must be a valid date-time."
     }
+  },
+  "account": {
+    "title": "Personal settings",
+    "subtitle": "Profile, theme, password, and two-factor authentication.",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "menuLabel": "Personal settings",
+    "profile": {
+      "title": "Profile",
+      "username": "Username",
+      "role": "Role",
+      "provider": "Sign-in provider",
+      "displayName": "Display name",
+      "email": "Email",
+      "emailSsoHint": "Email is managed by your identity provider.",
+      "save": "Save profile",
+      "saveFailed": "Failed to save profile"
+    },
+    "preferences": {
+      "title": "Preferences",
+      "theme": "Theme",
+      "themeSystem": "System",
+      "themeLight": "Light",
+      "themeDark": "Dark",
+      "save": "Save preferences",
+      "saveFailed": "Failed to save preferences",
+      "viewPublic": "View public page"
+    },
+    "password": {
+      "title": "Change password",
+      "current": "Current password",
+      "new": "New password",
+      "confirm": "Confirm new password",
+      "hint": "At least 12 characters, with a letter and a number",
+      "update": "Update password",
+      "updating": "Updating…",
+      "updated": "Password updated",
+      "mismatch": "New passwords do not match",
+      "failed": "Password change failed",
+      "ssoOnly": "This account uses SSO and has no local password. Two-factor for password login does not apply; rely on your IdP MFA."
+    },
+    "mfa": {
+      "title": "Two-factor authentication",
+      "subtitle": "Required at password sign-in when TOTP or a passkey is enrolled. SSO users keep using IdP MFA.",
+      "totpTitle": "Authenticator app (TOTP)",
+      "totpEnabled": "Enabled (Google Authenticator, Authy, etc.)",
+      "totpDisabled": "Not enabled",
+      "setup": "Set up",
+      "disable": "Disable",
+      "qrAlt": "TOTP QR code",
+      "enterCode": "Enter code from app",
+      "confirm": "Confirm",
+      "cancel": "Cancel",
+      "confirmPassword": "Confirm with your password",
+      "passwordRequired": "Enter your password to continue",
+      "passkeysTitle": "Passkeys",
+      "noPasskeys": "No passkeys registered.",
+      "passkeyName": "Name",
+      "addPasskey": "Add passkey",
+      "remove": "Remove",
+      "recoveryLeft": "Recovery codes left: {{count}}",
+      "regenerate": "Regenerate recovery codes",
+      "recoverySaveNow": "Save these recovery codes now — they won’t be shown again.",
+      "copyCodes": "Copy codes",
+      "copied": "Copied",
+      "codesSaved": "I’ve saved them",
+      "totpStartFailed": "Failed to start TOTP setup",
+      "invalidCode": "Invalid code",
+      "actionFailed": "Action failed",
+      "passkeyCancelled": "Passkey registration was cancelled",
+      "passkeyFailed": "Passkey registration failed",
+      "copyFailed": "Could not copy to clipboard"
+    }
   }
 }

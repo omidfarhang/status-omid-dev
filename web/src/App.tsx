@@ -5,7 +5,8 @@ import { AdminShell } from "@/components/AdminShell";
 import { api, type MeResponse, type User } from "@/lib/api";
 import { useFavicon } from "@/lib/branding";
 import { applyTheme, loadStoredTheme } from "@/lib/theme";
-import { AccountPage, OverviewPage, SettingsPage } from "@/pages/AdminPages";
+import { OverviewPage, SettingsPage } from "@/pages/AdminPages";
+import { AccountPage } from "@/pages/Account";
 import { TeamsPage, UserEditPage, UsersPage } from "@/pages/UsersTeams";
 import { StatusPageAdmin, StatusPagesList } from "@/pages/StatusPage";
 import {

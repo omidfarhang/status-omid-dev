@@ -50,7 +50,8 @@ Features are split into **1.5.5** and **Later**. The 1.5.5 set is implemented in
 - Agent health view (connectivity and version)
 - Per-check **mute** with end time (suppresses alert paging while muted; UI can show maintenance-style state)
 - **Maintenance windows calendar** (`/admin/maintenance`): one-shot or recurring (daily/weekly/monthly) windows with timezone and check selection; auto mute/unmute; coexists with ad-hoc mute; public status shows scheduled maintenance for affected components
-- Light / dark theme preference in admin (synced with account settings)
+- Theme preference (system / light / dark) in admin (synced with account settings)
+- Self-service **Account** profile: display name and email (email managed by IdP for SSO users)
 - **i18n:** English + Persian (`fa`, RTL); locale switcher on admin chrome and public status page
 
 ### Alerts
@@ -100,6 +101,7 @@ Rules:
 - Optional **teams** with membership; checks/agents may be owned by a team (unowned = visible to all signed-in users)
 - SSO via **OIDC** and/or **SAML** (Settings → SSO); JIT user provisioning; OIDC email-link / email persist only when `email_verified`; optional disable of local password login
 - Password change from Account (local accounts) rotates the session and revokes other sessions; admin password reset also clears sessions; passwords require 12+ characters with a letter and a number; login is rate-limited per IP and locked out per account after repeated failures; cookie-authenticated API mutations require CSRF; public status, main `/agent`, and inbound agent-control rate limits
+- Self-service profile update via `PATCH /api/me` (display name; email for local accounts with uniqueness check)
 - Local **2FA** for password users: **TOTP** (Google Authenticator / Authy) and **passkeys** (WebAuthn); recovery codes; required after password at login when enrolled (SSO path relies on IdP MFA)
 - Agent enrollment tokens (shown at create/rotate; hashed at rest)
 - TLS at **host nginx** (see [deploy.md](deploy.md))

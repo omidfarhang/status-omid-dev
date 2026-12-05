@@ -229,6 +229,26 @@ type UpdateUserInput struct {
 	Password    *string // optional password reset (admin)
 }
 
+// EmailTakenByOther reports whether another user already has this email (case-insensitive).
+// Empty email is never considered taken.
+func (s *Store) EmailTakenByOther(ctx context.Context, email string, excludeUserID int64) (bool, error) {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return false, nil
+	}
+	var id int64
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT id FROM users WHERE lower(email) = lower(?) AND id != ? LIMIT 1
+	`, email, excludeUserID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // UpdateUser applies admin edits to a user.
 func (s *Store) UpdateUser(ctx context.Context, id int64, in UpdateUserInput) (*models.User, error) {
 	u, err := s.GetUserByID(ctx, id)

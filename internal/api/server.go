@@ -119,6 +119,7 @@ func (s *Server) NewRouter() http.Handler {
 			r.Get("/users/{id}", s.HandleGetUser)
 
 			// Self-service (any authenticated role; password only when local hash exists).
+			r.Patch("/me", s.HandleUpdateMe)
 			r.Post("/me/password", s.HandleChangePassword)
 			r.Get("/me/2fa", s.HandleGetMFAStatus)
 			r.Post("/me/2fa/totp/begin", s.HandleTOTPBegin)

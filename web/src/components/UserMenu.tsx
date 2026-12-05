@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { IconLogout, IconUser } from "@/components/icons";
 import type { User } from "@/lib/api";
@@ -22,6 +23,7 @@ function initialsFor(user: User): string {
 }
 
 export function UserMenu({ user }: Props) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const menu = usePresence(open);
@@ -135,7 +137,7 @@ export function UserMenu({ user }: Props) {
                 }}
               >
                 <IconUser size={16} />
-                Personal settings
+                {t("account.menuLabel")}
               </button>
               <button
                 type="button"

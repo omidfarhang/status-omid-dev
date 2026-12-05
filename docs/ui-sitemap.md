@@ -113,7 +113,8 @@ Not a second top-level “agent status” nav item—agent page config stays und
 
 ### Account — `/admin/account`
 
-- Theme preference (light / dark)
+- Profile: display name + email (email read-only for SSO); username / role / provider shown read-only
+- Theme preference (system / light / dark)
 - Password change (local accounts)
 - Local 2FA: enroll/disable TOTP, manage passkeys, regenerate recovery codes
 

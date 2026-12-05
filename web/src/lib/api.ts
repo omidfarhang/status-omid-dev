@@ -690,6 +690,8 @@ export const api = {
   ) => request<Team>(`/api/teams/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   deleteTeam: (id: number) =>
     request<{ status: string }>(`/api/teams/${id}`, { method: "DELETE" }),
+  updateMe: (body: { display_name?: string; email?: string }) =>
+    request<User>("/api/me", { method: "PATCH", body: JSON.stringify(body) }),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ status: string }>("/api/me/password", {
       method: "POST",

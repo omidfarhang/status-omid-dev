@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"net/mail"
 	"strings"
 
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
@@ -238,6 +239,72 @@ func (s *Server) HandleMe(w http.ResponseWriter, r *http.Request) {
 		NeedsSetup:    false,
 		Authenticated: true,
 	})
+}
+
+type updateMeRequest struct {
+	DisplayName *string `json:"display_name"`
+	Email       *string `json:"email"`
+}
+
+// HandleUpdateMe patches the authenticated user's display name and/or email.
+func (s *Server) HandleUpdateMe(w http.ResponseWriter, r *http.Request) {
+	u, ok := UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	var req updateMeRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	if req.DisplayName == nil && req.Email == nil {
+		writeError(w, http.StatusBadRequest, "display_name or email is required")
+		return
+	}
+
+	in := auth.UpdateUserInput{}
+	if req.DisplayName != nil {
+		trimmed := strings.TrimSpace(*req.DisplayName)
+		in.DisplayName = &trimmed
+	}
+	if req.Email != nil {
+		if u.AuthProvider != "" && u.AuthProvider != models.AuthProviderLocal {
+			writeError(w, http.StatusBadRequest, "email is managed by your identity provider")
+			return
+		}
+		trimmed := strings.TrimSpace(*req.Email)
+		if trimmed != "" {
+			if _, err := mail.ParseAddress(trimmed); err != nil {
+				writeError(w, http.StatusBadRequest, "invalid email address")
+				return
+			}
+			if !strings.EqualFold(trimmed, u.Email) {
+				taken, err := s.Auth.EmailTakenByOther(r.Context(), trimmed, u.ID)
+				if err != nil {
+					writeError(w, http.StatusInternalServerError, "failed to check email")
+					return
+				}
+				if taken {
+					writeError(w, http.StatusBadRequest, "email is already in use")
+					return
+				}
+			}
+		}
+		in.Email = &trimmed
+	}
+
+	updated, err := s.Auth.UpdateUser(r.Context(), u.ID, in)
+	if errors.Is(err, auth.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
 }
 
 type changePasswordRequest struct {
