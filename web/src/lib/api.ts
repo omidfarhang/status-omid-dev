@@ -1,3 +1,10 @@
+export type Page<T> = {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
 export type User = {
   id: number;
   username: string;
@@ -636,7 +643,13 @@ export const api = {
   getSSOConfig: () => request<SSOConfig>("/api/settings/sso"),
   putSSOConfig: (body: SSOConfig) =>
     request<SSOConfig>("/api/settings/sso", { method: "PUT", body: JSON.stringify(body) }),
-  listUsers: () => request<User[]>("/api/users"),
+  listUsers: (params?: { limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
+    const qs = q.toString();
+    return request<Page<User>>(`/api/users${qs ? `?${qs}` : ""}`);
+  },
   getUser: (id: number) => request<User>(`/api/users/${id}`),
   createUser: (body: {
     username: string;
@@ -658,7 +671,13 @@ export const api = {
   ) => request<User>(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   deleteUser: (id: number) =>
     request<{ status: string }>(`/api/users/${id}`, { method: "DELETE" }),
-  listTeams: () => request<Team[]>("/api/teams"),
+  listTeams: (params?: { limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
+    const qs = q.toString();
+    return request<Page<Team>>(`/api/teams${qs ? `?${qs}` : ""}`);
+  },
   createTeam: (body: { name: string; description?: string; member_ids?: number[] }) =>
     request<Team>("/api/teams", { method: "POST", body: JSON.stringify(body) }),
   updateTeam: (
@@ -719,7 +738,13 @@ export const api = {
   getStatusPage: () => request<StatusPageConfig>("/api/status-page"),
   putStatusPage: (body: StatusPageInput) =>
     request<StatusPageConfig>("/api/status-page", { method: "PUT", body: JSON.stringify(body) }),
-  listStatusPages: () => request<StatusPageConfig[]>("/api/status-pages"),
+  listStatusPages: (params?: { limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
+    const qs = q.toString();
+    return request<Page<StatusPageConfig>>(`/api/status-pages${qs ? `?${qs}` : ""}`);
+  },
   getStatusPageById: (id: number) => request<StatusPageConfig>(`/api/status-pages/${id}`),
   createStatusPage: (body: StatusPageInput) =>
     request<StatusPageConfig>("/api/status-pages", { method: "POST", body: JSON.stringify(body) }),
@@ -755,14 +780,18 @@ export const api = {
     type?: string;
     agent_id?: number;
     window?: string;
+    limit?: number;
+    offset?: number;
   }) => {
     const q = new URLSearchParams();
     if (params?.state) q.set("state", params.state);
     if (params?.type) q.set("type", params.type);
     if (params?.agent_id) q.set("agent_id", String(params.agent_id));
     if (params?.window) q.set("window", params.window);
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
     const qs = q.toString();
-    return request<Check[]>(`/api/checks${qs ? `?${qs}` : ""}`);
+    return request<Page<Check>>(`/api/checks${qs ? `?${qs}` : ""}`);
   },
   createCheck: (body: CheckInput) =>
     request<Check>("/api/checks", { method: "POST", body: JSON.stringify(body) }),
@@ -797,7 +826,13 @@ export const api = {
     }),
   unmuteCheck: (id: number) =>
     request<CheckDetail>(`/api/checks/${id}/mute`, { method: "DELETE" }),
-  listAgents: () => request<Agent[]>("/api/agents"),
+  listAgents: (params?: { limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
+    const qs = q.toString();
+    return request<Page<Agent>>(`/api/agents${qs ? `?${qs}` : ""}`);
+  },
   getAgent: (id: number) => request<Agent>(`/api/agents/${id}`),
   createAgent: (body: AgentInput) =>
     request<Agent>("/api/agents", { method: "POST", body: JSON.stringify(body) }),
@@ -824,13 +859,21 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
-  listIncidents: (params?: { status?: string; check_id?: number; agent_id?: number }) => {
+  listIncidents: (params?: {
+    status?: string;
+    check_id?: number;
+    agent_id?: number;
+    limit?: number;
+    offset?: number;
+  }) => {
     const q = new URLSearchParams();
     if (params?.status) q.set("status", params.status);
     if (params?.check_id) q.set("check_id", String(params.check_id));
     if (params?.agent_id) q.set("agent_id", String(params.agent_id));
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
     const qs = q.toString();
-    return request<Incident[]>(`/api/incidents${qs ? `?${qs}` : ""}`);
+    return request<Page<Incident>>(`/api/incidents${qs ? `?${qs}` : ""}`);
   },
   getIncident: (id: number) => request<IncidentDetail>(`/api/incidents/${id}`),
   postIncidentUpdate: (id: number, body: { status: string; message?: string }) =>
@@ -838,7 +881,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  listAlertChannels: () => request<AlertChannel[]>("/api/alerts/channels"),
+  listAlertChannels: (params?: { limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
+    const qs = q.toString();
+    return request<Page<AlertChannel>>(`/api/alerts/channels${qs ? `?${qs}` : ""}`);
+  },
   createAlertChannel: (body: { type: string; name: string; config: Record<string, unknown> }) =>
     request<AlertChannel>("/api/alerts/channels", { method: "POST", body: JSON.stringify(body) }),
   updateAlertChannel: (
@@ -855,7 +904,13 @@ export const api = {
     request<{ status: string; detail?: string }>(`/api/alerts/channels/${id}/test`, {
       method: "POST",
     }),
-  listAlertRules: () => request<AlertRule[]>("/api/alerts/rules"),
+  listAlertRules: (params?: { limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
+    const qs = q.toString();
+    return request<Page<AlertRule>>(`/api/alerts/rules${qs ? `?${qs}` : ""}`);
+  },
   createAlertRule: (body: {
     name: string;
     triggers: string[];
@@ -876,16 +931,29 @@ export const api = {
     request<AlertRule>(`/api/alerts/rules/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteAlertRule: (id: number) =>
     request<{ status: string }>(`/api/alerts/rules/${id}`, { method: "DELETE" }),
-  listAlertEvents: (params?: { limit?: number; status?: string; channel_id?: number; rule_id?: number }) => {
+  listAlertEvents: (params?: {
+    limit?: number;
+    offset?: number;
+    status?: string;
+    channel_id?: number;
+    rule_id?: number;
+  }) => {
     const q = new URLSearchParams();
     if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
     if (params?.status) q.set("status", params.status);
     if (params?.channel_id != null) q.set("channel_id", String(params.channel_id));
     if (params?.rule_id != null) q.set("rule_id", String(params.rule_id));
     const qs = q.toString();
-    return request<AlertEvent[]>(`/api/alerts/events${qs ? `?${qs}` : ""}`);
+    return request<Page<AlertEvent>>(`/api/alerts/events${qs ? `?${qs}` : ""}`);
   },
-  listMaintenanceWindows: () => request<MaintenanceWindow[]>("/api/maintenance-windows"),
+  listMaintenanceWindows: (params?: { limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
+    const qs = q.toString();
+    return request<Page<MaintenanceWindow>>(`/api/maintenance-windows${qs ? `?${qs}` : ""}`);
+  },
   getMaintenanceWindow: (id: number) =>
     request<MaintenanceWindow>(`/api/maintenance-windows/${id}`),
   createMaintenanceWindow: (body: MaintenanceWindowInput) =>

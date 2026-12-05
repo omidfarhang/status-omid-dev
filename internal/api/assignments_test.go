@@ -25,8 +25,10 @@ func TestAssignmentEndpoints(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/api/agents", nil)
 	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
-	var agents []map[string]any
-	_ = json.Unmarshal(rec.Body.Bytes(), &agents)
+	agents := decodePage[map[string]any](t, rec.Body.Bytes()).Items
+	if len(agents) == 0 {
+		t.Fatal("expected agents")
+	}
 	localID := int64(agents[0]["id"].(float64))
 
 	payload, _ := json.Marshal(map[string]any{

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
+import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import { api, type Agent, type Check, type Incident, type IncidentDetail } from "@/lib/api";
 
@@ -20,13 +21,15 @@ export function IncidentsListPage() {
   const [checks, setChecks] = useState<Check[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [incidents, setIncidents] = useState<Incident[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([api.listChecks(), api.listAgents()])
       .then(([c, a]) => {
-        setChecks(c);
-        setAgents(a);
+        setChecks(c.items);
+        setAgents(a.items);
       })
       .catch(() => {
         /* filters optional */
@@ -34,15 +37,26 @@ export function IncidentsListPage() {
   }, []);
 
   useEffect(() => {
+    setOffset(0);
+  }, [status, checkId, agentId]);
+
+  useEffect(() => {
     let cancelled = false;
+    setIncidents(null);
     api
       .listIncidents({
         status: status || undefined,
         check_id: checkId ? Number(checkId) : undefined,
         agent_id: agentId ? Number(agentId) : undefined,
+        limit: ADMIN_PAGE_SIZE,
+        offset,
       })
-      .then((list) => {
-        if (!cancelled) setIncidents(list);
+      .then((page) => {
+        if (!cancelled) {
+          setIncidents(page.items);
+          setTotal(page.total);
+          setError(null);
+        }
       })
       .catch((e: Error) => {
         if (!cancelled) setError(e.message);
@@ -50,7 +64,7 @@ export function IncidentsListPage() {
     return () => {
       cancelled = true;
     };
-  }, [status, checkId, agentId]);
+  }, [status, checkId, agentId, offset]);
 
   const field = "rounded-md border px-3 py-1.5 text-sm";
   const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
@@ -76,7 +90,9 @@ export function IncidentsListPage() {
               background: status === opt.value ? "var(--accent)" : "var(--bg-elevated)",
               color: status === opt.value ? "var(--accent-fg)" : "inherit",
             }}
-            onClick={() => setStatus(opt.value)}
+            onClick={() => {
+              setStatus(opt.value);
+            }}
           >
             {opt.label}
           </button>
@@ -175,6 +191,15 @@ export function IncidentsListPage() {
           </table>
         </div>
       )}
+
+      {incidents && incidents.length > 0 ? (
+        <Pagination
+          total={total}
+          limit={ADMIN_PAGE_SIZE}
+          offset={offset}
+          onOffsetChange={setOffset}
+        />
+      ) : null}
     </div>
   );
 }

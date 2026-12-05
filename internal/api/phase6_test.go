@@ -400,10 +400,7 @@ func TestMultiStatusPagesAPI(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list status=%d", rec.Code)
 	}
-	var list []models.StatusPageConfig
-	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
-		t.Fatal(err)
-	}
+	list := decodePage[models.StatusPageConfig](t, rec.Body.Bytes()).Items
 	if len(list) < 2 {
 		t.Fatalf("expected >=2 pages, got %d", len(list))
 	}

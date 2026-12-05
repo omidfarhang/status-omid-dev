@@ -6,34 +6,23 @@ import (
 	"strings"
 
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
-	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
 // HandleListTeams lists teams. Admins see all; others see memberships only.
+// Optional limit/offset paginate; omit limit for the full accessible set.
 func (s *Server) HandleListTeams(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Auth.ListTeams(r.Context())
+	limit, offset := parsePageParams(r)
+	f := auth.ListTeamsFilter{Limit: limit, Offset: offset}
+	if u, ok := UserFromContext(r.Context()); ok && !u.IsAdmin() {
+		f.RestrictID = true
+		f.OnlyIDs = u.TeamIDs
+	}
+	list, total, err := s.Auth.ListTeams(r.Context(), f)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list teams")
 		return
 	}
-	u, _ := UserFromContext(r.Context())
-	if u != nil && !u.IsAdmin() {
-		filtered := make([]models.Team, 0)
-		memberOf := map[int64]struct{}{}
-		for _, id := range u.TeamIDs {
-			memberOf[id] = struct{}{}
-		}
-		for _, t := range list {
-			if _, ok := memberOf[t.ID]; ok {
-				filtered = append(filtered, t)
-			}
-		}
-		list = filtered
-	}
-	if list == nil {
-		list = []models.Team{}
-	}
-	writeJSON(w, http.StatusOK, list)
+	writePage(w, list, total, limit, offset)
 }
 
 // HandleGetTeam returns one team.

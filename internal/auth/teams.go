@@ -11,13 +11,53 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
-// ListTeams returns all teams with member ids.
-func (s *Store) ListTeams(ctx context.Context) ([]models.Team, error) {
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, name, description, created_at FROM teams ORDER BY lower(name)
-	`)
+// ListTeamsFilter pages and optionally scopes teams to a membership set.
+type ListTeamsFilter struct {
+	Limit      int
+	Offset     int
+	OnlyIDs    []int64 // when non-nil, restrict to these team ids (viewer membership)
+	RestrictID bool    // when true, OnlyIDs filter applies (even if empty → no teams)
+}
+
+func (s *Store) ListTeams(ctx context.Context, f ListTeamsFilter) ([]models.Team, int, error) {
+	if f.Offset < 0 {
+		f.Offset = 0
+	}
+	if f.Limit < 0 {
+		f.Limit = 0
+	}
+	if f.Limit > 200 {
+		f.Limit = 200
+	}
+
+	where := ` WHERE 1=1`
+	args := []any{}
+	if f.RestrictID {
+		if len(f.OnlyIDs) == 0 {
+			return []models.Team{}, 0, nil
+		}
+		placeholders := make([]string, len(f.OnlyIDs))
+		for i, id := range f.OnlyIDs {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		where += ` AND id IN (` + strings.Join(placeholders, ",") + `)`
+	}
+
+	var total int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM teams`+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	listArgs := append([]any{}, args...)
+	q := `SELECT id, name, description, created_at FROM teams` + where + ` ORDER BY lower(name)`
+	if f.Limit > 0 {
+		q += ` LIMIT ? OFFSET ?`
+		listArgs = append(listArgs, f.Limit, f.Offset)
+	}
+	rows, err := s.DB.QueryContext(ctx, q, listArgs...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -25,21 +65,24 @@ func (s *Store) ListTeams(ctx context.Context) ([]models.Team, error) {
 	for rows.Next() {
 		t, err := scanTeam(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, *t)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	if out == nil {
+		out = []models.Team{}
 	}
 	for i := range out {
 		ids, err := s.teamMemberIDs(ctx, out[i].ID)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out[i].MemberIDs = ids
 	}
-	return out, nil
+	return out, total, nil
 }
 
 // GetTeam loads a team by id.

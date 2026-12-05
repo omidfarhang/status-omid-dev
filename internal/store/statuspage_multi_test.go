@@ -124,7 +124,7 @@ func TestMultiStatusPagesSlugHostAndDefault(t *testing.T) {
 	if err := st.DeleteStatusPage(ctx, def.ID); err != nil {
 		t.Fatal(err)
 	}
-	list, err := st.ListStatusPages(ctx)
+	list, _, err := st.ListStatusPages(ctx, ListStatusPagesFilter{})
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list after delete = %#v err=%v", list, err)
 	}

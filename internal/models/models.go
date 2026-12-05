@@ -628,6 +628,29 @@ type PublicStatus struct {
 	GeneratedAt          time.Time                 `json:"generated_at"`
 }
 
+// Page is a paginated list envelope for admin list APIs.
+type Page[T any] struct {
+	Items  []T `json:"items"`
+	Total  int `json:"total"`
+	Limit  int `json:"limit"`
+	Offset int `json:"offset"`
+}
+
+// NewPage builds a page envelope. When requestedLimit <= 0 (unlimited), Limit equals Total.
+func NewPage[T any](items []T, total, requestedLimit, offset int) Page[T] {
+	if items == nil {
+		items = []T{}
+	}
+	limit := requestedLimit
+	if limit <= 0 {
+		limit = total
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	return Page[T]{Items: items, Total: total, Limit: limit, Offset: offset}
+}
+
 // Overview is the admin overview payload.
 type Overview struct {
 	ChecksUp          int             `json:"checks_up"`

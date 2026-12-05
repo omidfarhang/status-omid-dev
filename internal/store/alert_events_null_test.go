@@ -37,7 +37,7 @@ func TestInsertAlertEventNullRuleID(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("ruleValid=%v ruleID=%#v", ruleValid, ruleID)
-	list, err := st.ListAlertEvents(ctx, store.ListAlertEventsFilter{Limit: 5})
+	list, _, err := st.ListAlertEvents(ctx, store.ListAlertEventsFilter{Limit: 5})
 	if err != nil {
 		t.Fatal(err)
 	}

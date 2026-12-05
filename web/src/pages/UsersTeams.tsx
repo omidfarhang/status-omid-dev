@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } f
 import { createPortal } from "react-dom";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { IconMoreVertical } from "@/components/icons";
+import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import { api, type Team, type User } from "@/lib/api";
 import { computeMenuPosition, type MenuCoords } from "@/lib/menuPosition";
@@ -208,6 +209,8 @@ function UserRowMenu({
 export function UsersPage() {
   const { user: me, isAdmin } = useOutletContext<Ctx>();
   const [users, setUsers] = useState<User[]>([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -216,14 +219,15 @@ export function UsersPage() {
   const [busy, setBusy] = useState(false);
 
   async function refresh() {
-    const list = await api.listUsers();
-    setUsers(list);
+    const page = await api.listUsers({ limit: ADMIN_PAGE_SIZE, offset });
+    setUsers(page.items);
+    setTotal(page.total);
   }
 
   useEffect(() => {
     if (!isAdmin) return;
     refresh().catch((e: Error) => setError(e.message));
-  }, [isAdmin]);
+  }, [isAdmin, offset]);
 
   if (!isAdmin) {
     return <p style={{ color: "var(--danger)" }}>Admin role required.</p>;
@@ -357,6 +361,15 @@ export function UsersPage() {
           </tbody>
         </table>
       </div>
+
+      {users.length > 0 ? (
+        <Pagination
+          total={total}
+          limit={ADMIN_PAGE_SIZE}
+          offset={offset}
+          onOffsetChange={setOffset}
+        />
+      ) : null}
     </div>
   );
 }
@@ -562,6 +575,8 @@ export function UserEditPage() {
 export function TeamsPage() {
   const { isAdmin } = useOutletContext<Ctx>();
   const [teams, setTeams] = useState<Team[]>([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [users, setUsers] = useState<User[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -570,14 +585,18 @@ export function TeamsPage() {
   const [busy, setBusy] = useState(false);
 
   async function refresh() {
-    const [t, u] = await Promise.all([api.listTeams(), isAdmin ? api.listUsers() : Promise.resolve([])]);
-    setTeams(t);
-    setUsers(u);
+    const [teamPage, userPage] = await Promise.all([
+      api.listTeams({ limit: ADMIN_PAGE_SIZE, offset }),
+      isAdmin ? api.listUsers() : Promise.resolve({ items: [] as User[] }),
+    ]);
+    setTeams(teamPage.items);
+    setTotal(teamPage.total);
+    setUsers(userPage.items);
   }
 
   useEffect(() => {
     refresh().catch((e: Error) => setError(e.message));
-  }, [isAdmin]);
+  }, [isAdmin, offset]);
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
@@ -685,6 +704,15 @@ export function TeamsPage() {
           ))
         )}
       </div>
+
+      {teams.length > 0 ? (
+        <Pagination
+          total={total}
+          limit={ADMIN_PAGE_SIZE}
+          offset={offset}
+          onOffsetChange={setOffset}
+        />
+      ) : null}
     </div>
   );
 }

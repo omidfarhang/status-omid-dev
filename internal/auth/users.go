@@ -95,12 +95,35 @@ func (s *Store) GetUserByExternalSubject(ctx context.Context, provider, subject 
 }
 
 // ListUsers returns all users ordered by username.
-func (s *Store) ListUsers(ctx context.Context) ([]models.User, error) {
-	rows, err := s.DB.QueryContext(ctx,
-		`SELECT `+userSelectCols+` FROM users ORDER BY lower(username)`,
-	)
+// ListUsersFilter pages the users list.
+type ListUsersFilter struct {
+	Limit  int
+	Offset int
+}
+
+func (s *Store) ListUsers(ctx context.Context, f ListUsersFilter) ([]models.User, int, error) {
+	if f.Offset < 0 {
+		f.Offset = 0
+	}
+	if f.Limit < 0 {
+		f.Limit = 0
+	}
+	if f.Limit > 200 {
+		f.Limit = 200
+	}
+	var total int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	q := `SELECT ` + userSelectCols + ` FROM users ORDER BY lower(username)`
+	args := []any{}
+	if f.Limit > 0 {
+		q += ` LIMIT ? OFFSET ?`
+		args = append(args, f.Limit, f.Offset)
+	}
+	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -108,18 +131,21 @@ func (s *Store) ListUsers(ctx context.Context) ([]models.User, error) {
 	for rows.Next() {
 		u, err := scanUser(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, *u)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	if out == nil {
+		out = []models.User{}
 	}
 	for i := range out {
 		_ = s.attachTeamIDs(ctx, &out[i])
 		_ = s.attachMFAFlags(ctx, &out[i])
 	}
-	return out, nil
+	return out, total, nil
 }
 
 // CreateUserInput is used when an admin creates a local account.

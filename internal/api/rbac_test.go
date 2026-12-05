@@ -201,8 +201,7 @@ func TestTeamsACL(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("alice list checks: %d", rec.Code)
 	}
-	var checks []models.Check
-	_ = json.Unmarshal(rec.Body.Bytes(), &checks)
+	checks := decodePage[models.Check](t, rec.Body.Bytes()).Items
 	names := map[string]bool{}
 	for _, c := range checks {
 		names[c.Name] = true
@@ -252,8 +251,7 @@ func TestTeamsACL(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("alice incidents: %d", rec.Code)
 	}
-	var incs []models.Incident
-	_ = json.Unmarshal(rec.Body.Bytes(), &incs)
+	incs := decodePage[models.Incident](t, rec.Body.Bytes()).Items
 	seenTeam, seenSecret := false, false
 	for _, inc := range incs {
 		if inc.ID == teamInc.ID {
@@ -303,8 +301,7 @@ func TestTeamsACL(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("alice maintenance list: %d", rec.Code)
 	}
-	var wins []models.MaintenanceWindow
-	_ = json.Unmarshal(rec.Body.Bytes(), &wins)
+	wins := decodePage[models.MaintenanceWindow](t, rec.Body.Bytes()).Items
 	byID := map[int64]models.MaintenanceWindow{}
 	for _, w := range wins {
 		byID[w.ID] = w

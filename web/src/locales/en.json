@@ -37,6 +37,11 @@
     "en": "English",
     "fa": "فارسی"
   },
+  "pagination": {
+    "showing": "Showing {{from}}–{{to}} of {{total}}",
+    "prev": "Previous",
+    "next": "Next"
+  },
   "overview": {
     "title": "Overview",
     "subtitle": "Live summary of checks, agents, and incidents.",

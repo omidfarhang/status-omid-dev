@@ -61,7 +61,7 @@ func TestSeedDemoIdempotent(t *testing.T) {
 		t.Fatalf("alert events = %d, want >= 3", first.AlertEvents)
 	}
 
-	checks, err := st.ListChecks(ctx, store.ListChecksFilter{})
+	checks, _, err := st.ListChecks(ctx, store.ListChecksFilter{})
 	if err != nil {
 		t.Fatalf("list checks: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestSeedDemoIdempotent(t *testing.T) {
 		}
 	}
 
-	pages, err := st.ListStatusPages(ctx)
+	pages, _, err := st.ListStatusPages(ctx, store.ListStatusPagesFilter{})
 	if err != nil {
 		t.Fatalf("list status pages: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestSeedDemoIdempotent(t *testing.T) {
 	if len(pub.ScheduledMaintenance) < 1 {
 		t.Fatal("expected scheduled maintenance on public page")
 	}
-	windows, err := st.ListMaintenanceWindows(ctx)
+	windows, _, err := st.ListMaintenanceWindows(ctx, store.ListMaintenanceWindowsFilter{})
 	if err != nil {
 		t.Fatalf("list maintenance: %v", err)
 	}
@@ -144,14 +144,14 @@ func TestSeedDemoIdempotent(t *testing.T) {
 		t.Fatalf("day strip data days = %d, want denser history", stripDaysWithData)
 	}
 
-	open, err := st.ListIncidents(ctx, store.ListIncidentsFilter{Status: models.IncidentOpen, Limit: 10})
+	open, _, err := st.ListIncidents(ctx, store.ListIncidentsFilter{Status: models.IncidentOpen, Limit: 10})
 	if err != nil {
 		t.Fatalf("list open incidents: %v", err)
 	}
 	if len(open) < 1 {
 		t.Fatal("expected at least one open incident")
 	}
-	resolved, err := st.ListIncidents(ctx, store.ListIncidentsFilter{Status: models.IncidentResolved, Limit: 10})
+	resolved, _, err := st.ListIncidents(ctx, store.ListIncidentsFilter{Status: models.IncidentResolved, Limit: 10})
 	if err != nil {
 		t.Fatalf("list resolved incidents: %v", err)
 	}
@@ -159,21 +159,21 @@ func TestSeedDemoIdempotent(t *testing.T) {
 		t.Fatal("expected at least one resolved incident")
 	}
 
-	channels, err := st.ListAlertChannels(ctx)
+	channels, _, err := st.ListAlertChannels(ctx, store.ListAlertChannelsFilter{})
 	if err != nil {
 		t.Fatalf("list alert channels: %v", err)
 	}
 	if len(channels) < 2 {
 		t.Fatalf("alert channels = %d, want >= 2", len(channels))
 	}
-	rules, err := st.ListAlertRules(ctx)
+	rules, _, err := st.ListAlertRules(ctx, store.ListAlertRulesFilter{})
 	if err != nil {
 		t.Fatalf("list alert rules: %v", err)
 	}
 	if len(rules) < 2 {
 		t.Fatalf("alert rules = %d, want >= 2", len(rules))
 	}
-	events, err := st.ListAlertEvents(ctx, store.ListAlertEventsFilter{Limit: 20})
+	events, _, err := st.ListAlertEvents(ctx, store.ListAlertEventsFilter{Limit: 20})
 	if err != nil {
 		t.Fatalf("list alert events: %v", err)
 	}
@@ -189,7 +189,7 @@ func TestSeedDemoIdempotent(t *testing.T) {
 		t.Fatal("second seed should skip")
 	}
 
-	checks2, err := st.ListChecks(ctx, store.ListChecksFilter{})
+	checks2, _, err := st.ListChecks(ctx, store.ListChecksFilter{})
 	if err != nil {
 		t.Fatalf("list checks after re-seed: %v", err)
 	}
@@ -244,7 +244,7 @@ func TestSeedDemoRepairsStatusPage(t *testing.T) {
 	if res.Channels < 2 || res.Rules < 2 || res.AlertEvents < 3 {
 		t.Fatalf("repair alerts = channels=%d rules=%d events=%d", res.Channels, res.Rules, res.AlertEvents)
 	}
-	pages, err := st.ListStatusPages(ctx)
+	pages, _, err := st.ListStatusPages(ctx, store.ListStatusPagesFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,21 +258,21 @@ func TestSeedDemoRepairsStatusPage(t *testing.T) {
 	if len(cfg.CheckIDs) != 1 || cfg.CheckIDs[0] != c.ID {
 		t.Fatalf("status page check_ids = %#v", cfg.CheckIDs)
 	}
-	windows, err := st.ListMaintenanceWindows(ctx)
+	windows, _, err := st.ListMaintenanceWindows(ctx, store.ListMaintenanceWindowsFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(windows) < 3 {
 		t.Fatalf("maintenance after repair = %d, want >= 3", len(windows))
 	}
-	channels, err := st.ListAlertChannels(ctx)
+	channels, _, err := st.ListAlertChannels(ctx, store.ListAlertChannelsFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(channels) < 2 {
 		t.Fatalf("alert channels after repair = %d, want >= 2", len(channels))
 	}
-	rules, err := st.ListAlertRules(ctx)
+	rules, _, err := st.ListAlertRules(ctx, store.ListAlertRulesFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}

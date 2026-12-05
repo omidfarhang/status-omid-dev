@@ -72,7 +72,7 @@ func (s *Server) reevaluateMaintenanceChecks(r *http.Request, w *models.Maintena
 	}
 	ids := w.CheckIDs
 	if len(ids) == 0 {
-		list, err := s.Store.ListChecks(r.Context(), store.ListChecksFilter{})
+		list, _, err := s.Store.ListChecks(r.Context(), store.ListChecksFilter{})
 		if err != nil {
 			return
 		}
@@ -87,8 +87,15 @@ func (s *Server) reevaluateMaintenanceChecks(r *http.Request, w *models.Maintena
 }
 
 // HandleListMaintenanceWindows lists scheduled windows.
+// Optional limit/offset paginate; omit limit for the full accessible set (calendar).
 func (s *Server) HandleListMaintenanceWindows(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.ListMaintenanceWindows(r.Context())
+	limit, offset := parsePageParams(r)
+	f := store.ListMaintenanceWindowsFilter{Limit: limit, Offset: offset}
+	if u, ok := UserFromContext(r.Context()); ok && !u.IsAdmin() {
+		f.ApplyTeamACL = true
+		f.TeamIDs = u.TeamIDs
+	}
+	list, total, err := s.Store.ListMaintenanceWindows(r.Context(), f)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list maintenance windows")
 		return
@@ -98,10 +105,7 @@ func (s *Server) HandleListMaintenanceWindows(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusInternalServerError, "failed to list maintenance windows")
 		return
 	}
-	if list == nil {
-		list = []models.MaintenanceWindow{}
-	}
-	writeJSON(w, http.StatusOK, list)
+	writePage(w, list, total, limit, offset)
 }
 
 // HandleGetMaintenanceWindow returns one window.
@@ -137,11 +141,14 @@ func (s *Server) scopeMaintenanceList(r *http.Request, list []models.Maintenance
 	if !ok || u.IsAdmin() {
 		return list, nil
 	}
-	checks, err := s.Store.ListChecks(r.Context(), store.ListChecksFilter{})
+	checks, _, err := s.Store.ListChecks(r.Context(), store.ListChecksFilter{
+		ApplyTeamACL: true,
+		TeamIDs:      u.TeamIDs,
+	})
 	if err != nil {
 		return nil, err
 	}
-	allowed := accessibleCheckIDs(filterChecksForUser(u, checks))
+	allowed := accessibleCheckIDs(checks)
 	return filterMaintenanceForUser(u, list, allowed), nil
 }
 

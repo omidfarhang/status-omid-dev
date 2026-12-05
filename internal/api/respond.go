@@ -5,6 +5,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
+
+	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
 // Cap for JSON request bodies on API / agent routes (DoS mitigation).
@@ -22,6 +26,25 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, errorBody{Error: msg})
+}
+
+// parsePageParams reads optional limit/offset. Absent or zero limit means unlimited.
+func parsePageParams(r *http.Request) (limit, offset int) {
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			limit = n
+		}
+	}
+	if v := r.URL.Query().Get("offset"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			offset = n
+		}
+	}
+	return store.NormalizePage(limit, offset)
+}
+
+func writePage[T any](w http.ResponseWriter, items []T, total, limit, offset int) {
+	writeJSON(w, http.StatusOK, models.NewPage(items, total, limit, offset))
 }
 
 func limitJSONBody(w http.ResponseWriter, r *http.Request) {

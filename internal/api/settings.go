@@ -233,17 +233,21 @@ func (s *Server) HandleOverview(w http.ResponseWriter, r *http.Request) {
 
 // scopedOverview builds overview aggregates limited to checks/agents the user can access.
 func (s *Server) scopedOverview(ctx context.Context, u *models.User, window string) (*models.Overview, error) {
-	checks, err := s.Store.ListChecks(ctx, store.ListChecksFilter{})
+	checks, _, err := s.Store.ListChecks(ctx, store.ListChecksFilter{
+		ApplyTeamACL: true,
+		TeamIDs:      u.TeamIDs,
+	})
 	if err != nil {
 		return nil, err
 	}
-	checks = filterChecksForUser(u, checks)
 
-	agents, err := s.Store.ListAgents(ctx)
+	agents, _, err := s.Store.ListAgents(ctx, store.ListAgentsFilter{
+		ApplyTeamACL: true,
+		TeamIDs:      u.TeamIDs,
+	})
 	if err != nil {
 		return nil, err
 	}
-	agents = filterAgentsForUser(u, agents)
 
 	ov := &models.Overview{
 		TopProblems:     topProblemsFromChecks(checks, 5),
@@ -251,16 +255,13 @@ func (s *Server) scopedOverview(ctx context.Context, u *models.User, window stri
 	}
 	rebuildOverviewCounts(ov, checks, agents)
 
-	incs, err := s.Store.ListIncidents(ctx, store.ListIncidentsFilter{
+	incs, _, err := s.Store.ListIncidents(ctx, store.ListIncidentsFilter{
 		Limit:        5,
 		ApplyTeamACL: true,
 		TeamIDs:      u.TeamIDs,
 	})
 	if err != nil {
 		return nil, err
-	}
-	if incs == nil {
-		incs = []models.Incident{}
 	}
 	ov.RecentIncidents = incs
 

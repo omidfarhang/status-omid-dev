@@ -168,6 +168,22 @@ func firstCookie(rec *httptest.ResponseRecorder, name string) string {
 	return ""
 }
 
+type pageEnvelope[T any] struct {
+	Items  []T `json:"items"`
+	Total  int `json:"total"`
+	Limit  int `json:"limit"`
+	Offset int `json:"offset"`
+}
+
+func decodePage[T any](t *testing.T, body []byte) pageEnvelope[T] {
+	t.Helper()
+	var page pageEnvelope[T]
+	if err := json.Unmarshal(body, &page); err != nil {
+		t.Fatalf("decode page: %v body=%s", err, body)
+	}
+	return page
+}
+
 const testCSRFToken = "test-csrf-token"
 
 // addSession attaches a session cookie and a matching double-submit CSRF pair.

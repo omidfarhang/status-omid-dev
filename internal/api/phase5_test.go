@@ -115,8 +115,7 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list incidents status=%d", rec.Code)
 	}
-	var incs []models.Incident
-	_ = json.Unmarshal(rec.Body.Bytes(), &incs)
+	incs := decodePage[models.Incident](t, rec.Body.Bytes()).Items
 	if len(incs) == 0 {
 		t.Fatal("expected incidents")
 	}

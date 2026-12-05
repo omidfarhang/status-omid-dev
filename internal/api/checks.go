@@ -50,10 +50,14 @@ func (req *checkWriteRequest) defaults() {
 
 // HandleListChecks lists checks, optionally filtered by state/type/agent_id.
 // Optional window query (60m|6h|24h|7d|30d) attaches a mini status_strip per check.
+// Optional limit/offset paginate; omit limit for the full accessible set.
 func (s *Server) HandleListChecks(w http.ResponseWriter, r *http.Request) {
+	limit, offset := parsePageParams(r)
 	f := store.ListChecksFilter{
-		State: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("state"))),
-		Type:  strings.ToLower(strings.TrimSpace(r.URL.Query().Get("type"))),
+		State:  strings.ToLower(strings.TrimSpace(r.URL.Query().Get("state"))),
+		Type:   strings.ToLower(strings.TrimSpace(r.URL.Query().Get("type"))),
+		Limit:  limit,
+		Offset: offset,
 	}
 	if v := r.URL.Query().Get("agent_id"); v != "" {
 		id, err := strconv.ParseInt(v, 10, 64)
@@ -63,16 +67,14 @@ func (s *Server) HandleListChecks(w http.ResponseWriter, r *http.Request) {
 		}
 		f.AgentID = &id
 	}
-	list, err := s.Store.ListChecks(r.Context(), f)
+	if u, ok := UserFromContext(r.Context()); ok && !u.IsAdmin() {
+		f.ApplyTeamACL = true
+		f.TeamIDs = u.TeamIDs
+	}
+	list, total, err := s.Store.ListChecks(r.Context(), f)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list checks")
 		return
-	}
-	if u, ok := UserFromContext(r.Context()); ok {
-		list = filterChecksForUser(u, list)
-	}
-	if list == nil {
-		list = []models.Check{}
 	}
 	if window := strings.TrimSpace(r.URL.Query().Get("window")); window != "" {
 		list, _, err = s.Store.AttachCheckStatusStrips(r.Context(), list, window, time.Now().UTC())
@@ -81,7 +83,7 @@ func (s *Server) HandleListChecks(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, list)
+	writePage(w, list, total, limit, offset)
 }
 
 // HandleCreateCheck creates a check and assignments.

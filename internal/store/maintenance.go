@@ -37,16 +37,66 @@ type UpdateMaintenanceWindowInput struct {
 	CheckIDs        []int64
 }
 
-// ListMaintenanceWindows returns all windows ordered by starts_at.
-func (s *Store) ListMaintenanceWindows(ctx context.Context) ([]models.MaintenanceWindow, error) {
-	rows, err := s.DB.QueryContext(ctx, `
+// ListMaintenanceWindowsFilter pages and optionally team-scopes maintenance windows.
+type ListMaintenanceWindowsFilter struct {
+	Limit        int
+	Offset       int
+	ApplyTeamACL bool
+	TeamIDs      []int64
+}
+
+func (f ListMaintenanceWindowsFilter) maintenanceWhere(args []any) (string, []any) {
+	where := ` WHERE 1=1`
+	if !f.ApplyTeamACL {
+		return where, args
+	}
+	// Empty check set = all checks (visible). Otherwise require ≥1 accessible check.
+	where += ` AND (
+		NOT EXISTS (
+			SELECT 1 FROM maintenance_window_checks mwc WHERE mwc.window_id = maintenance_windows.id
+		)
+		OR EXISTS (
+			SELECT 1 FROM maintenance_window_checks mwc
+			INNER JOIN checks c ON c.id = mwc.check_id
+			WHERE mwc.window_id = maintenance_windows.id
+			  AND (c.team_id IS NULL`
+	if len(f.TeamIDs) > 0 {
+		placeholders := make([]string, len(f.TeamIDs))
+		for i, id := range f.TeamIDs {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		where += ` OR c.team_id IN (` + strings.Join(placeholders, ",") + `)`
+	}
+	where += `)
+		)
+	)`
+	return where, args
+}
+
+// ListMaintenanceWindows returns windows ordered by starts_at and the total matching count.
+func (s *Store) ListMaintenanceWindows(ctx context.Context, f ListMaintenanceWindowsFilter) ([]models.MaintenanceWindow, int, error) {
+	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
+
+	countArgs := []any{}
+	where, countArgs := f.maintenanceWhere(countArgs)
+	var total int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM maintenance_windows`+where, countArgs...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	listArgs := []any{}
+	where, listArgs = f.maintenanceWhere(listArgs)
+	q := `
 		SELECT id, title, description, starts_at, ends_at, timezone, recurrence,
 		       recurrence_until, enabled, created_at
-		FROM maintenance_windows
-		ORDER BY starts_at ASC, id ASC
-	`)
+		FROM maintenance_windows` + where + `
+		ORDER BY starts_at ASC, id ASC`
+	q, listArgs = appendLimitOffset(q, listArgs, f.Limit, f.Offset)
+
+	rows, err := s.DB.QueryContext(ctx, q, listArgs...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -54,12 +104,12 @@ func (s *Store) ListMaintenanceWindows(ctx context.Context) ([]models.Maintenanc
 	for rows.Next() {
 		w, err := scanMaintenanceWindow(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, w)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	// Load check IDs after closing the parent cursor (SQLite single-conn safe).
 	windowIDs := make([]int64, len(out))
@@ -68,7 +118,7 @@ func (s *Store) ListMaintenanceWindows(ctx context.Context) ([]models.Maintenanc
 	}
 	byWindow, err := s.maintenanceWindowCheckIDsByWindowIDs(ctx, windowIDs)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	now := time.Now().UTC()
 	for i := range out {
@@ -82,7 +132,7 @@ func (s *Store) ListMaintenanceWindows(ctx context.Context) ([]models.Maintenanc
 	if out == nil {
 		out = []models.MaintenanceWindow{}
 	}
-	return out, nil
+	return out, total, nil
 }
 
 // GetMaintenanceWindow returns one window by id.

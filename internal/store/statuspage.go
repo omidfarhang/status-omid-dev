@@ -75,14 +75,28 @@ func (s *Store) GetDefaultStatusPage(ctx context.Context) (*models.StatusPageCon
 }
 
 // ListStatusPages returns all status pages ordered by default first, then title.
-func (s *Store) ListStatusPages(ctx context.Context) ([]models.StatusPageConfig, error) {
-	rows, err := s.DB.QueryContext(ctx, `
+// ListStatusPagesFilter pages the status pages list.
+type ListStatusPagesFilter struct {
+	Limit  int
+	Offset int
+}
+
+func (s *Store) ListStatusPages(ctx context.Context, f ListStatusPagesFilter) ([]models.StatusPageConfig, int, error) {
+	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
+	var total int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM status_page`).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	q := `
 		SELECT id, slug, title, blurb, is_default, custom_host, logo_url, favicon_url, settings_json
 		FROM status_page
-		ORDER BY is_default DESC, title ASC, id ASC
-	`)
+		ORDER BY is_default DESC, title ASC, id ASC`
+	args := []any{}
+	q, args = appendLimitOffset(q, args, f.Limit, f.Offset)
+	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -99,19 +113,19 @@ func (s *Store) ListStatusPages(ctx context.Context) ([]models.StatusPageConfig,
 			&p.id, &p.slug, &p.title, &p.blurb, &p.isDefaultInt,
 			&p.customHost, &p.logoURL, &p.faviconURL, &p.settingsRaw,
 		); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		raw = append(raw, p)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	out := make([]models.StatusPageConfig, 0, len(raw))
 	for _, p := range raw {
 		ids, err := s.statusPageCheckIDs(ctx, p.id)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if ids == nil {
 			ids = []int64{}
@@ -137,7 +151,7 @@ func (s *Store) ListStatusPages(ctx context.Context) ([]models.StatusPageConfig,
 			Settings:   settings,
 		})
 	}
-	return out, nil
+	return out, total, nil
 }
 
 // GetStatusPage returns one page by id.

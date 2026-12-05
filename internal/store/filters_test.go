@@ -50,7 +50,7 @@ func TestListChecksAndIncidentsFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	list, err := st.ListChecks(ctx, store.ListChecksFilter{Type: models.CheckTypeHTTP})
+	list, _, err := st.ListChecks(ctx, store.ListChecksFilter{Type: models.CheckTypeHTTP})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestListChecksAndIncidentsFilters(t *testing.T) {
 	}
 
 	aid := remote.ID
-	list, err = st.ListChecks(ctx, store.ListChecksFilter{AgentID: &aid})
+	list, _, err = st.ListChecks(ctx, store.ListChecksFilter{AgentID: &aid})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestListChecksAndIncidentsFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	incs, err := st.ListIncidents(ctx, store.ListIncidentsFilter{CheckID: &c1.ID})
+	incs, _, err := st.ListIncidents(ctx, store.ListIncidentsFilter{CheckID: &c1.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestListChecksAndIncidentsFilters(t *testing.T) {
 		t.Fatalf("check_id filter: %#v", incs)
 	}
 
-	incs, err = st.ListIncidents(ctx, store.ListIncidentsFilter{AgentID: &localID})
+	incs, _, err = st.ListIncidents(ctx, store.ListIncidentsFilter{AgentID: &localID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestListChecksAndIncidentsFilters(t *testing.T) {
 		t.Fatalf("agent_id filter expected 1, got %#v", incs)
 	}
 
-	incs, err = st.ListIncidents(ctx, store.ListIncidentsFilter{AgentID: &remote.ID})
+	incs, _, err = st.ListIncidents(ctx, store.ListIncidentsFilter{AgentID: &remote.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -238,11 +238,11 @@ export function MaintenancePage() {
   const [checkQuery, setCheckQuery] = useState("");
 
   const reload = () =>
-    Promise.all([api.listMaintenanceWindows(), api.listChecks(), api.listTeams().catch(() => [] as Team[])])
+    Promise.all([api.listMaintenanceWindows(), api.listChecks(), api.listTeams().catch(() => ({ items: [] as Team[] }))])
       .then(([w, c, tm]) => {
-        setWindows(w);
-        setChecks(c);
-        setTeams(tm);
+        setWindows(w.items);
+        setChecks(c.items);
+        setTeams(tm.items);
       })
       .catch((e: Error) => setError(e.message));
 

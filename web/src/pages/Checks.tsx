@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { AssignmentBulkModal } from "@/components/AssignmentBulkModal";
+import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import {
   CHECK_DETAIL_WINDOWS,
@@ -220,6 +221,8 @@ export function ChecksListPage() {
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [checks, setChecks] = useState<Check[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [stateFilter, setStateFilter] = useState("");
@@ -236,9 +239,13 @@ export function ChecksListPage() {
   useEffect(() => {
     api
       .listAgents()
-      .then(setAgents)
+      .then((page) => setAgents(page.items))
       .catch(() => setAgents([]));
   }, []);
+
+  useEffect(() => {
+    setOffset(0);
+  }, [stateFilter, typeFilter, agentFilter, stripWindow]);
 
   useEffect(() => {
     let cancelled = false;
@@ -250,12 +257,15 @@ export function ChecksListPage() {
           type: typeFilter || undefined,
           agent_id: agentFilter ? Number(agentFilter) : undefined,
           window: stripWindow,
+          limit: ADMIN_PAGE_SIZE,
+          offset,
         })
-        .then((list) => {
+        .then((page) => {
           if (!cancelled) {
-            setChecks(list);
+            setChecks(page.items);
+            setTotal(page.total);
             setError(null);
-            setSelected((prev) => prev.filter((id) => list.some((c) => c.id === id)));
+            setSelected((prev) => prev.filter((id) => page.items.some((c) => c.id === id)));
           }
         })
         .catch((e: Error) => {
@@ -267,7 +277,7 @@ export function ChecksListPage() {
       cancelled = true;
       globalThis.clearInterval(timer);
     };
-  }, [stateFilter, typeFilter, agentFilter, stripWindow]);
+  }, [stateFilter, typeFilter, agentFilter, stripWindow, offset]);
 
   const field = "rounded-md border px-2.5 py-1 text-sm";
   const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
@@ -294,13 +304,16 @@ export function ChecksListPage() {
         agent_ids: agentIds,
         op: bulkMode,
       });
-      const list = await api.listChecks({
+      const page = await api.listChecks({
         state: stateFilter || undefined,
         type: typeFilter || undefined,
         agent_id: agentFilter ? Number(agentFilter) : undefined,
         window: stripWindow,
+        limit: ADMIN_PAGE_SIZE,
+        offset,
       });
-      setChecks(list);
+      setChecks(page.items);
+      setTotal(page.total);
       setSelected([]);
       setBulkMode(null);
     } catch (e) {
@@ -545,6 +558,15 @@ export function ChecksListPage() {
           </table>
         </div>
       )}
+
+      {checks && checks.length > 0 ? (
+        <Pagination
+          total={total}
+          limit={ADMIN_PAGE_SIZE}
+          offset={offset}
+          onOffsetChange={setOffset}
+        />
+      ) : null}
 
       {bulkMode ? (
         <AssignmentBulkModal
@@ -1791,7 +1813,7 @@ export function CheckCreatePage() {
   useEffect(() => {
     api
       .listAgents()
-      .then(setAgents)
+      .then((page) => setAgents(page.items))
       .catch((e: Error) => setError(e.message));
   }, []);
 
@@ -1841,8 +1863,8 @@ export function CheckEditPage() {
 
   useEffect(() => {
     Promise.all([api.getCheck(checkId), api.listAgents()])
-      .then(([detail, agentList]) => {
-        setAgents(agentList);
+      .then(([detail, agentPage]) => {
+        setAgents(agentPage.items);
         const c = detail.check;
         setCheckName(c.name);
         let cfg: Record<string, unknown> = {};
@@ -2001,7 +2023,7 @@ export function CheckDetailPage() {
   useEffect(() => {
     api
       .listAgents()
-      .then(setAgents)
+      .then((page) => setAgents(page.items))
       .catch(() => setAgents([]));
   }, []);
 

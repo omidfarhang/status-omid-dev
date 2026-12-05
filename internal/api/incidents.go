@@ -11,18 +11,10 @@ import (
 )
 
 // HandleListIncidents returns the incident timeline scoped to accessible checks.
+// Optional limit/offset paginate; omit limit for the full accessible set.
 func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
-	f := store.ListIncidentsFilter{Limit: 50}
-	if v := r.URL.Query().Get("limit"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			f.Limit = n
-		}
-	}
-	if v := r.URL.Query().Get("offset"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			f.Offset = n
-		}
-	}
+	limit, offset := parsePageParams(r)
+	f := store.ListIncidentsFilter{Limit: limit, Offset: offset}
 	if v := r.URL.Query().Get("status"); v != "" {
 		f.Status = v
 	}
@@ -70,15 +62,12 @@ func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 		f.ApplyTeamACL = true
 		f.TeamIDs = u.TeamIDs
 	}
-	list, err := s.Store.ListIncidents(r.Context(), f)
+	list, total, err := s.Store.ListIncidents(r.Context(), f)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list incidents")
 		return
 	}
-	if list == nil {
-		list = []models.Incident{}
-	}
-	writeJSON(w, http.StatusOK, list)
+	writePage(w, list, total, limit, offset)
 }
 
 // HandleGetIncident returns incident detail with timeline.

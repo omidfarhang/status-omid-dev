@@ -37,6 +37,11 @@
     "en": "English",
     "fa": "فارسی"
   },
+  "pagination": {
+    "showing": "نمایش {{from}}–{{to}} از {{total}}",
+    "prev": "قبلی",
+    "next": "بعدی"
+  },
   "overview": {
     "title": "نمای کلی",
     "subtitle": "خلاصه زندهٔ مانیتورها، ایجنت‌ها و حوادث.",

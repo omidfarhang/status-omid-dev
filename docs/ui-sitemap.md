@@ -53,7 +53,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/checks` | List all monitors; filters by state/type/agent; empty CTA “Create check”; **multi-select + Assign/Detach agents** toolbar for bulk assignment |
+| `/admin/checks` | List monitors (paginated, 50/page); filters by state/type/agent; empty CTA “Create check”; **multi-select + Assign/Detach agents** toolbar for bulk assignment (current page) |
 | `/admin/checks/new` | Create check: type, config, interval/thresholds, **multi-select agent assignment on the same form**; agent-to-agent and **HTTP chain** (ordered steps + extracts) are check types here (not their own nav items) |
 | `/admin/checks/:id` | Detail: rolled-up state, **editable assigned agents**, aggregated uptime history, **per-location** uptime charts + outcomes for each assigned agent (HTTP chain shows per-step outcomes), latency chart, incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
 | `/admin/checks/:id/edit` | Edit config and assignments |
@@ -70,7 +70,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/agents` | Inventory: online/offline, last seen, version; empty CTA “Add agent”; **multi-select + Assign/Detach checks** toolbar for bulk assignment |
+| `/admin/agents` | Inventory (paginated): online/offline, last seen, version; empty CTA “Add agent”; **multi-select + Assign/Detach checks** toolbar for bulk assignment (current page) |
 | `/admin/agents/new` | Name/labels, **control direction** (default main→agent) + control address, enrollment token + direction-aware install snippet |
 | `/admin/agents/:id` | Health, control direction/address, probe address, labels, **editable assigned checks**, link to agent status-page settings |
 | `/admin/agents/:id/edit` | Edit metadata / control direction & address / probe address / rotate token |
@@ -80,7 +80,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/incidents` | Global timeline; filter by check/agent/state |
+| `/admin/incidents` | Global timeline (paginated); filter by check/agent/state |
 | `/admin/incidents/:id` | Incident detail (timeline updates, affected check/agents, duration) |
 | Deep link | From incident → check detail with that incident **highlighted**; from check → incident route also valid (**both**) |
 
@@ -89,26 +89,26 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 | Route | Purpose |
 |-------|---------|
 | `/admin/alerts` | Redirects to channels |
-| `/admin/alerts/channels` | SMTP / webhook endpoints; headers & TLS; send test |
-| `/admin/alerts/rules` | On down / recovery / SSL; channel mapping; cooldown; enable toggle |
-| `/admin/alerts/delivery` | Recent alert_events (sent / error / pending), including tests |
+| `/admin/alerts/channels` | SMTP / webhook endpoints (paginated); headers & TLS; send test |
+| `/admin/alerts/rules` | On down / recovery / SSL (paginated); channel mapping; cooldown; enable toggle |
+| `/admin/alerts/delivery` | Alert events (paginated); filters for sent / error / pending, including tests |
 
 ### Main status page config
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/status-page` | List pages; create new page (slug/title) |
+| `/admin/status-page` | List pages (paginated); create new page (slug/title) |
 | `/admin/status-page/:id` | Per-page: slug, default flag, custom host, logo/favicon, title, blurb, published checks + order; refresh/history allowlists; optional filter groups; preview `/` or `/s/{slug}` |
 
 Not a second top-level “agent status” nav item—agent page config stays under the agent.
 
 ### Users — `/admin/users` (admin)
 
-- List/create/disable/delete users; set role (admin/viewer)
+- List (paginated) / create / disable / delete users; set role (admin/viewer)
 
 ### Teams — `/admin/teams`
 
-- List teams; admins create/delete and assign members
+- List teams (paginated); admins create/delete and assign members
 - Optional ownership on checks/agents via `team_id`
 
 ### Account — `/admin/account`

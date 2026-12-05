@@ -68,10 +68,7 @@ func TestAlertEventsListAndTestSend(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list events status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	var events []models.AlertEventView
-	if err := json.Unmarshal(rec.Body.Bytes(), &events); err != nil {
-		t.Fatal(err)
-	}
+	events := decodePage[models.AlertEventView](t, rec.Body.Bytes()).Items
 	if len(events) < 2 {
 		t.Fatalf("expected >=2 events, got %d", len(events))
 	}
@@ -98,8 +95,7 @@ func TestAlertEventsListAndTestSend(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("filter status=%d", rec.Code)
 	}
-	events = nil
-	_ = json.Unmarshal(rec.Body.Bytes(), &events)
+	events = decodePage[models.AlertEventView](t, rec.Body.Bytes()).Items
 	if len(events) != 1 || events[0].Status != "error" {
 		t.Fatalf("status filter got %#v", events)
 	}
@@ -137,8 +133,7 @@ func TestAlertEventsListAndTestSend(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/api/alerts/events?status=sent&limit=5", nil)
 	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
-	events = nil
-	_ = json.Unmarshal(rec.Body.Bytes(), &events)
+	events = decodePage[models.AlertEventView](t, rec.Body.Bytes()).Items
 	foundTest := false
 	for _, ev := range events {
 		if ev.Trigger == "test" && ev.ChannelID != nil && *ev.ChannelID == ch.ID {
@@ -178,7 +173,7 @@ func TestAlertEventsListAndTestSend(t *testing.T) {
 		t.Fatal("expected error detail")
 	}
 
-	listed, err := st.ListAlertEvents(ctx, store.ListAlertEventsFilter{ChannelID: &bad.ID, Limit: 5})
+	listed, _, err := st.ListAlertEvents(ctx, store.ListAlertEventsFilter{ChannelID: &bad.ID, Limit: 5})
 	if err != nil {
 		t.Fatal(err)
 	}

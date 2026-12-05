@@ -30,8 +30,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("agents: %d", rec.Code)
 	}
-	var agents []map[string]any
-	_ = json.Unmarshal(rec.Body.Bytes(), &agents)
+	agents := decodePage[map[string]any](t, rec.Body.Bytes()).Items
 	if len(agents) < 1 {
 		t.Fatal("expected local agent")
 	}
@@ -91,8 +90,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list filtered: %d %s", rec.Code, rec.Body.String())
 	}
-	var filtered []map[string]any
-	_ = json.Unmarshal(rec.Body.Bytes(), &filtered)
+	filtered := decodePage[map[string]any](t, rec.Body.Bytes()).Items
 	if len(filtered) != 1 {
 		t.Fatalf("expected 1 filtered check, got %d", len(filtered))
 	}
@@ -105,7 +103,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/api/checks?type=tcp", nil)
 	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
-	_ = json.Unmarshal(rec.Body.Bytes(), &filtered)
+	filtered = decodePage[map[string]any](t, rec.Body.Bytes()).Items
 	if len(filtered) != 0 {
 		t.Fatalf("expected no tcp checks, got %d", len(filtered))
 	}

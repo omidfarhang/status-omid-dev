@@ -41,10 +41,11 @@ Features are split into **1.5.2** and **Later**. The 1.5.2 set is implemented in
 ### Dashboard and history
 
 - Admin under `/admin`; dense **Overview** with live counts, compact metrics strip, top problems, recent incidents, history charts, and an at-a-glance checks table (polls every few seconds; see [ui-sitemap.md](ui-sitemap.md))
-- Checks list is live-reactive (same polling cadence) with compact state pills
+- Checks list is live-reactive (same polling cadence) with compact state pills and **limit/offset pagination** (50 per page)
 - Per-check detail: current state, per-location (agent) outcomes and uptime history charts, aggregated latency/uptime history, incident links
 - Uptime % / history windows: **24h / 7d / 30d / 90d / 1y** on overview and check detail (longer ranges need matching result retention); checks list mini strips stay aggregated across agents
-- Incident list + dedicated incident detail routes
+- Incident list + dedicated incident detail routes (paginated)
+- Other admin lists (agents, alerts, delivery, status pages, users, teams) use the same page envelope; maintenance calendar still loads the full window set
 - Agent health view (connectivity and version)
 - Per-check **mute** with end time (suppresses alert paging while muted; UI can show maintenance-style state)
 - **Maintenance windows calendar** (`/admin/maintenance`): one-shot or recurring (daily/weekly/monthly) windows with timezone and check selection; auto mute/unmute; coexists with ad-hoc mute; public status shows scheduled maintenance for affected components
@@ -124,7 +125,6 @@ These remain intentionally out of scope for now:
 | Mobile push notifications | Extra mobile/infra surface |
 | Billing / multi-tenant | Product is self-hosted single deployment |
 | Main multi-row batch result ingest | Per-result ingest is fine at current scale |
-| Admin checks/incidents list pagination | Admin polling stays simple until hundreds of checks |
 
 ## Known operator caveats
 

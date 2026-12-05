@@ -9,17 +9,15 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
-// HandleListUsers returns all users (admin only).
+// HandleListUsers returns users (admin only). Optional limit/offset paginate.
 func (s *Server) HandleListUsers(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Auth.ListUsers(r.Context())
+	limit, offset := parsePageParams(r)
+	list, total, err := s.Auth.ListUsers(r.Context(), auth.ListUsersFilter{Limit: limit, Offset: offset})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list users")
 		return
 	}
-	if list == nil {
-		list = []models.User{}
-	}
-	writeJSON(w, http.StatusOK, list)
+	writePage(w, list, total, limit, offset)
 }
 
 // HandleGetUser returns one user (admin, or self).

@@ -24,22 +24,8 @@ type ListIncidentsFilter struct {
 	TeamIDs      []int64
 }
 
-// ListIncidents returns incidents matching the filter, newest first.
-func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]models.Incident, error) {
-	if f.Limit <= 0 {
-		f.Limit = 50
-	}
-	if f.Offset < 0 {
-		f.Offset = 0
-	}
-
-	q := `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary
-		FROM incidents i
-		LEFT JOIN checks c ON c.id = i.check_id
-		WHERE 1=1
-	`
-	args := []any{}
+func (f ListIncidentsFilter) incidentsWhere(args []any) (string, []any) {
+	q := ` WHERE 1=1`
 	if f.CheckID != nil {
 		q += ` AND i.check_id = ?`
 		args = append(args, *f.CheckID)
@@ -79,22 +65,47 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 		}
 		q += `)`
 	}
-	q += ` ORDER BY i.opened_at DESC LIMIT ? OFFSET ?`
-	args = append(args, f.Limit, f.Offset)
+	return q, args
+}
 
-	rows, err := s.DB.QueryContext(ctx, q, args...)
+// ListIncidents returns incidents matching the filter (newest first) and total count.
+func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]models.Incident, int, error) {
+	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
+
+	from := `
+		FROM incidents i
+		LEFT JOIN checks c ON c.id = i.check_id
+	`
+	countArgs := []any{}
+	where, countArgs := f.incidentsWhere(countArgs)
+	var total int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) `+from+where, countArgs...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	listArgs := []any{}
+	where, listArgs = f.incidentsWhere(listArgs)
+	q := `
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary
+		` + from + where + ` ORDER BY i.opened_at DESC`
+	q, listArgs = appendLimitOffset(q, listArgs, f.Limit, f.Offset)
+
+	rows, err := s.DB.QueryContext(ctx, q, listArgs...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 	incs, err := scanIncidents(rows)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	if incs == nil {
+		incs = []models.Incident{}
 	}
 	now := time.Now().UTC()
 	agentsByInc, err := s.confirmingAgentsByIncidents(ctx, incs, now)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	for i := range incs {
 		enrichIncident(&incs[i], now)
@@ -104,7 +115,7 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 		}
 		incs[i].ConfirmingAgents = agents
 	}
-	return incs, nil
+	return incs, total, nil
 }
 
 // GetIncidentDetail returns an incident with updates and confirming agents.

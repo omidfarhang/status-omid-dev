@@ -134,7 +134,7 @@ func TestMaintenanceWindowCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, err := st.ListMaintenanceWindows(ctx)
+	list, _, err := st.ListMaintenanceWindows(ctx, store.ListMaintenanceWindowsFilter{})
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list: %v %#v", err, list)
 	}

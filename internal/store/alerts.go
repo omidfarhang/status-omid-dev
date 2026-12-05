@@ -47,23 +47,41 @@ type UpdateAlertRuleInput struct {
 
 // ListAlertChannels returns all channels (config may contain secrets — redacted by API layer).
 // SMTP passwords and sensitive webhook headers are opened when sealed at rest.
-func (s *Store) ListAlertChannels(ctx context.Context) ([]models.AlertChannel, error) {
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, type, name, config_json, created_at FROM alert_channels ORDER BY id
-	`)
+// ListAlertChannelsFilter pages the channels list.
+type ListAlertChannelsFilter struct {
+	Limit  int
+	Offset int
+}
+
+func (s *Store) ListAlertChannels(ctx context.Context, f ListAlertChannelsFilter) ([]models.AlertChannel, int, error) {
+	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
+	var total int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alert_channels`).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	q := `SELECT id, type, name, config_json, created_at FROM alert_channels ORDER BY id`
+	args := []any{}
+	q, args = appendLimitOffset(q, args, f.Limit, f.Offset)
+	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 	var out []models.AlertChannel
 	for rows.Next() {
 		c, err := s.scanAlertChannel(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if out == nil {
+		out = []models.AlertChannel{}
+	}
+	return out, total, nil
 }
 
 // GetAlertChannel returns a channel by id.
@@ -362,24 +380,43 @@ func (s *Store) DeleteAlertChannel(ctx context.Context, id int64) error {
 }
 
 // ListAlertRules returns all rules.
-func (s *Store) ListAlertRules(ctx context.Context) ([]models.AlertRule, error) {
-	rows, err := s.DB.QueryContext(ctx, `
+// ListAlertRulesFilter pages the rules list.
+type ListAlertRulesFilter struct {
+	Limit  int
+	Offset int
+}
+
+func (s *Store) ListAlertRules(ctx context.Context, f ListAlertRulesFilter) ([]models.AlertRule, int, error) {
+	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
+	var total int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alert_rules`).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	q := `
 		SELECT id, name, triggers_json, channel_ids_json, cooldown_sec, enabled, created_at
-		FROM alert_rules ORDER BY id
-	`)
+		FROM alert_rules ORDER BY id`
+	args := []any{}
+	q, args = appendLimitOffset(q, args, f.Limit, f.Offset)
+	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 	var out []models.AlertRule
 	for rows.Next() {
 		r, err := scanAlertRule(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if out == nil {
+		out = []models.AlertRule{}
+	}
+	return out, total, nil
 }
 
 // GetAlertRule returns a rule by id.
@@ -514,7 +551,7 @@ func (s *Store) DeleteAlertRule(ctx context.Context, id int64) error {
 
 // ListEnabledAlertRules returns enabled rules.
 func (s *Store) ListEnabledAlertRules(ctx context.Context) ([]models.AlertRule, error) {
-	all, err := s.ListAlertRules(ctx)
+	all, _, err := s.ListAlertRules(ctx, ListAlertRulesFilter{})
 	if err != nil {
 		return nil, err
 	}
@@ -530,25 +567,14 @@ func (s *Store) ListEnabledAlertRules(ctx context.Context) ([]models.AlertRule, 
 // ListAlertEventsFilter filters delivery history rows.
 type ListAlertEventsFilter struct {
 	Limit     int
+	Offset    int
 	Status    string
 	ChannelID *int64
 	RuleID    *int64
 }
 
-// ListAlertEvents returns alert_events newest-first.
-func (s *Store) ListAlertEvents(ctx context.Context, f ListAlertEventsFilter) ([]models.AlertEvent, error) {
-	limit := f.Limit
-	if limit <= 0 {
-		limit = 50
-	}
-	if limit > 200 {
-		limit = 200
-	}
-	q := `
-		SELECT id, dedupe_key, rule_id, channel_id, status, detail, created_at
-		FROM alert_events
-		WHERE 1=1`
-	args := make([]any, 0, 4)
+func (f ListAlertEventsFilter) eventsWhere(args []any) (string, []any) {
+	q := ` WHERE 1=1`
 	if f.Status != "" {
 		q += ` AND status = ?`
 		args = append(args, f.Status)
@@ -561,12 +587,30 @@ func (s *Store) ListAlertEvents(ctx context.Context, f ListAlertEventsFilter) ([
 		q += ` AND rule_id = ?`
 		args = append(args, *f.RuleID)
 	}
-	q += ` ORDER BY created_at DESC, id DESC LIMIT ?`
-	args = append(args, limit)
+	return q, args
+}
 
-	rows, err := s.DB.QueryContext(ctx, q, args...)
+// ListAlertEvents returns alert_events newest-first and the total matching count.
+func (s *Store) ListAlertEvents(ctx context.Context, f ListAlertEventsFilter) ([]models.AlertEvent, int, error) {
+	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
+
+	countArgs := []any{}
+	where, countArgs := f.eventsWhere(countArgs)
+	var total int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alert_events`+where, countArgs...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	listArgs := []any{}
+	where, listArgs = f.eventsWhere(listArgs)
+	q := `
+		SELECT id, dedupe_key, rule_id, channel_id, status, detail, created_at
+		FROM alert_events` + where + ` ORDER BY created_at DESC, id DESC`
+	q, listArgs = appendLimitOffset(q, listArgs, f.Limit, f.Offset)
+
+	rows, err := s.DB.QueryContext(ctx, q, listArgs...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -574,11 +618,14 @@ func (s *Store) ListAlertEvents(ctx context.Context, f ListAlertEventsFilter) ([
 	for rows.Next() {
 		ev, err := scanAlertEvent(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, ev)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return out, total, nil
 }
 
 func scanAlertEvent(row scannable) (models.AlertEvent, error) {

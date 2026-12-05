@@ -353,7 +353,7 @@ func createDemoAlerts(ctx context.Context, st *store.Store, checkIDs []int64, fi
 
 // seedDemoAlertsIfNeeded adds sample alert config when an older seed had none.
 func seedDemoAlertsIfNeeded(ctx context.Context, st *store.Store, out *Result) error {
-	channels, err := st.ListAlertChannels(ctx)
+	channels, _, err := st.ListAlertChannels(ctx, store.ListAlertChannelsFilter{})
 	if err != nil {
 		return fmt.Errorf("list alert channels: %w", err)
 	}
@@ -363,7 +363,7 @@ func seedDemoAlertsIfNeeded(ctx context.Context, st *store.Store, out *Result) e
 		}
 	}
 
-	checks, err := st.ListChecks(ctx, store.ListChecksFilter{})
+	checks, _, err := st.ListChecks(ctx, store.ListChecksFilter{})
 	if err != nil {
 		return fmt.Errorf("list checks for alert seed: %w", err)
 	}
@@ -476,7 +476,7 @@ func createDemoMaintenanceWindows(ctx context.Context, st *store.Store, checkIDs
 
 // seedDemoMaintenanceIfNeeded adds sample windows when an older seed had none.
 func seedDemoMaintenanceIfNeeded(ctx context.Context, st *store.Store, out *Result) error {
-	existing, err := st.ListMaintenanceWindows(ctx)
+	existing, _, err := st.ListMaintenanceWindows(ctx, store.ListMaintenanceWindowsFilter{})
 	if err != nil {
 		return fmt.Errorf("list maintenance: %w", err)
 	}
@@ -486,7 +486,7 @@ func seedDemoMaintenanceIfNeeded(ctx context.Context, st *store.Store, out *Resu
 		}
 	}
 
-	checks, err := st.ListChecks(ctx, store.ListChecksFilter{})
+	checks, _, err := st.ListChecks(ctx, store.ListChecksFilter{})
 	if err != nil {
 		return fmt.Errorf("list checks for maintenance seed: %w", err)
 	}
@@ -593,7 +593,7 @@ func splitDemoCheckIDs(checkIDs []int64) (website, network []int64) {
 }
 
 func repairStatusPage(ctx context.Context, st *store.Store, out *Result) error {
-	checks, err := st.ListChecks(ctx, store.ListChecksFilter{})
+	checks, _, err := st.ListChecks(ctx, store.ListChecksFilter{})
 	if err != nil {
 		return fmt.Errorf("list checks: %w", err)
 	}
@@ -607,7 +607,7 @@ func repairStatusPage(ctx context.Context, st *store.Store, out *Result) error {
 		return nil
 	}
 
-	pages, err := st.ListStatusPages(ctx)
+	pages, _, err := st.ListStatusPages(ctx, store.ListStatusPagesFilter{})
 	if err != nil {
 		return fmt.Errorf("list status pages: %w", err)
 	}

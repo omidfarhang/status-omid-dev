@@ -68,11 +68,11 @@ export function OverviewPage() {
   useEffect(() => {
     let cancelled = false;
     const load = () =>
-      Promise.all([api.overview(histWindow), api.listChecks()])
-        .then(([ov, list]) => {
+      Promise.all([api.overview(histWindow), api.listChecks({ limit: 25 })])
+        .then(([ov, page]) => {
           if (cancelled) return;
           setData(ov);
-          setChecks(list);
+          setChecks(page.items);
           setError(null);
         })
         .catch((e: Error) => {
@@ -342,7 +342,7 @@ export function OverviewPage() {
                 </tr>
               </thead>
               <tbody>
-                {checks.slice(0, 25).map((c) => (
+                {checks.map((c) => (
                   <tr key={c.id} className="border-t" style={{ borderColor: "var(--border)" }}>
                     <td className="px-3 py-1.5">
                       <Link to={`/admin/checks/${c.id}`} className="font-medium hover:underline">

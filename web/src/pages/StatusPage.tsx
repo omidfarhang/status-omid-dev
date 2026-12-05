@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { BrandAssetField } from "@/components/BrandAssetField";
+import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import {
   api,
@@ -61,6 +62,8 @@ export function StatusPagesList() {
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const navigate = useNavigate();
   const [pages, setPages] = useState<StatusPageConfig[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
@@ -68,13 +71,17 @@ export function StatusPagesList() {
 
   const reload = () =>
     api
-      .listStatusPages()
-      .then(setPages)
+      .listStatusPages({ limit: ADMIN_PAGE_SIZE, offset })
+      .then((page) => {
+        setPages(page.items);
+        setTotal(page.total);
+        setError(null);
+      })
       .catch((e: Error) => setError(e.message));
 
   useEffect(() => {
     void reload();
-  }, []);
+  }, [offset]);
 
   const onCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -191,6 +198,15 @@ export function StatusPagesList() {
         </ul>
       )}
 
+      {pages && pages.length > 0 ? (
+        <Pagination
+          total={total}
+          limit={ADMIN_PAGE_SIZE}
+          offset={offset}
+          onOffsetChange={setOffset}
+        />
+      ) : null}
+
       {isAdmin ? (
         <form
           onSubmit={(e) => void onCreate(e)}
@@ -270,10 +286,10 @@ export function StatusPageAdmin() {
     }
     let cancelled = false;
     Promise.all([api.getStatusPageById(pageId), api.listChecks()])
-      .then(([page, list]) => {
+      .then(([page, checkPage]) => {
         if (cancelled) return;
         setCfg(page);
-        setChecks(list);
+        setChecks(checkPage.items);
         setSlug(page.slug);
         setTitle(page.title);
         setBlurb(page.blurb);

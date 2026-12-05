@@ -30,8 +30,10 @@ type alertRuleWriteRequest struct {
 }
 
 // HandleListAlertChannels lists channels with secrets redacted.
+// Optional limit/offset paginate; omit limit for the full set.
 func (s *Server) HandleListAlertChannels(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.ListAlertChannels(r.Context())
+	limit, offset := parsePageParams(r)
+	list, total, err := s.Store.ListAlertChannels(r.Context(), store.ListAlertChannelsFilter{Limit: limit, Offset: offset})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list channels")
 		return
@@ -40,7 +42,7 @@ func (s *Server) HandleListAlertChannels(w http.ResponseWriter, r *http.Request)
 	for _, ch := range list {
 		out = append(out, alerts.RedactChannelConfig(ch))
 	}
-	writeJSON(w, http.StatusOK, out)
+	writePage(w, out, total, limit, offset)
 }
 
 // HandleCreateAlertChannel creates a channel.
@@ -206,13 +208,10 @@ func (s *Server) HandleTestAlertChannel(w http.ResponseWriter, r *http.Request) 
 }
 
 // HandleListAlertEvents returns recent delivery history enriched for the UI.
+// Optional limit/offset paginate; omit limit for the full set.
 func (s *Server) HandleListAlertEvents(w http.ResponseWriter, r *http.Request) {
-	f := store.ListAlertEventsFilter{Limit: 50}
-	if v := r.URL.Query().Get("limit"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			f.Limit = n
-		}
-	}
+	limit, offset := parsePageParams(r)
+	f := store.ListAlertEventsFilter{Limit: limit, Offset: offset}
 	if v := r.URL.Query().Get("status"); v != "" {
 		f.Status = v
 	}
@@ -233,18 +232,18 @@ func (s *Server) HandleListAlertEvents(w http.ResponseWriter, r *http.Request) {
 		f.RuleID = &id
 	}
 
-	list, err := s.Store.ListAlertEvents(r.Context(), f)
+	list, total, err := s.Store.ListAlertEvents(r.Context(), f)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list alert events")
 		return
 	}
 
-	channels, err := s.Store.ListAlertChannels(r.Context())
+	channels, _, err := s.Store.ListAlertChannels(r.Context(), store.ListAlertChannelsFilter{})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list channels")
 		return
 	}
-	rules, err := s.Store.ListAlertRules(r.Context())
+	rules, _, err := s.Store.ListAlertRules(r.Context(), store.ListAlertRulesFilter{})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list rules")
 		return
@@ -277,7 +276,7 @@ func (s *Server) HandleListAlertEvents(w http.ResponseWriter, r *http.Request) {
 		view.Trigger, view.CheckID = parseAlertDedupeKey(ev.DedupeKey)
 		out = append(out, view)
 	}
-	writeJSON(w, http.StatusOK, out)
+	writePage(w, out, total, limit, offset)
 }
 
 func parseAlertDedupeKey(key string) (trigger string, checkID *int64) {
@@ -300,16 +299,15 @@ func parseAlertDedupeKey(key string) (trigger string, checkID *int64) {
 }
 
 // HandleListAlertRules lists rules.
+// Optional limit/offset paginate; omit limit for the full set.
 func (s *Server) HandleListAlertRules(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.ListAlertRules(r.Context())
+	limit, offset := parsePageParams(r)
+	list, total, err := s.Store.ListAlertRules(r.Context(), store.ListAlertRulesFilter{Limit: limit, Offset: offset})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list rules")
 		return
 	}
-	if list == nil {
-		list = []models.AlertRule{}
-	}
-	writeJSON(w, http.StatusOK, list)
+	writePage(w, list, total, limit, offset)
 }
 
 // HandleCreateAlertRule creates a rule (enabled by default).

@@ -50,7 +50,7 @@ func TestBatchedListChecksAgentsAndConfirmingAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	list, err := st.ListChecks(ctx, store.ListChecksFilter{})
+	list, _, err := st.ListChecks(ctx, store.ListChecksFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestBatchedListChecksAgentsAndConfirmingAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	incs, err := st.ListIncidents(ctx, store.ListIncidentsFilter{Limit: 10})
+	incs, _, err := st.ListIncidents(ctx, store.ListIncidentsFilter{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -178,17 +178,19 @@ func (s *Server) HandlePutStatusPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleListStatusPages lists all public status pages.
+// Optional limit/offset paginate; omit limit for the full set.
 func (s *Server) HandleListStatusPages(w http.ResponseWriter, r *http.Request) {
 	if s.Store == nil {
 		writeError(w, http.StatusInternalServerError, "store not configured")
 		return
 	}
-	list, err := s.Store.ListStatusPages(r.Context())
+	limit, offset := parsePageParams(r)
+	list, total, err := s.Store.ListStatusPages(r.Context(), store.ListStatusPagesFilter{Limit: limit, Offset: offset})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list status pages")
 		return
 	}
-	writeJSON(w, http.StatusOK, list)
+	writePage(w, list, total, limit, offset)
 }
 
 // HandleGetStatusPageByID returns one status page by id.

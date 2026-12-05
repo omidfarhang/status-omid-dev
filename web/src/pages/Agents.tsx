@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { AssignmentBulkModal } from "@/components/AssignmentBulkModal";
 import { BrandAssetField } from "@/components/BrandAssetField";
+import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import {
   api,
@@ -369,6 +370,8 @@ function AgentForm({
 export function AgentsListPage() {
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [agents, setAgents] = useState<Agent[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [checks, setChecks] = useState<Check[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
@@ -377,13 +380,31 @@ export function AgentsListPage() {
   const [bulkError, setBulkError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([api.listAgents(), api.listChecks()])
-      .then(([agentList, checkList]) => {
-        setAgents(agentList);
-        setChecks(checkList);
-      })
-      .catch((e: Error) => setError(e.message));
+    api
+      .listChecks()
+      .then((page) => setChecks(page.items))
+      .catch(() => setChecks([]));
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .listAgents({ limit: ADMIN_PAGE_SIZE, offset })
+      .then((page) => {
+        if (!cancelled) {
+          setAgents(page.items);
+          setTotal(page.total);
+          setError(null);
+          setSelected((prev) => prev.filter((id) => page.items.some((a) => a.id === id)));
+        }
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [offset]);
 
   function toggleRow(id: number) {
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -405,9 +426,13 @@ export function AgentsListPage() {
         agent_ids: selected,
         op: bulkMode,
       });
-      const [agentList, checkList] = await Promise.all([api.listAgents(), api.listChecks()]);
-      setAgents(agentList);
-      setChecks(checkList);
+      const [agentPage, checkPage] = await Promise.all([
+        api.listAgents({ limit: ADMIN_PAGE_SIZE, offset }),
+        api.listChecks(),
+      ]);
+      setAgents(agentPage.items);
+      setTotal(agentPage.total);
+      setChecks(checkPage.items);
       setSelected([]);
       setBulkMode(null);
     } catch (e) {
@@ -552,6 +577,15 @@ export function AgentsListPage() {
           </table>
         </div>
       )}
+
+      {agents && agents.length > 0 ? (
+        <Pagination
+          total={total}
+          limit={ADMIN_PAGE_SIZE}
+          offset={offset}
+          onOffsetChange={setOffset}
+        />
+      ) : null}
 
       {bulkMode ? (
         <AssignmentBulkModal
@@ -726,9 +760,9 @@ export function AgentDetailPage() {
   useEffect(() => {
     if (!id) return;
     Promise.all([api.getAgent(id), api.listChecks(), api.settings()])
-      .then(([a, checkList, settings]) => {
+      .then(([a, checkPage, settings]) => {
         setAgent(a);
-        setChecks(checkList);
+        setChecks(checkPage.items);
         setPublicURL(settings.public_url || "");
       })
       .catch((e: Error) => setError(e.message));
@@ -1047,10 +1081,10 @@ export function AgentStatusPageSettings() {
     if (!id) return;
     let cancelled = false;
     Promise.all([api.getAgent(id), api.getAgentStatusPage(id), api.listChecks()])
-      .then(([a, cfg, list]) => {
+      .then(([a, cfg, page]) => {
         if (cancelled) return;
         setAgent(a);
-        setChecks(list);
+        setChecks(page.items);
         setEnabled(cfg.enabled);
         setListenAddr(cfg.listen_addr || "0.0.0.0:8090");
         setTitle(cfg.title || "Status");

@@ -10,19 +10,20 @@ import (
 )
 
 // HandleListAgents lists local and remote agents.
+// Optional limit/offset paginate; omit limit for the full accessible set.
 func (s *Server) HandleListAgents(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.ListAgents(r.Context())
+	limit, offset := parsePageParams(r)
+	f := store.ListAgentsFilter{Limit: limit, Offset: offset}
+	if u, ok := UserFromContext(r.Context()); ok && !u.IsAdmin() {
+		f.ApplyTeamACL = true
+		f.TeamIDs = u.TeamIDs
+	}
+	list, total, err := s.Store.ListAgents(r.Context(), f)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list agents")
 		return
 	}
-	if u, ok := UserFromContext(r.Context()); ok {
-		list = filterAgentsForUser(u, list)
-	}
-	if list == nil {
-		list = []models.Agent{}
-	}
-	writeJSON(w, http.StatusOK, list)
+	writePage(w, list, total, limit, offset)
 }
 
 // HandleGetAgent returns one agent.

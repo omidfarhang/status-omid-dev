@@ -85,14 +85,34 @@ func (s *Store) LocalAgentID(ctx context.Context) (int64, error) {
 
 const agentSelectCols = `id, name, slug, labels_json, version, last_seen, online, probe_address, control_direction, control_address, config_version, team_id, created_at`
 
-// ListAgents returns all agents.
-func (s *Store) ListAgents(ctx context.Context) ([]models.Agent, error) {
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT `+agentSelectCols+`
-		FROM agents ORDER BY CASE WHEN slug = 'local' THEN 0 ELSE 1 END, name
-	`)
+// ListAgentsFilter filters and pages the agents list.
+type ListAgentsFilter struct {
+	Limit        int
+	Offset       int
+	ApplyTeamACL bool
+	TeamIDs      []int64
+}
+
+// ListAgents returns agents matching the filter and the total matching count.
+func (s *Store) ListAgents(ctx context.Context, f ListAgentsFilter) ([]models.Agent, int, error) {
+	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
+
+	where := ` WHERE 1=1`
+	args := []any{}
+	where, args = appendTeamACL(where, args, f.ApplyTeamACL, f.TeamIDs, "team_id")
+
+	var total int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM agents`+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	q := `SELECT ` + agentSelectCols + ` FROM agents` + where +
+		` ORDER BY CASE WHEN slug = 'local' THEN 0 ELSE 1 END, name`
+	q, args = appendLimitOffset(q, args, f.Limit, f.Offset)
+
+	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -100,11 +120,17 @@ func (s *Store) ListAgents(ctx context.Context) ([]models.Agent, error) {
 	for rows.Next() {
 		a, err := scanAgent(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, a)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if out == nil {
+		out = []models.Agent{}
+	}
+	return out, total, nil
 }
 
 type scannable interface {
@@ -855,37 +881,65 @@ func (s *Store) agentAssignedCheckIDs(ctx context.Context, agentID int64) ([]int
 
 // ListChecksFilter filters the checks list.
 type ListChecksFilter struct {
-	State   string // up | down | warn | unknown | maintenance | empty=all
-	Type    string // http | tcp | ... | empty=all
-	AgentID *int64
+	State        string // up | down | warn | unknown | maintenance | empty=all
+	Type         string // http | tcp | ... | empty=all
+	AgentID      *int64
+	Limit        int
+	Offset       int
+	ApplyTeamACL bool
+	TeamIDs      []int64
 }
 
-// ListChecks returns checks with agent ids, optionally filtered.
-func (s *Store) ListChecks(ctx context.Context, f ListChecksFilter) ([]models.Check, error) {
-	q := `
-		SELECT DISTINCT c.id, c.name, c.type, c.config_json, c.interval_sec, c.timeout_ms, c.retries, c.fail_threshold,
-		       c.mute_until, c.state, c.team_id, c.created_at
-		FROM checks c
-	`
-	args := []any{}
+func (f ListChecksFilter) checksFromJoin() string {
+	from := `FROM checks c`
 	if f.AgentID != nil {
-		q += ` INNER JOIN check_assignments ca ON ca.check_id = c.id AND ca.agent_id = ?`
+		from += ` INNER JOIN check_assignments ca ON ca.check_id = c.id AND ca.agent_id = ?`
+	}
+	return from
+}
+
+func (f ListChecksFilter) checksWhere(args []any) (string, []any) {
+	where := ` WHERE 1=1`
+	if f.AgentID != nil {
 		args = append(args, *f.AgentID)
 	}
-	q += ` WHERE 1=1`
 	if f.State != "" {
-		q += ` AND c.state = ?`
+		where += ` AND c.state = ?`
 		args = append(args, f.State)
 	}
 	if f.Type != "" {
-		q += ` AND c.type = ?`
+		where += ` AND c.type = ?`
 		args = append(args, f.Type)
 	}
-	q += ` ORDER BY c.name`
+	where, args = appendTeamACL(where, args, f.ApplyTeamACL, f.TeamIDs, "c.team_id")
+	return where, args
+}
 
-	rows, err := s.DB.QueryContext(ctx, q, args...)
+// ListChecks returns checks with agent ids and the total matching count.
+func (s *Store) ListChecks(ctx context.Context, f ListChecksFilter) ([]models.Check, int, error) {
+	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
+
+	from := f.checksFromJoin()
+	countArgs := []any{}
+	where, countArgs := f.checksWhere(countArgs)
+
+	var total int
+	countSQL := `SELECT COUNT(DISTINCT c.id) ` + from + where
+	if err := s.DB.QueryRowContext(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	listArgs := []any{}
+	where, listArgs = f.checksWhere(listArgs)
+	q := `
+		SELECT DISTINCT c.id, c.name, c.type, c.config_json, c.interval_sec, c.timeout_ms, c.retries, c.fail_threshold,
+		       c.mute_until, c.state, c.team_id, c.created_at
+		` + from + where + ` ORDER BY c.name`
+	q, listArgs = appendLimitOffset(q, listArgs, f.Limit, f.Offset)
+
+	rows, err := s.DB.QueryContext(ctx, q, listArgs...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -893,12 +947,15 @@ func (s *Store) ListChecks(ctx context.Context, f ListChecksFilter) ([]models.Ch
 	for rows.Next() {
 		c, err := scanCheck(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, c)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	if out == nil {
+		out = []models.Check{}
 	}
 	checkIDs := make([]int64, len(out))
 	for i := range out {
@@ -906,7 +963,7 @@ func (s *Store) ListChecks(ctx context.Context, f ListChecksFilter) ([]models.Ch
 	}
 	byCheck, err := s.checkAgentIDsByCheckIDs(ctx, checkIDs)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	for i := range out {
 		ids := byCheck[out[i].ID]
@@ -915,7 +972,7 @@ func (s *Store) ListChecks(ctx context.Context, f ListChecksFilter) ([]models.Ch
 		}
 		out[i].AgentIDs = ids
 	}
-	return out, nil
+	return out, total, nil
 }
 
 func scanCheck(row scannable) (models.Check, error) {

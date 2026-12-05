@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, NavLink, Route, Routes, useOutletContext } from "react-router-dom";
+import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import { api, type AlertChannel, type AlertEvent, type AlertRule } from "@/lib/api";
 
@@ -78,6 +79,8 @@ function ChannelsPage() {
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<AdminCtx>();
   const [channels, setChannels] = useState<AlertChannel[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<AlertChannel | "new" | null>(null);
   const [testMsg, setTestMsg] = useState<Record<number, { ok: boolean; text: string }>>({});
@@ -85,10 +88,14 @@ function ChannelsPage() {
 
   const reload = useCallback(() => {
     api
-      .listAlertChannels()
-      .then(setChannels)
+      .listAlertChannels({ limit: ADMIN_PAGE_SIZE, offset })
+      .then((page) => {
+        setChannels(page.items);
+        setTotal(page.total);
+        setError(null);
+      })
       .catch((e: Error) => setError(e.message));
-  }, []);
+  }, [offset]);
 
   useEffect(() => {
     void reload();
@@ -237,6 +244,15 @@ function ChannelsPage() {
           ))}
         </ul>
       )}
+
+      {channels && channels.length > 0 ? (
+        <Pagination
+          total={total}
+          limit={ADMIN_PAGE_SIZE}
+          offset={offset}
+          onOffsetChange={setOffset}
+        />
+      ) : null}
     </div>
   );
 }
@@ -524,19 +540,26 @@ function RulesPage() {
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<AdminCtx>();
   const [rules, setRules] = useState<AlertRule[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [channels, setChannels] = useState<AlertChannel[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<AlertRule | "new" | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const reload = useCallback(() => {
-    Promise.all([api.listAlertRules(), api.listAlertChannels()])
+    Promise.all([
+      api.listAlertRules({ limit: ADMIN_PAGE_SIZE, offset }),
+      api.listAlertChannels(),
+    ])
       .then(([r, c]) => {
-        setRules(r);
-        setChannels(c);
+        setRules(r.items);
+        setTotal(r.total);
+        setChannels(c.items);
+        setError(null);
       })
       .catch((e: Error) => setError(e.message));
-  }, []);
+  }, [offset]);
 
   useEffect(() => {
     void reload();
@@ -705,6 +728,15 @@ function RulesPage() {
           })}
         </ul>
       )}
+
+      {rules && rules.length > 0 ? (
+        <Pagination
+          total={total}
+          limit={ADMIN_PAGE_SIZE}
+          offset={offset}
+          onOffsetChange={setOffset}
+        />
+      ) : null}
     </div>
   );
 }
@@ -892,22 +924,33 @@ function StatusPill({ status }: { status: string }) {
 function DeliveryPage() {
   const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<AlertEvent[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [channels, setChannels] = useState<AlertChannel[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [channelId, setChannelId] = useState<number | "">("");
 
+  useEffect(() => {
+    setOffset(0);
+  }, [status, channelId]);
+
   const reload = useCallback(() => {
-    const params: { limit?: number; status?: string; channel_id?: number } = { limit: 50 };
+    const params: { limit: number; offset: number; status?: string; channel_id?: number } = {
+      limit: ADMIN_PAGE_SIZE,
+      offset,
+    };
     if (status) params.status = status;
     if (channelId !== "") params.channel_id = channelId;
     Promise.all([api.listAlertEvents(params), api.listAlertChannels()])
       .then(([ev, ch]) => {
-        setEvents(ev);
-        setChannels(ch);
+        setEvents(ev.items);
+        setTotal(ev.total);
+        setChannels(ch.items);
+        setError(null);
       })
       .catch((e: Error) => setError(e.message));
-  }, [status, channelId]);
+  }, [status, channelId, offset]);
 
   useEffect(() => {
     void reload();
@@ -1017,6 +1060,15 @@ function DeliveryPage() {
           })}
         </ul>
       )}
+
+      {events && events.length > 0 ? (
+        <Pagination
+          total={total}
+          limit={ADMIN_PAGE_SIZE}
+          offset={offset}
+          onOffsetChange={setOffset}
+        />
+      ) : null}
     </div>
   );
 }

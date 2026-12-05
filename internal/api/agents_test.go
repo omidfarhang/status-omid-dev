@@ -134,8 +134,7 @@ func TestAgentEnrollmentCRUD(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/api/agents", nil)
 	addSession(req, cookie)
 	h.ServeHTTP(rec, req)
-	var agents []map[string]any
-	_ = json.Unmarshal(rec.Body.Bytes(), &agents)
+	agents := decodePage[map[string]any](t, rec.Body.Bytes()).Items
 	var localID int64
 	for _, ag := range agents {
 		if slug, _ := ag["slug"].(string); slug == "local" {

@@ -255,7 +255,7 @@ HTTP, TCP, DNS, and SSL must work without this capability.
 
 - First-class chat integrations beyond webhooks
 - Horizontal result storage (object store / TSDB) for very long retention
-- Multi-row batch result ingest on main and admin list pagination when check volume grows (list/public-status N+1 paths are already batched)
+- Multi-row batch result ingest on main when result volume grows (list/public-status N+1 paths and admin list pagination are already in place)
 
 ## Related docs
 
