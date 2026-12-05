@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -58,7 +59,14 @@ func (s *Server) HandlePutSSOConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, auth.RedactSSOConfig(saved))
 }
 
+// publicURL returns the instance base URL for SSO callbacks: settings.public_url,
+// then PUBLIC_URL env (Cfg), then localhost. Same precedence as branding absolutization.
 func (s *Server) publicURL() string {
+	if s.Store != nil {
+		if u := strings.TrimSpace(s.Store.GetSetting(context.Background(), "public_url")); u != "" {
+			return strings.TrimRight(u, "/")
+		}
+	}
 	if s.Cfg.PublicURL != "" {
 		return strings.TrimRight(s.Cfg.PublicURL, "/")
 	}

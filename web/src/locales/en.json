@@ -539,5 +539,73 @@
       "passkeyFailed": "Passkey registration failed",
       "copyFailed": "Could not copy to clipboard"
     }
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Instance configuration, retention, branding, and SSO.",
+    "loading": "Loading…",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "unsaved": "Unsaved changes",
+    "viewPublic": "View public page",
+    "copy": {
+      "copy": "Copy",
+      "copied": "Copied"
+    },
+    "general": {
+      "title": "General",
+      "publicUrl": "Public URL",
+      "publicUrlHint": "Used for SSO callback URLs and absolute media links. Leave blank to use the PUBLIC_URL env default.",
+      "retention": "Main retention (days)",
+      "retentionHint": "Raw probe results older than this are pruned on main.",
+      "agentRetention": "Agent retention (documented)",
+      "agentRetentionHint": "Agent-local acked result retention via STATUS_RETENTION (Go duration, e.g. 48h; minimum 24h). Not edited from main.",
+      "save": "Save settings",
+      "saveFailed": "Failed to save settings",
+      "errPublicUrl": "Public URL must be an absolute http(s) URL",
+      "errRetention": "Retention days must be at least 1"
+    },
+    "branding": {
+      "title": "Branding",
+      "subtitle": "Shown in the admin panel and inherited by agent status pages when they leave brand fields blank. Public status pages keep their own logo/favicon.",
+      "brandName": "Brand name",
+      "logo": "Logo (optional)",
+      "logoHint": "PNG, SVG, or JPEG. Relative /media/… paths are fine.",
+      "favicon": "Favicon (optional)",
+      "faviconHint": "Small square image used in browser tabs for the admin UI."
+    },
+    "sso": {
+      "title": "Single sign-on",
+      "subtitle": "Configure OIDC and/or SAML. New SSO users receive the default role on first login.",
+      "passkeyHint": "Passkey (WebAuthn) origins still use the PUBLIC_URL deploy env, not this Settings value.",
+      "localLogin": "Allow local username/password login",
+      "defaultRole": "Default role for new SSO users",
+      "oidcTitle": "OpenID Connect",
+      "oidcEnabledBanner": "OIDC is enabled. Register the redirect URI below with your IdP.",
+      "samlTitle": "SAML 2.0",
+      "samlEnabledBanner": "SAML is enabled. Register the ACS and metadata URLs below with your IdP.",
+      "enableToConfigure": "Enable to configure this provider.",
+      "issuer": "Issuer URL",
+      "clientId": "Client ID",
+      "clientSecret": "Client secret",
+      "secretOnFile": "Secret on file — leave unchanged",
+      "secretPlaceholder": "Enter client secret",
+      "secretHint": "Leave as-is to keep the stored secret. Clear and type a new value to replace it.",
+      "redirectUri": "Redirect URI",
+      "idpMetadataUrl": "IdP metadata URL",
+      "idpMetadataXml": "IdP metadata XML (optional alternative)",
+      "spEntityId": "SP entity ID (optional)",
+      "spEntityIdPlaceholder": "defaults to …/api/auth/saml/metadata",
+      "acsUrl": "ACS URL",
+      "metadataUrl": "Metadata URL",
+      "publicUrlWarning": "Set a valid Public URL in General settings so SSO callback URLs are complete before configuring your IdP.",
+      "save": "Save SSO",
+      "saveFailed": "Failed to save SSO",
+      "loadFailed": "Failed to load SSO configuration",
+      "errNoLoginMethod": "At least one login method must be enabled",
+      "errOidcRequired": "OIDC requires issuer and client ID",
+      "errOidcSecret": "OIDC requires a client secret (or keep the existing secret on file)",
+      "errSamlMetadata": "SAML requires IdP metadata URL or XML"
+    }
   }
 }

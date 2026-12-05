@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/omidfarhang/status-omid-dev/internal/auth"
+	"github.com/omidfarhang/status-omid-dev/internal/config"
 )
 
 func TestGetSettingsOmitsSSOSecretsForViewer(t *testing.T) {
@@ -121,5 +122,101 @@ func TestGetSettingsOmitsSSOSecretsForViewer(t *testing.T) {
 	adminSSOBody := rec.Body.String()
 	if strings.Contains(adminSSOBody, clientSecret) || strings.Contains(adminSSOBody, privateKey) {
 		t.Fatalf("admin SSO response leaked plaintext secrets: %s", adminSSOBody)
+	}
+}
+
+func TestPatchSettingsRejectsInvalidPublicURL(t *testing.T) {
+	h := newTestServer(t)
+	cookie := bootstrapAdmin(t, h)
+
+	for _, bad := range []string{"not-a-url", "ftp://example.com", "//example.com", "https://"} {
+		body := bytes.NewBufferString(`{"public_url":` + jsonString(bad) + `}`)
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPatch, "/api/settings", body)
+		addSession(req, cookie)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("public_url %q: want 400, got %d %s", bad, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Empty is allowed (falls back to PUBLIC_URL env).
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPatch, "/api/settings", bytes.NewBufferString(`{"public_url":""}`))
+	addSession(req, cookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("empty public_url: want 200, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func jsonString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+func TestSSOPublicURLPrefersSettingsOverEnv(t *testing.T) {
+	h, st := newTestServerWithCfg(t, config.Config{PublicURL: "http://env.example:8080"})
+	cookie := bootstrapAdmin(t, h)
+
+	// With no DB setting, SAML SP entity ID should use env PUBLIC_URL.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/api/settings/sso", bytes.NewBufferString(`{
+		"local_login_enabled": true,
+		"default_role": "viewer",
+		"oidc": {"enabled": false},
+		"saml": {
+			"enabled": true,
+			"idp_metadata_url": "https://idp.example/metadata",
+			"sp_entity_id": ""
+		}
+	}`))
+	addSession(req, cookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put sso (env): %d %s", rec.Code, rec.Body.String())
+	}
+	var sso map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &sso); err != nil {
+		t.Fatalf("sso json: %v", err)
+	}
+	saml, _ := sso["saml"].(map[string]any)
+	entity, _ := saml["sp_entity_id"].(string)
+	if entity != "http://env.example:8080/api/auth/saml/metadata" {
+		t.Fatalf("env fallback entity = %q", entity)
+	}
+
+	// Settings public_url wins over env.
+	_, err := st.DB.ExecContext(context.Background(), `
+		INSERT INTO settings (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value
+	`, "public_url", "https://settings.example")
+	if err != nil {
+		t.Fatalf("seed public_url: %v", err)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPut, "/api/settings/sso", bytes.NewBufferString(`{
+		"local_login_enabled": true,
+		"default_role": "viewer",
+		"oidc": {"enabled": false},
+		"saml": {
+			"enabled": true,
+			"idp_metadata_url": "https://idp.example/metadata",
+			"sp_entity_id": ""
+		}
+	}`))
+	addSession(req, cookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put sso (db): %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &sso); err != nil {
+		t.Fatalf("sso json: %v", err)
+	}
+	saml, _ = sso["saml"].(map[string]any)
+	entity, _ = saml["sp_entity_id"].(string)
+	if entity != "https://settings.example/api/auth/saml/metadata" {
+		t.Fatalf("db override entity = %q", entity)
 	}
 }

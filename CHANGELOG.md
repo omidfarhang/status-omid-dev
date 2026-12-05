@@ -11,10 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Self-service Account profile: display name and email via `PATCH /api/me` (email read-only for SSO; uniqueness check for local accounts)
 - Account page en/fa localization; copy recovery codes in the MFA setup flow
+- `/admin/settings` en/fa localization; copy buttons for SSO redirect / ACS / metadata URLs
 
 ### Changed
 
 - `/admin/account` extracted to a dedicated page with shared `PageHeader`, clearer MFA confirm-password UX next to destructive actions, and MFA loading state
+- `/admin/settings` extracted to a dedicated page: shared `PageHeader`, progressive OIDC/SAML disclosure, live Public URL for callback URIs, client validation, dirty/saved state
+- SSO callback base URL prefers Settings `public_url` (DB) then `PUBLIC_URL` env, matching branding absolutization
+
+### Fixed
+
+- `PATCH /api/settings` rejects non-absolute / non-http(s) `public_url` values
 
 ## [1.5.5] - 2026-12-05
 

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -107,7 +108,16 @@ func (s *Server) HandlePatchSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.PublicURL != nil {
-		if err := upsert("public_url", *req.PublicURL); err != nil {
+		publicURL := strings.TrimSpace(*req.PublicURL)
+		if publicURL != "" {
+			u, err := url.Parse(publicURL)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				writeError(w, http.StatusBadRequest, "public_url must be an absolute http(s) URL")
+				return
+			}
+			publicURL = strings.TrimRight(publicURL, "/")
+		}
+		if err := upsert("public_url", publicURL); err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to save public_url")
 			return
 		}

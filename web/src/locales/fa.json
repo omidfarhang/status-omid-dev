@@ -539,5 +539,73 @@
       "passkeyFailed": "ثبت کلید عبور ناموفق بود",
       "copyFailed": "کپی در کلیپ‌بورد ممکن نشد"
     }
+  },
+  "settings": {
+    "title": "تنظیمات",
+    "subtitle": "پیکربندی نمونه، نگه‌داری داده، برندینگ و SSO.",
+    "loading": "در حال بارگذاری…",
+    "saving": "در حال ذخیره…",
+    "saved": "ذخیره شد",
+    "unsaved": "تغییرات ذخیره‌نشده",
+    "viewPublic": "مشاهده صفحه عمومی",
+    "copy": {
+      "copy": "کپی",
+      "copied": "کپی شد"
+    },
+    "general": {
+      "title": "عمومی",
+      "publicUrl": "آدرس عمومی",
+      "publicUrlHint": "برای URLهای بازگشت SSO و لینک‌های مطلق رسانه استفاده می‌شود. خالی بگذارید تا از پیش‌فرض PUBLIC_URL محیطی استفاده شود.",
+      "retention": "نگه‌داری اصلی (روز)",
+      "retentionHint": "نتایج خام پروب قدیمی‌تر از این مقدار روی سرور اصلی پاک می‌شوند.",
+      "agentRetention": "نگه‌داری ایجنت (مستند)",
+      "agentRetentionHint": "نگه‌داری محلی نتایج تأییدشدهٔ ایجنت از طریق STATUS_RETENTION (مدت Go، مثلاً 48h؛ حداقل 24h). از پنل اصلی قابل ویرایش نیست.",
+      "save": "ذخیره تنظیمات",
+      "saveFailed": "ذخیره تنظیمات ناموفق بود",
+      "errPublicUrl": "آدرس عمومی باید یک URL مطلق http(s) باشد",
+      "errRetention": "تعداد روز نگه‌داری باید حداقل ۱ باشد"
+    },
+    "branding": {
+      "title": "برندینگ",
+      "subtitle": "در پنل ادمین نمایش داده می‌شود و وقتی ایجنت فیلدهای برند را خالی بگذارد ارث‌بری می‌شود. صفحات وضعیت عمومی لوگوی خود را نگه می‌دارند.",
+      "brandName": "نام برند",
+      "logo": "لوگو (اختیاری)",
+      "logoHint": "PNG، SVG یا JPEG. مسیرهای نسبی /media/… هم مجازند.",
+      "favicon": "فاوآیکون (اختیاری)",
+      "faviconHint": "تصویر مربعی کوچک برای تب مرورگر در رابط ادمین."
+    },
+    "sso": {
+      "title": "ورود یکپارچه (SSO)",
+      "subtitle": "OIDC و/یا SAML را پیکربندی کنید. کاربران جدید SSO در اولین ورود نقش پیش‌فرض را می‌گیرند.",
+      "passkeyHint": "مبدأ کلید عبور (WebAuthn) همچنان از متغیر محیطی PUBLIC_URL استفاده می‌کند، نه از این مقدار تنظیمات.",
+      "localLogin": "اجازه ورود محلی با نام کاربری/رمز عبور",
+      "defaultRole": "نقش پیش‌فرض برای کاربران جدید SSO",
+      "oidcTitle": "OpenID Connect",
+      "oidcEnabledBanner": "OIDC فعال است. Redirect URI زیر را در IdP خود ثبت کنید.",
+      "samlTitle": "SAML 2.0",
+      "samlEnabledBanner": "SAML فعال است. آدرس‌های ACS و metadata زیر را در IdP ثبت کنید.",
+      "enableToConfigure": "برای پیکربندی این ارائه‌دهنده آن را فعال کنید.",
+      "issuer": "آدرس Issuer",
+      "clientId": "شناسه کلاینت",
+      "clientSecret": "رمز کلاینت",
+      "secretOnFile": "رمز ذخیره شده — بدون تغییر بگذارید",
+      "secretPlaceholder": "رمز کلاینت را وارد کنید",
+      "secretHint": "برای نگه‌داشتن رمز فعلی همان را بگذارید. برای تعویض، پاک کنید و مقدار جدید بنویسید.",
+      "redirectUri": "Redirect URI",
+      "idpMetadataUrl": "آدرس metadata آیدی‌پی",
+      "idpMetadataXml": "XML متادیتای آیدی‌پی (جایگزین اختیاری)",
+      "spEntityId": "شناسه موجودیت SP (اختیاری)",
+      "spEntityIdPlaceholder": "پیش‌فرض: …/api/auth/saml/metadata",
+      "acsUrl": "آدرس ACS",
+      "metadataUrl": "آدرس Metadata",
+      "publicUrlWarning": "یک آدرس عمومی معتبر در تنظیمات عمومی تنظیم کنید تا URLهای بازگشت SSO کامل باشند.",
+      "save": "ذخیره SSO",
+      "saveFailed": "ذخیره SSO ناموفق بود",
+      "loadFailed": "بارگذاری پیکربندی SSO ناموفق بود",
+      "errNoLoginMethod": "حداقل یک روش ورود باید فعال باشد",
+      "errOidcRequired": "OIDC به issuer و شناسه کلاینت نیاز دارد",
+      "errOidcSecret": "OIDC به رمز کلاینت نیاز دارد (یا رمز موجود روی فایل را نگه دارید)",
+      "errSamlMetadata": "SAML به آدرس یا XML متادیتای آیدی‌پی نیاز دارد"
+    }
   }
 }
