@@ -12,8 +12,10 @@ import {
   YAxis,
 } from "recharts";
 import { BrandAssetField } from "@/components/BrandAssetField";
+import { MiniStatusStrip } from "@/components/MiniStatusStrip";
 import {
   ADMIN_STATS_WINDOWS,
+  CHECK_LIST_WINDOWS,
   api,
   type Check,
   type MFAStatus,
@@ -61,6 +63,7 @@ function StatePill({ state }: { state: string }) {
 export function OverviewPage() {
   const { t } = useTranslation();
   const [histWindow, setHistWindow] = useState("7d");
+  const [stripWindow, setStripWindow] = useState<string>("60m");
   const [data, setData] = useState<Overview | null>(null);
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +71,10 @@ export function OverviewPage() {
   useEffect(() => {
     let cancelled = false;
     const load = () =>
-      Promise.all([api.overview(histWindow), api.listChecks({ limit: 25 })])
+      Promise.all([
+        api.overview(histWindow),
+        api.listChecks({ limit: 25, window: stripWindow }),
+      ])
         .then(([ov, page]) => {
           if (cancelled) return;
           setData(ov);
@@ -84,7 +90,7 @@ export function OverviewPage() {
       cancelled = true;
       globalThis.clearInterval(timer);
     };
-  }, [histWindow]);
+  }, [histWindow, stripWindow]);
 
   const totalChecks =
     (data?.checks_up ?? 0) +
@@ -319,25 +325,47 @@ export function OverviewPage() {
 
       {checks && checks.length > 0 ? (
         <section>
-          <div className="mb-2 flex items-end justify-between gap-2">
+          <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
             <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
               {t("overview.allChecks")}
             </h2>
-            <Link
-              to="/admin/checks"
-              className="text-xs underline-offset-2 hover:underline"
-              style={{ color: "var(--fg-muted)" }}
-            >
-              {t("overview.viewAll")}
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5 text-xs" style={{ color: "var(--fg-muted)" }}>
+                <span>{t("checks.filter.window")}</span>
+                <select
+                  className="rounded-md border px-2 py-0.5 text-xs"
+                  style={{
+                    borderColor: "var(--border)",
+                    background: "var(--bg-elevated)",
+                    color: "var(--fg)",
+                  }}
+                  value={stripWindow}
+                  onChange={(e) => setStripWindow(e.target.value)}
+                >
+                  {CHECK_LIST_WINDOWS.map((w) => (
+                    <option key={w} value={w}>
+                      {t(`checks.windows.${w}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Link
+                to="/admin/checks"
+                className="text-xs underline-offset-2 hover:underline"
+                style={{ color: "var(--fg-muted)" }}
+              >
+                {t("overview.viewAll")}
+              </Link>
+            </div>
           </div>
           <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)" }}>
-            <table className="w-full min-w-[520px] text-left text-sm">
+            <table className="w-full min-w-[640px] text-left text-sm">
               <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
                 <tr className="text-[11px] uppercase tracking-wide">
                   <th className="px-3 py-2 font-medium">{t("overview.checkCol")}</th>
                   <th className="px-3 py-2 font-medium">{t("overview.typeCol")}</th>
                   <th className="px-3 py-2 font-medium">{t("overview.stateCol")}</th>
+                  <th className="min-w-[10rem] px-3 py-2 font-medium">{t("checks.cols.status")}</th>
                   <th className="px-3 py-2 font-medium">{t("overview.intervalCol")}</th>
                 </tr>
               </thead>
@@ -354,6 +382,9 @@ export function OverviewPage() {
                     </td>
                     <td className="px-3 py-1.5">
                       <StatePill state={c.state} />
+                    </td>
+                    <td className="px-3 py-1.5 align-middle">
+                      <MiniStatusStrip cells={c.status_strip ?? []} />
                     </td>
                     <td className="px-3 py-1.5 tabular-nums" style={{ color: "var(--fg-muted)" }}>
                       {c.interval_sec}s
