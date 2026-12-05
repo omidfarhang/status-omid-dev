@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { AssignmentBulkModal } from "@/components/AssignmentBulkModal";
@@ -18,6 +18,137 @@ import {
 
 const field = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+
+function OnlinePill({ online }: { online: boolean }) {
+  const { t } = useTranslation();
+  const color = online ? "var(--ok)" : "var(--fg-muted)";
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium"
+      style={{
+        color,
+        background: `color-mix(in oklab, ${color} 14%, transparent)`,
+      }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} aria-hidden />
+      {online ? t("agents.status.online") : t("agents.status.offline")}
+    </span>
+  );
+}
+
+function KindPill({ isLocal }: { isLocal: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <span
+      className="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium"
+      style={{
+        color: "var(--fg-muted)",
+        background: "color-mix(in oklab, var(--fg-muted) 12%, transparent)",
+      }}
+    >
+      {isLocal ? t("agents.kind.local") : t("agents.kind.remote")}
+    </span>
+  );
+}
+
+function OutdatedPill({ expected }: { expected?: string | null }) {
+  const { t } = useTranslation();
+  return (
+    <span
+      className="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium"
+      style={{
+        color: "var(--warn)",
+        background: "color-mix(in oklab, var(--warn) 14%, transparent)",
+      }}
+      title={expected ? t("agents.outdatedExpected", { version: expected }) : undefined}
+    >
+      {t("agents.status.outdated")}
+    </span>
+  );
+}
+
+function relativeTime(iso?: string | null): { label: string; absolute: string } | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const absolute = d.toLocaleString();
+  const diffSec = Math.round((Date.now() - d.getTime()) / 1000);
+  const abs = Math.abs(diffSec);
+  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  let label: string;
+  if (abs < 60) label = rtf.format(-diffSec, "second");
+  else if (abs < 3600) label = rtf.format(-Math.round(diffSec / 60), "minute");
+  else if (abs < 86400) label = rtf.format(-Math.round(diffSec / 3600), "hour");
+  else if (abs < 86400 * 30) label = rtf.format(-Math.round(diffSec / 86400), "day");
+  else label = absolute;
+  return { label, absolute };
+}
+
+function LabelChips({ labelsJson }: { labelsJson?: string | null }) {
+  const { t } = useTranslation();
+  const raw = (labelsJson || "").trim() || "{}";
+  let entries: [string, string][] = [];
+  let invalid = false;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      entries = Object.entries(parsed as Record<string, unknown>).map(([k, v]) => [
+        k,
+        typeof v === "string" ? v : JSON.stringify(v),
+      ]);
+    } else {
+      invalid = true;
+    }
+  } catch {
+    invalid = true;
+  }
+  if (invalid) {
+    return (
+      <span className="font-mono text-sm" style={{ color: "var(--fg-muted)" }}>
+        {t("agents.labelsInvalid")}
+      </span>
+    );
+  }
+  if (entries.length === 0) {
+    return (
+      <span className="text-sm" style={{ color: "var(--fg-muted)" }}>
+        {t("agents.labelsEmpty")}
+      </span>
+    );
+  }
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {entries.map(([k, v]) => (
+        <li
+          key={k}
+          className="rounded-md border px-2 py-0.5 font-mono text-xs"
+          style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+        >
+          <span style={{ color: "var(--fg-muted)" }}>{k}=</span>
+          {v}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LiveBadge({ label }: { label: string }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] uppercase tracking-wide"
+      style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
+    >
+      <span className="relative flex h-2 w-2">
+        <span
+          className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60"
+          style={{ background: "var(--ok)" }}
+        />
+        <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: "var(--ok)" }} />
+      </span>
+      {label}
+    </span>
+  );
+}
 
 const AGENT_IMAGE = "ghcr.io/omidfarhang/status-omid-dev/agent";
 
@@ -382,6 +513,7 @@ function AgentForm({
   submitLabel: string;
   onSubmit: (input: AgentInput) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [form, setForm] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -411,114 +543,158 @@ function AgentForm({
     });
   }
 
+  const tileBase =
+    "flex flex-1 cursor-pointer items-start gap-3 rounded-xl border p-3 text-start text-sm transition-colors";
+
   return (
-    <form
-      onSubmit={(e) => void handleSubmit(e)}
-      className="max-w-2xl space-y-6 rounded-2xl border p-6"
-      style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-    >
+    <form onSubmit={(e) => void handleSubmit(e)} className="max-w-2xl space-y-4">
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
-      <label className="block text-sm">
-        Name
-        <input
-          className={field}
-          style={fieldStyle}
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          required
-        />
-      </label>
-
-      <label className="block text-sm">
-        Labels (JSON)
-        <input
-          className={field}
-          style={fieldStyle}
-          value={form.labels_json}
-          onChange={(e) => setForm({ ...form, labels_json: e.target.value })}
-          placeholder='{"region":"eu"}'
-        />
-      </label>
-
-      <label className="block text-sm">
-        Probe address (optional)
-        <input
-          className={field}
-          style={fieldStyle}
-          value={form.probe_address}
-          onChange={(e) => {
-            const probe_address = e.target.value;
-            setForm((prev) => {
-              const next = { ...prev, probe_address };
-              // Mirror while untouched so each keystroke updates control, not only the first.
-              if (prev.control_direction === "main_to_agent" && !controlTouched) {
-                next.control_address = probe_address.trim();
-              }
-              return next;
-            });
-          }}
-          placeholder="host:port or URL for agent-to-agent checks"
-        />
-      </label>
-
-      <fieldset className="space-y-2">
-        <legend className="text-sm">Control direction</legend>
-        <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
-          Who initiates the control channel (WebSocket preferred, HTTP fallback).
-        </p>
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="radio"
-            className="mt-1"
-            checked={form.control_direction === "main_to_agent"}
-            onChange={() => setDirection("main_to_agent")}
-          />
-          <span>
-            <span className="font-medium">Main → agent</span>
-            <span className="block text-xs" style={{ color: "var(--fg-muted)" }}>
-              Main dials the agent. Agent control port must be reachable from main (default).
-            </span>
-          </span>
-        </label>
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="radio"
-            className="mt-1"
-            checked={form.control_direction === "agent_to_main"}
-            onChange={() => setDirection("agent_to_main")}
-          />
-          <span>
-            <span className="font-medium">Agent → main</span>
-            <span className="block text-xs" style={{ color: "var(--fg-muted)" }}>
-              Agent dials main outbound (NAT-friendly).
-            </span>
-          </span>
-        </label>
-      </fieldset>
-
-      {form.control_direction === "main_to_agent" ? (
+      <section
+        className="space-y-4 rounded-2xl border p-6"
+        style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+      >
+        <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          {t("agents.form.identity")}
+        </h2>
         <label className="block text-sm">
-          Control address
+          {t("agents.form.name")}
           <input
             className={field}
             style={fieldStyle}
-            value={form.control_address}
-            onChange={(e) => {
-              setControlTouched(true);
-              setForm({ ...form, control_address: e.target.value });
-            }}
-            placeholder="https://agent.example:8091"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
             required
           />
-          <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-            Address main uses to reach this agent&apos;s control listener. Prefer{" "}
-            <code>https://</code> (TLS reverse proxy in front of loopback listen). Also
-            accepts <code>host:8091</code> / <code>http://…</code>. Prefills from probe
-            address when empty.
-          </span>
         </label>
-      ) : null}
+        <label className="block text-sm">
+          {t("agents.form.labels")}
+          <input
+            className={field}
+            style={fieldStyle}
+            value={form.labels_json}
+            onChange={(e) => setForm({ ...form, labels_json: e.target.value })}
+            placeholder='{"region":"eu"}'
+          />
+        </label>
+      </section>
+
+      <section
+        className="space-y-4 rounded-2xl border p-6"
+        style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+      >
+        <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          {t("agents.form.connectivity")}
+        </h2>
+        <label className="block text-sm">
+          {t("agents.form.probe")}
+          <input
+            className={field}
+            style={fieldStyle}
+            value={form.probe_address}
+            onChange={(e) => {
+              const probe_address = e.target.value;
+              setForm((prev) => {
+                const next = { ...prev, probe_address };
+                if (prev.control_direction === "main_to_agent" && !controlTouched) {
+                  next.control_address = probe_address.trim();
+                }
+                return next;
+              });
+            }}
+            placeholder={t("agents.form.probeHint")}
+          />
+        </label>
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">{t("agents.form.controlDirection")}</legend>
+          <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
+            {t("agents.form.controlDirectionHint")}
+          </p>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              className={tileBase}
+              style={{
+                borderColor:
+                  form.control_direction === "main_to_agent" ? "var(--accent)" : "var(--border)",
+                background:
+                  form.control_direction === "main_to_agent"
+                    ? "color-mix(in oklab, var(--accent) 10%, var(--bg-elevated))"
+                    : "var(--bg)",
+              }}
+              onClick={() => setDirection("main_to_agent")}
+            >
+              <span
+                className="mt-1 h-3 w-3 shrink-0 rounded-full border-2"
+                style={{
+                  borderColor:
+                    form.control_direction === "main_to_agent" ? "var(--accent)" : "var(--border)",
+                  background:
+                    form.control_direction === "main_to_agent" ? "var(--accent)" : "transparent",
+                }}
+                aria-hidden
+              />
+              <span>
+                <span className="font-medium">{t("agents.form.mainToAgent")}</span>
+                <span className="mt-0.5 block text-xs" style={{ color: "var(--fg-muted)" }}>
+                  {t("agents.form.mainToAgentHint")}
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className={tileBase}
+              style={{
+                borderColor:
+                  form.control_direction === "agent_to_main" ? "var(--accent)" : "var(--border)",
+                background:
+                  form.control_direction === "agent_to_main"
+                    ? "color-mix(in oklab, var(--accent) 10%, var(--bg-elevated))"
+                    : "var(--bg)",
+              }}
+              onClick={() => setDirection("agent_to_main")}
+            >
+              <span
+                className="mt-1 h-3 w-3 shrink-0 rounded-full border-2"
+                style={{
+                  borderColor:
+                    form.control_direction === "agent_to_main" ? "var(--accent)" : "var(--border)",
+                  background:
+                    form.control_direction === "agent_to_main" ? "var(--accent)" : "transparent",
+                }}
+                aria-hidden
+              />
+              <span>
+                <span className="font-medium">{t("agents.form.agentToMain")}</span>
+                <span className="mt-0.5 block text-xs" style={{ color: "var(--fg-muted)" }}>
+                  {t("agents.form.agentToMainHint")}
+                </span>
+              </span>
+            </button>
+          </div>
+        </fieldset>
+
+        {form.control_direction === "main_to_agent" ? (
+          <label className="block text-sm">
+            {t("agents.form.controlAddress")}
+            <input
+              className={field}
+              style={fieldStyle}
+              value={form.control_address}
+              onChange={(e) => {
+                setControlTouched(true);
+                setForm({ ...form, control_address: e.target.value });
+              }}
+              placeholder="https://agent.example:8091"
+              required
+            />
+            <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
+              {t("agents.form.controlAddressHint")}
+            </span>
+          </label>
+        ) : null}
+      </section>
 
       <button
         type="submit"
@@ -526,7 +702,7 @@ function AgentForm({
         className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
         style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
       >
-        {saving ? "Saving…" : submitLabel}
+        {saving ? t("agents.form.saving") : submitLabel}
       </button>
     </form>
   );
@@ -612,12 +788,16 @@ export function AgentsListPage() {
     }
   }
 
+  const pageOnline = agents?.filter((a) => a.online).length ?? 0;
+  const pageOffline = agents ? agents.length - pageOnline : 0;
+  const pageOutdated = agents?.filter((a) => a.outdated).length ?? 0;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <PageHeader
-          title="Agents"
-          subtitle="Local and remote checkers that run assigned monitors."
+          title={t("agents.title")}
+          subtitle={t("agents.subtitle")}
           action={
             isAdmin ? (
               <Link
@@ -625,16 +805,42 @@ export function AgentsListPage() {
                 className="rounded-md px-3 py-2 text-sm font-medium"
                 style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
               >
-                Add agent
+                {t("agents.add")}
               </Link>
             ) : undefined
           }
         />
-        <span className="text-[11px]" style={{ color: "var(--fg-muted)" }}>
-          {t("agents.live")}
-        </span>
+        <LiveBadge label={t("agents.live")} />
       </div>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+
+      {agents && agents.length > 0 ? (
+        <div
+          className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border sm:grid-cols-4"
+          style={{ borderColor: "var(--border)", background: "var(--border)" }}
+        >
+          {(
+            [
+              { label: t("agents.summary.online"), value: pageOnline, accent: "var(--ok)" },
+              { label: t("agents.summary.offline"), value: pageOffline, accent: "var(--fg-muted)" },
+              { label: t("agents.summary.outdated"), value: pageOutdated, accent: "var(--warn)" },
+              { label: t("agents.summary.total"), value: total },
+            ] as const
+          ).map((m) => (
+            <div key={m.label} className="px-3 py-2.5" style={{ background: "var(--bg-elevated)" }}>
+              <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+                {m.label}
+              </div>
+              <div
+                className="mt-0.5 text-xl font-semibold tabular-nums"
+                style={"accent" in m && m.accent ? { color: m.accent } : undefined}
+              >
+                {m.value}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {isAdmin && selected.length > 0 ? (
         <div
@@ -676,26 +882,26 @@ export function AgentsListPage() {
       ) : null}
 
       {!agents ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <p style={{ color: "var(--fg-muted)" }}>{t("agents.loading")}</p>
       ) : agents.length === 0 ? (
         <div
           className="rounded-2xl border border-dashed p-8 text-center"
           style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
         >
-          <p>No agents yet.</p>
+          <p>{t("agents.empty")}</p>
           {isAdmin ? (
-          <Link
-            to="/admin/agents/new"
-            className="mt-4 inline-block rounded-md px-3 py-2 text-sm font-medium"
-            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-          >
-            Add your first agent
-          </Link>
+            <Link
+              to="/admin/agents/new"
+              className="mt-4 inline-block rounded-md px-3 py-2 text-sm font-medium"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+            >
+              {t("agents.addFirst")}
+            </Link>
           ) : null}
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
-          <table className="w-full min-w-[560px] text-left text-sm">
+          <table className="w-full min-w-[640px] text-left text-sm">
             <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
               <tr>
                 {isAdmin ? (
@@ -708,56 +914,73 @@ export function AgentsListPage() {
                     />
                   </th>
                 ) : null}
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Version</th>
-                <th className="px-4 py-3 font-medium">Last seen</th>
-                <th className="px-4 py-3 font-medium">Kind</th>
+                <th className="px-4 py-3 font-medium">{t("agents.cols.name")}</th>
+                <th className="px-4 py-3 font-medium">{t("agents.cols.status")}</th>
+                <th className="px-4 py-3 font-medium">{t("agents.cols.version")}</th>
+                <th className="px-4 py-3 font-medium">{t("agents.cols.checks")}</th>
+                <th className="px-4 py-3 font-medium">{t("agents.cols.lastSeen")}</th>
+                <th className="px-4 py-3 font-medium">{t("agents.cols.kind")}</th>
               </tr>
             </thead>
             <tbody>
-              {agents.map((a) => (
-                <tr key={a.id} className="border-t" style={{ borderColor: "var(--border)" }}>
-                  {isAdmin ? (
+              {agents.map((a) => {
+                const seen = relativeTime(a.last_seen);
+                return (
+                  <tr
+                    key={a.id}
+                    className="border-t transition-colors"
+                    style={{ borderColor: "var(--border)" }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background =
+                        "color-mix(in oklab, var(--fg-muted) 6%, transparent)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = "";
+                    }}
+                  >
+                    {isAdmin ? (
+                      <td className="px-4 py-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${a.name}`}
+                          checked={selected.includes(a.id)}
+                          onChange={() => toggleRow(a.id)}
+                        />
+                      </td>
+                    ) : null}
                     <td className="px-4 py-3">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${a.name}`}
-                        checked={selected.includes(a.id)}
-                        onChange={() => toggleRow(a.id)}
-                      />
+                      <Link to={`/admin/agents/${a.id}`} className="font-medium hover:underline">
+                        {a.name}
+                      </Link>
+                      {a.slug === "local" ? (
+                        <span className="ml-2 text-xs" style={{ color: "var(--fg-muted)" }}>
+                          {t("agents.kind.builtIn")}
+                        </span>
+                      ) : null}
                     </td>
-                  ) : null}
-                  <td className="px-4 py-3">
-                    <Link to={`/admin/agents/${a.id}`} className="font-medium hover:underline">
-                      {a.name}
-                    </Link>
-                    {a.slug === "local" ? (
-                      <span className="ml-2 text-xs" style={{ color: "var(--fg-muted)" }}>
-                        built-in
+                    <td className="px-4 py-3">
+                      <OnlinePill online={a.online} />
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <span>{a.version || "—"}</span>
+                        {a.outdated ? <OutdatedPill expected={a.expected_version} /> : null}
                       </span>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-3" style={{ color: a.online ? "var(--ok)" : "var(--fg-muted)" }}>
-                    {a.online ? "online" : "offline"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span>{a.version || "—"}</span>
-                    {a.outdated ? (
-                      <span
-                        className="ml-2 text-xs font-medium"
-                        style={{ color: "var(--warn)" }}
-                      >
-                        outdated
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-3">
-                    {a.last_seen ? new Date(a.last_seen).toLocaleString() : "—"}
-                  </td>
-                  <td className="px-4 py-3">{a.slug === "local" ? "local" : "remote"}</td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums">{a.assigned_check_ids?.length ?? 0}</td>
+                    <td className="px-4 py-3">
+                      {seen ? (
+                        <span title={seen.absolute}>{seen.label}</span>
+                      ) : (
+                        t("agents.detail.neverSeen")
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <KindPill isLocal={a.slug === "local"} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -811,13 +1034,24 @@ export function AgentCreatePage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          title={created.name}
-          subtitle="Agent enrolled. Install a remote agent with the token below."
+          title={t("agents.created")}
+          subtitle={t("agents.createdSubtitle")}
           crumbs={[
             { label: t("nav.agents"), to: "/admin/agents" },
             { label: created.name },
           ]}
         />
+        <div
+          className="rounded-xl border px-4 py-3 text-sm"
+          style={{
+            borderColor: "var(--accent)",
+            background: "color-mix(in oklab, var(--accent) 10%, var(--bg-elevated))",
+            color: "var(--fg)",
+          }}
+        >
+          <span className="font-medium">{created.name}</span>
+          <span style={{ color: "var(--fg-muted)" }}> — copy the token now; it will not be shown again.</span>
+        </div>
         <TokenReveal
           token={created.token}
           publicURL={publicURL}
@@ -831,7 +1065,7 @@ export function AgentCreatePage() {
             className="rounded-md px-3 py-2 text-sm font-medium"
             style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
           >
-            View agent
+            {t("agents.viewAgent")}
           </Link>
         </div>
       </div>
@@ -841,8 +1075,8 @@ export function AgentCreatePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Add agent"
-        subtitle="Create a remote agent and get a one-time enrollment token."
+        title={t("agents.addTitle")}
+        subtitle={t("agents.addSubtitle")}
         crumbs={[
           { label: t("nav.agents"), to: "/admin/agents" },
           { label: t("breadcrumb.addAgent") },
@@ -856,7 +1090,7 @@ export function AgentCreatePage() {
           control_direction: "main_to_agent",
           control_address: "",
         }}
-        submitLabel="Create agent"
+        submitLabel={t("agents.form.create")}
         onSubmit={async (input) => {
           const a = await api.createAgent(input);
           setCreated(a);
@@ -898,8 +1132,8 @@ export function AgentEditPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit agent"
-        subtitle="Update name, labels, probe address, and control direction."
+        title={t("agents.editTitle")}
+        subtitle={t("agents.editSubtitle")}
         crumbs={[
           { label: t("nav.agents"), to: "/admin/agents" },
           {
@@ -911,11 +1145,11 @@ export function AgentEditPage() {
       />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       {!initial ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <p style={{ color: "var(--fg-muted)" }}>{t("agents.loading")}</p>
       ) : (
         <AgentForm
           initial={initial}
-          submitLabel="Save changes"
+          submitLabel={t("agents.form.save")}
           onSubmit={async (input) => {
             await api.updateAgent(id, input);
             navigate(`/admin/agents/${id}`);
@@ -942,16 +1176,45 @@ export function AgentDetailPage() {
   const [assignBusy, setAssignBusy] = useState(false);
   const [assignDraft, setAssignDraft] = useState<number[] | null>(null);
   const [checkFilter, setCheckFilter] = useState("");
+  const assignDraftRef = useRef(assignDraft);
+  assignDraftRef.current = assignDraft;
 
   useEffect(() => {
     if (!id) return;
-    Promise.all([api.getAgent(id), api.listChecks(), api.settings()])
-      .then(([a, checkPage, settings]) => {
-        setAgent(a);
+    let cancelled = false;
+    const loadMeta = () =>
+      Promise.all([api.listChecks(), api.settings()]).then(([checkPage, settings]) => {
+        if (cancelled) return;
         setChecks(checkPage.items);
         setPublicURL(settings.public_url || "");
-      })
-      .catch((e: Error) => setError(e.message));
+      });
+    const loadAgent = () =>
+      api
+        .getAgent(id)
+        .then((a) => {
+          if (!cancelled) {
+            setAgent(a);
+            setError(null);
+          }
+        })
+        .catch((e: Error) => {
+          if (!cancelled) setError(e.message);
+        });
+
+    void loadMeta().catch((e: Error) => {
+      if (!cancelled) setError(e.message);
+    });
+    void loadAgent();
+
+    const timer = globalThis.setInterval(() => {
+      if (assignDraftRef.current != null) return;
+      void loadAgent();
+    }, 5000);
+
+    return () => {
+      cancelled = true;
+      globalThis.clearInterval(timer);
+    };
   }, [id]);
 
   async function onRotate() {
@@ -994,7 +1257,7 @@ export function AgentDetailPage() {
   }
 
   if (error && !agent) return <p style={{ color: "var(--danger)" }}>{error}</p>;
-  if (!agent) return <p style={{ color: "var(--fg-muted)" }}>Loading…</p>;
+  if (!agent) return <p style={{ color: "var(--fg-muted)" }}>{t("agents.loading")}</p>;
 
   const isLocal = agent.slug === "local";
   const assigned = (agent.assigned_check_ids ?? []).map((cid) => ({
@@ -1006,73 +1269,62 @@ export function AgentDetailPage() {
     if (!q) return true;
     return c.name.toLowerCase().includes(q) || c.type.toLowerCase().includes(q);
   });
+  const seen = relativeTime(agent.last_seen);
+  const controlLabel =
+    agent.control_direction === "agent_to_main"
+      ? t("agents.detail.controlAgentToMain")
+      : t("agents.detail.controlMainToAgent");
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={agent.name}
-        subtitle={
-          isLocal
-            ? "Built-in checker running inside the main server."
-            : "Remote agent enrolled with a bearer token."
-        }
-        crumbs={[
-          { label: t("nav.agents"), to: "/admin/agents" },
-          { label: agent.name },
-        ]}
-        action={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to={`/admin/agents/${agent.id}/status-page`}
-              className="rounded-md border px-3 py-2 text-sm"
-              style={{ borderColor: "var(--border)" }}
-            >
-              Status page
-            </Link>
-            {!isLocal ? (
-              <>
-                <Link
-                  to={`/admin/agents/${agent.id}/edit`}
-                  className="rounded-md border px-3 py-2 text-sm"
-                  style={{ borderColor: "var(--border)" }}
-                >
-                  Edit
-                </Link>
-                {agent.outdated ? (
-                  <button
-                    type="button"
-                    className="rounded-md px-3 py-2 text-sm font-medium"
-                    style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-                    onClick={() => {
-                      setShowUpdate(true);
-                      setRevealedToken(null);
-                    }}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageHeader
+          title={agent.name}
+          subtitle={
+            isLocal ? t("agents.detail.localSubtitle") : t("agents.detail.remoteSubtitle")
+          }
+          crumbs={[
+            { label: t("nav.agents"), to: "/admin/agents" },
+            { label: agent.name },
+          ]}
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to={`/admin/agents/${agent.id}/status-page`}
+                className="rounded-md border px-3 py-2 text-sm"
+                style={{ borderColor: "var(--border)" }}
+              >
+                {t("agents.detail.statusPage")}
+              </Link>
+              {!isLocal ? (
+                <>
+                  <Link
+                    to={`/admin/agents/${agent.id}/edit`}
+                    className="rounded-md border px-3 py-2 text-sm"
+                    style={{ borderColor: "var(--border)" }}
                   >
-                    Update
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={rotating}
-                  className="rounded-md border px-3 py-2 text-sm disabled:opacity-60"
-                  style={{ borderColor: "var(--border)" }}
-                  onClick={() => void onRotate()}
-                >
-                  {rotating ? "Rotating…" : "Rotate token"}
-                </button>
-                <button
-                  type="button"
-                  className="rounded-md px-3 py-2 text-sm"
-                  style={{ color: "var(--danger)" }}
-                  onClick={() => void onDelete()}
-                >
-                  Delete
-                </button>
-              </>
-            ) : null}
-          </div>
-        }
-      />
+                    {t("agents.detail.edit")}
+                  </Link>
+                  {agent.outdated ? (
+                    <button
+                      type="button"
+                      className="rounded-md px-3 py-2 text-sm font-medium"
+                      style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+                      onClick={() => {
+                        setShowUpdate(true);
+                        setRevealedToken(null);
+                      }}
+                    >
+                      {t("agents.detail.update")}
+                    </button>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          }
+        />
+        <LiveBadge label={t("agents.live")} />
+      </div>
 
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
@@ -1098,174 +1350,271 @@ export function AgentDetailPage() {
         />
       ) : null}
 
-      <dl
-        className="grid gap-4 rounded-2xl border p-6 sm:grid-cols-2"
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="rounded-xl border px-3 py-2"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            {t("agents.cols.status")}
+          </div>
+          <div className="mt-1">
+            <OnlinePill online={agent.online} />
+          </div>
+        </div>
+        <div
+          className="rounded-xl border px-3 py-2"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            {t("agents.detail.version")}
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xl font-semibold">
+            {agent.version || "—"}
+            {agent.outdated ? <OutdatedPill expected={agent.expected_version} /> : null}
+          </div>
+        </div>
+        <div
+          className="rounded-xl border px-3 py-2"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            {t("agents.detail.lastSeen")}
+          </div>
+          <div className="mt-0.5 text-xl font-semibold" title={seen?.absolute}>
+            {seen?.label ?? t("agents.detail.neverSeen")}
+          </div>
+        </div>
+        <div
+          className="rounded-xl border px-3 py-2"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            {t("agents.detail.assigned")}
+          </div>
+          <div className="mt-0.5 text-xl font-semibold tabular-nums">
+            {agent.assigned_check_ids?.length ?? 0}
+          </div>
+        </div>
+        <div
+          className="rounded-xl border px-3 py-2"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+            {t("agents.detail.control")}
+          </div>
+          <div className="mt-0.5 text-sm font-semibold sm:text-base">{controlLabel}</div>
+        </div>
+      </div>
+
+      <section
+        className="rounded-2xl border p-4"
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
       >
-        <div>
-          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Status
-          </dt>
-          <dd className="mt-1 font-medium" style={{ color: agent.online ? "var(--ok)" : "var(--fg-muted)" }}>
-            {agent.online ? "online" : "offline"}
-          </dd>
+        <div className="mb-3">
+          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            {t("agents.detail.connection")}
+          </h2>
+          <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+            {t("agents.detail.connectionHint")}
+          </p>
         </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Version
-          </dt>
-          <dd className="mt-1 font-medium">
-            {agent.version || "—"}
-            {agent.outdated ? (
-              <span
-                className="ml-2 text-xs font-medium"
-                style={{ color: "var(--warn)" }}
-              >
-                outdated
-                {agent.expected_version ? ` (expected ${agent.expected_version})` : ""}
-              </span>
-            ) : null}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Last seen
-          </dt>
-          <dd className="mt-1 font-medium">
-            {agent.last_seen ? new Date(agent.last_seen).toLocaleString() : "—"}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Config version
-          </dt>
-          <dd className="mt-1 font-medium">{agent.config_version}</dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Control direction
-          </dt>
-          <dd className="mt-1 font-medium">
-            {agent.control_direction === "agent_to_main" ? "Agent → main" : "Main → agent"}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Control address
-          </dt>
-          <dd className="mt-1 font-medium">{agent.control_address || "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Probe address
-          </dt>
-          <dd className="mt-1 font-medium">{agent.probe_address || "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Labels
-          </dt>
-          <dd className="mt-1 font-medium font-mono text-sm">{agent.labels_json || "{}"}</dd>
-        </div>
-        <div className="sm:col-span-2">
-          <div className="flex flex-wrap items-start justify-between gap-2">
+        <dl className="grid gap-4 sm:grid-cols-2">
+          <div>
             <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-              Assigned checks
+              {t("agents.detail.kind")}
             </dt>
-            {isAdmin && assignDraft == null ? (
-              <button
-                type="button"
-                className="rounded-md border px-2.5 py-1 text-xs"
-                style={{ borderColor: "var(--border)" }}
-                onClick={() => setAssignDraft([...(agent.assigned_check_ids ?? [])])}
-              >
-                Edit
-              </button>
-            ) : null}
+            <dd className="mt-1">
+              <KindPill isLocal={isLocal} />
+              {isLocal ? (
+                <span className="ml-2 text-xs" style={{ color: "var(--fg-muted)" }}>
+                  {t("agents.kind.builtIn")}
+                </span>
+              ) : null}
+            </dd>
           </div>
-          <dd className="mt-2 font-medium">
-            {assignDraft == null ? (
-              assigned.length === 0 ? (
-                <span style={{ color: "var(--fg-muted)" }}>None</span>
-              ) : (
-                assigned.map((c) => (
-                  <Link key={c.id} to={`/admin/checks/${c.id}`} className="mr-3 hover:underline">
+          <div>
+            <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+              {t("agents.detail.configVersion")}
+            </dt>
+            <dd className="mt-1 font-medium tabular-nums">{agent.config_version}</dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+              {t("agents.detail.controlAddress")}
+            </dt>
+            <dd className="mt-1 break-all font-medium font-mono text-sm">
+              {agent.control_address || "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+              {t("agents.detail.probeAddress")}
+            </dt>
+            <dd className="mt-1 break-all font-medium font-mono text-sm">
+              {agent.probe_address || "—"}
+            </dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+              {t("agents.detail.labels")}
+            </dt>
+            <dd className="mt-2">
+              <LabelChips labelsJson={agent.labels_json} />
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section
+        className="rounded-2xl border p-4"
+        style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              {t("agents.detail.assignedChecks")}
+            </h2>
+            <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+              {t("agents.detail.assignedHint")}
+            </p>
+          </div>
+          {isAdmin && assignDraft == null ? (
+            <button
+              type="button"
+              className="rounded-md border px-3 py-1.5 text-sm"
+              style={{ borderColor: "var(--border)" }}
+              onClick={() => setAssignDraft([...(agent.assigned_check_ids ?? [])])}
+            >
+              {t("agents.detail.editAssignments")}
+            </button>
+          ) : null}
+        </div>
+        {assignDraft == null ? (
+          <ul className="mt-3 flex flex-wrap gap-2 text-sm">
+            {assigned.length === 0 ? (
+              <li style={{ color: "var(--fg-muted)" }}>{t("agents.detail.assignedNone")}</li>
+            ) : (
+              assigned.map((c) => (
+                <li key={c.id}>
+                  <Link
+                    to={`/admin/checks/${c.id}`}
+                    className="rounded-md border px-2.5 py-1 hover:underline"
+                    style={{ borderColor: "var(--border)" }}
+                  >
                     {c.name ?? `#${c.id}`}
                   </Link>
-                ))
-              )
-            ) : (
-              <div className="space-y-3 font-normal">
-                <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
-                  Detaching the last agent from a check is blocked. Save replaces this agent&apos;s
-                  assignment list.
-                </p>
-                <input
-                  type="search"
-                  className="w-full max-w-md rounded-md border px-2.5 py-1.5 text-sm"
-                  style={{ borderColor: "var(--border)", background: "var(--bg)" }}
-                  placeholder="Filter checks…"
-                  value={checkFilter}
-                  onChange={(e) => setCheckFilter(e.target.value)}
-                />
-                <div className="max-h-64 space-y-1 overflow-y-auto rounded-md border p-2" style={{ borderColor: "var(--border)" }}>
-                  {filteredChecks.length === 0 ? (
-                    <p className="py-2 text-center text-sm" style={{ color: "var(--fg-muted)" }}>
-                      No checks match.
-                    </p>
-                  ) : (
-                    filteredChecks.map((c) => (
-                      <label key={c.id} className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={assignDraft.includes(c.id)}
-                          onChange={() =>
-                            setAssignDraft((prev) => {
-                              const cur = prev ?? [];
-                              return cur.includes(c.id)
-                                ? cur.filter((x) => x !== c.id)
-                                : [...cur, c.id];
-                            })
-                          }
-                        />
-                        <span>
-                          {c.name}
-                          <span className="ml-2 text-xs uppercase" style={{ color: "var(--fg-muted)" }}>
-                            {c.type}
-                          </span>
-                        </span>
-                      </label>
-                    ))
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={assignBusy}
-                    className="rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-60"
-                    style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-                    onClick={() => void saveAssignments()}
-                  >
-                    {assignBusy ? "Saving…" : "Save assignments"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={assignBusy}
-                    className="rounded-md border px-3 py-1.5 text-sm"
-                    style={{ borderColor: "var(--border)" }}
-                    onClick={() => {
-                      setAssignDraft(null);
-                      setCheckFilter("");
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
+                </li>
+              ))
             )}
-          </dd>
-        </div>
-      </dl>
+          </ul>
+        ) : (
+          <div className="mt-3 space-y-3">
+            <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
+              {t("agents.detail.assignWarning")}
+            </p>
+            <input
+              type="search"
+              className="w-full max-w-md rounded-md border px-2.5 py-1.5 text-sm"
+              style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+              placeholder={t("agents.detail.filterChecks")}
+              value={checkFilter}
+              onChange={(e) => setCheckFilter(e.target.value)}
+            />
+            <div
+              className="max-h-64 space-y-1 overflow-y-auto rounded-md border p-2"
+              style={{ borderColor: "var(--border)" }}
+            >
+              {filteredChecks.length === 0 ? (
+                <p className="py-2 text-center text-sm" style={{ color: "var(--fg-muted)" }}>
+                  {t("agents.detail.noChecksMatch")}
+                </p>
+              ) : (
+                filteredChecks.map((c) => (
+                  <label key={c.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={assignDraft.includes(c.id)}
+                      onChange={() =>
+                        setAssignDraft((prev) => {
+                          const cur = prev ?? [];
+                          return cur.includes(c.id)
+                            ? cur.filter((x) => x !== c.id)
+                            : [...cur, c.id];
+                        })
+                      }
+                    />
+                    <span>
+                      {c.name}
+                      <span className="ml-2 text-xs uppercase" style={{ color: "var(--fg-muted)" }}>
+                        {c.type}
+                      </span>
+                    </span>
+                  </label>
+                ))
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={assignBusy}
+                className="rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-60"
+                style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+                onClick={() => void saveAssignments()}
+              >
+                {assignBusy
+                  ? t("agents.detail.savingAssignments")
+                  : t("agents.detail.saveAssignments")}
+              </button>
+              <button
+                type="button"
+                disabled={assignBusy}
+                className="rounded-md border px-3 py-1.5 text-sm"
+                style={{ borderColor: "var(--border)" }}
+                onClick={() => {
+                  setAssignDraft(null);
+                  setCheckFilter("");
+                }}
+              >
+                {t("agents.detail.cancel")}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {!isLocal ? (
+        <section
+          className="rounded-2xl border p-4"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            {t("agents.detail.credentials")}
+          </h2>
+          <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+            {t("agents.detail.credentialsHint")}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={rotating}
+              className="rounded-md border px-3 py-2 text-sm disabled:opacity-60"
+              style={{ borderColor: "var(--border)" }}
+              onClick={() => void onRotate()}
+            >
+              {rotating ? t("agents.detail.rotating") : t("agents.detail.rotateToken")}
+            </button>
+            <button
+              type="button"
+              className="rounded-md border px-3 py-2 text-sm"
+              style={{ borderColor: "var(--danger)", color: "var(--danger)" }}
+              onClick={() => void onDelete()}
+            >
+              {t("agents.detail.delete")}
+            </button>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -1394,15 +1743,18 @@ export function AgentStatusPageSettings() {
   }
 
   if (error && !loaded) return <p style={{ color: "var(--danger)" }}>{error}</p>;
-  if (!loaded || !agent) return <p style={{ color: "var(--fg-muted)" }}>Loading…</p>;
+  if (!loaded || !agent) return <p style={{ color: "var(--fg-muted)" }}>{t("agents.loading")}</p>;
 
   const isLocal = agent.slug === "local";
+  const mutedCard = !enabled
+    ? { opacity: 0.55, pointerEvents: "none" as const }
+    : undefined;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`${agent.name} · status page`}
-        subtitle="Optional read-only page served by this agent from its local database. Off by default."
+        title={`${agent.name} · ${t("agents.statusPageSettings.titleSuffix")}`}
+        subtitle={t("agents.statusPageSettings.subtitle")}
         crumbs={[
           { label: t("nav.agents"), to: "/admin/agents" },
           { label: agent.name, to: `/admin/agents/${id}` },
@@ -1414,17 +1766,21 @@ export function AgentStatusPageSettings() {
 
       {isLocal ? (
         <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
-          The built-in local agent does not run a separate process. These settings are stored and
-          included in config snapshots, but only remote agent binaries start a status-page listener.
+          {t("agents.statusPageSettings.localNote")}
         </p>
       ) : null}
 
-      <form onSubmit={(e) => void onSubmit(e)} className="space-y-6 max-w-2xl">
+      <form onSubmit={(e) => void onSubmit(e)} className="max-w-2xl space-y-4">
         <div
-          className="space-y-4 rounded-2xl border p-6"
-          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+          className="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
+          style={{
+            borderColor: enabled ? "var(--accent)" : "var(--border)",
+            background: enabled
+              ? "color-mix(in oklab, var(--accent) 12%, var(--bg-elevated))"
+              : "var(--bg-elevated)",
+          }}
         >
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-2 text-sm font-medium">
             <input
               type="checkbox"
               checked={enabled}
@@ -1433,11 +1789,33 @@ export function AgentStatusPageSettings() {
                 setEnabled(e.target.checked);
               }}
             />
-            Enable agent-local status page
+            {t("agents.statusPageSettings.enable")}
           </label>
+          <p className="w-full text-xs sm:ms-auto sm:w-auto" style={{ color: "var(--fg-muted)" }}>
+            {enabled
+              ? t("agents.statusPageSettings.enabledBanner")
+              : t("agents.statusPageSettings.disabledBanner")}
+          </p>
+        </div>
 
+        <section
+          className="space-y-4 rounded-2xl border p-6"
+          style={{
+            borderColor: "var(--border)",
+            background: "var(--bg-elevated)",
+            ...mutedCard,
+          }}
+        >
+          <div>
+            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              {t("agents.statusPageSettings.listener")}
+            </h2>
+            <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+              {t("agents.statusPageSettings.listenerHint")}
+            </p>
+          </div>
           <label className="block text-sm">
-            Listen address
+            {t("agents.statusPageSettings.listenAddr")}
             <input
               className={field}
               style={fieldStyle}
@@ -1456,9 +1834,26 @@ export function AgentStatusPageSettings() {
               binary: prefer <code>127.0.0.1:8090</code> behind a TLS proxy.
             </span>
           </label>
+        </section>
 
+        <section
+          className="space-y-4 rounded-2xl border p-6"
+          style={{
+            borderColor: "var(--border)",
+            background: "var(--bg-elevated)",
+            ...mutedCard,
+          }}
+        >
+          <div>
+            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              {t("agents.statusPageSettings.content")}
+            </h2>
+            <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+              {t("agents.statusPageSettings.contentHint")}
+            </p>
+          </div>
           <label className="block text-sm">
-            Title
+            {t("agents.statusPageSettings.title")}
             <input
               className={field}
               style={fieldStyle}
@@ -1470,9 +1865,8 @@ export function AgentStatusPageSettings() {
               disabled={!enabled}
             />
           </label>
-
           <label className="block text-sm">
-            Blurb (optional)
+            {t("agents.statusPageSettings.blurb")}
             <textarea
               className={field}
               style={fieldStyle}
@@ -1485,14 +1879,13 @@ export function AgentStatusPageSettings() {
               disabled={!enabled}
             />
           </label>
-
           <div className="space-y-3 rounded-xl border p-4" style={{ borderColor: "var(--border)" }}>
-            <h3 className="text-sm font-semibold">Branding overrides</h3>
+            <h3 className="text-sm font-semibold">{t("agents.statusPageSettings.branding")}</h3>
             <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
-              Leave blank to inherit brand name, logo, and favicon from instance Settings.
+              {t("agents.statusPageSettings.brandingHint")}
             </p>
             <label className="block text-sm">
-              Brand name (optional)
+              {t("agents.statusPageSettings.brandName")}
               <input
                 className={field}
                 style={fieldStyle}
@@ -1528,9 +1921,26 @@ export function AgentStatusPageSettings() {
               hint="Blank inherits instance favicon"
             />
           </div>
+        </section>
 
-          <label className="block text-sm max-w-xs">
-            Refresh interval (seconds)
+        <section
+          className="space-y-4 rounded-2xl border p-6"
+          style={{
+            borderColor: "var(--border)",
+            background: "var(--bg-elevated)",
+            ...mutedCard,
+          }}
+        >
+          <div>
+            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              {t("agents.statusPageSettings.charts")}
+            </h2>
+            <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
+              {t("agents.statusPageSettings.chartsHint")}
+            </p>
+          </div>
+          <label className="block max-w-xs text-sm">
+            {t("agents.statusPageSettings.refresh")}
             <input
               type="number"
               min={10}
@@ -1545,11 +1955,10 @@ export function AgentStatusPageSettings() {
               disabled={!enabled}
             />
           </label>
-
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <div className="text-sm" style={{ color: "var(--fg-muted)" }}>
-                Allowed data intervals
+                {t("agents.statusPageSettings.allowedIntervals")}
               </div>
               <div className="mt-2 flex flex-wrap gap-3">
                 {STATUS_INTERVALS.map((iv) => (
@@ -1568,7 +1977,7 @@ export function AgentStatusPageSettings() {
                 ))}
               </div>
               <label className="mt-3 block text-sm">
-                Default interval
+                {t("agents.statusPageSettings.defaultInterval")}
                 <select
                   className={field}
                   style={fieldStyle}
@@ -1589,7 +1998,7 @@ export function AgentStatusPageSettings() {
             </div>
             <div>
               <div className="text-sm" style={{ color: "var(--fg-muted)" }}>
-                Allowed windows
+                {t("agents.statusPageSettings.allowedWindows")}
               </div>
               <div className="mt-2 flex flex-wrap gap-3">
                 {STATUS_WINDOWS.map((w) => (
@@ -1608,7 +2017,7 @@ export function AgentStatusPageSettings() {
                 ))}
               </div>
               <label className="mt-3 block text-sm">
-                Default window
+                {t("agents.statusPageSettings.defaultWindow")}
                 <select
                   className={field}
                   style={fieldStyle}
@@ -1628,21 +2037,25 @@ export function AgentStatusPageSettings() {
               </label>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div
+        <section
           className="rounded-2xl border p-6"
-          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+          style={{
+            borderColor: "var(--border)",
+            background: "var(--bg-elevated)",
+            ...mutedCard,
+          }}
         >
           <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-            Visible checks
+            {t("agents.statusPageSettings.visibleChecks")}
           </h2>
           <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
-            Only checks assigned to this agent can appear. Leave empty to show all assigned checks.
+            {t("agents.statusPageSettings.visibleChecksHint")}
           </p>
           {assigned.length === 0 ? (
             <p className="mt-4 text-sm" style={{ color: "var(--fg-muted)" }}>
-              No checks assigned yet.
+              {t("agents.statusPageSettings.noAssigned")}
             </p>
           ) : (
             <ul className="mt-4 space-y-2">
@@ -1662,7 +2075,7 @@ export function AgentStatusPageSettings() {
               ))}
             </ul>
           )}
-        </div>
+        </section>
 
         <div className="flex flex-wrap items-center gap-3">
           <button
@@ -1671,11 +2084,11 @@ export function AgentStatusPageSettings() {
             className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
             style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
           >
-            {saving ? "Saving…" : "Save"}
+            {saving ? t("agents.statusPageSettings.saving") : t("agents.statusPageSettings.save")}
           </button>
           {saved ? (
             <span className="text-sm" style={{ color: "var(--ok)" }}>
-              Saved. Remote agents pick this up on the next config push.
+              {t("agents.statusPageSettings.saved")}
             </span>
           ) : null}
         </div>
