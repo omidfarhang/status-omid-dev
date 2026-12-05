@@ -90,6 +90,9 @@
     "typeCol": "Type",
     "intervalCol": "Interval"
   },
+  "agents": {
+    "live": "Updating every few seconds"
+  },
   "checks": {
     "title": "Checks",
     "subtitle": "Define monitors and assign them to agents.",

@@ -70,7 +70,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/agents` | Inventory (paginated): online/offline, last seen, version (+ outdated badge); empty CTA “Add agent”; **multi-select + Assign/Detach checks** toolbar for bulk assignment (current page) |
+| `/admin/agents` | Inventory (paginated, live ~5s): online/offline, last seen, version (+ outdated badge); empty CTA “Add agent”; **multi-select + Assign/Detach checks** toolbar for bulk assignment (current page) |
 | `/admin/agents/new` | Name/labels, **control direction** (default main→agent) + control address, enrollment token + direction-aware install snippet |
 | `/admin/agents/:id` | Health, control direction/address, probe address, labels, **editable assigned checks**, **Update** (outdated agents → copy-paste Docker recreate), link to agent status-page settings |
 | `/admin/agents/:id/edit` | Edit metadata / control direction & address / probe address / rotate token |

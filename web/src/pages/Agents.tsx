@@ -533,6 +533,7 @@ function AgentForm({
 }
 
 export function AgentsListPage() {
+  const { t } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -553,21 +554,25 @@ export function AgentsListPage() {
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .listAgents({ limit: ADMIN_PAGE_SIZE, offset })
-      .then((page) => {
-        if (!cancelled) {
-          setAgents(page.items);
-          setTotal(page.total);
-          setError(null);
-          setSelected((prev) => prev.filter((id) => page.items.some((a) => a.id === id)));
-        }
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setError(e.message);
-      });
+    const load = () =>
+      api
+        .listAgents({ limit: ADMIN_PAGE_SIZE, offset })
+        .then((page) => {
+          if (!cancelled) {
+            setAgents(page.items);
+            setTotal(page.total);
+            setError(null);
+            setSelected((prev) => prev.filter((id) => page.items.some((a) => a.id === id)));
+          }
+        })
+        .catch((e: Error) => {
+          if (!cancelled) setError(e.message);
+        });
+    void load();
+    const timer = globalThis.setInterval(() => void load(), 5000);
     return () => {
       cancelled = true;
+      globalThis.clearInterval(timer);
     };
   }, [offset]);
 
@@ -609,21 +614,26 @@ export function AgentsListPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Agents"
-        subtitle="Local and remote checkers that run assigned monitors."
-        action={
-          isAdmin ? (
-          <Link
-            to="/admin/agents/new"
-            className="rounded-md px-3 py-2 text-sm font-medium"
-            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-          >
-            Add agent
-          </Link>
-          ) : undefined
-        }
-      />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageHeader
+          title="Agents"
+          subtitle="Local and remote checkers that run assigned monitors."
+          action={
+            isAdmin ? (
+              <Link
+                to="/admin/agents/new"
+                className="rounded-md px-3 py-2 text-sm font-medium"
+                style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+              >
+                Add agent
+              </Link>
+            ) : undefined
+          }
+        />
+        <span className="text-[11px]" style={{ color: "var(--fg-muted)" }}>
+          {t("agents.live")}
+        </span>
+      </div>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
       {isAdmin && selected.length > 0 ? (
