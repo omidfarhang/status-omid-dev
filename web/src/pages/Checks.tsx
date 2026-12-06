@@ -7,6 +7,7 @@ import {
   ComposedChart,
   Line,
   LineChart,
+  ReferenceArea,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -25,7 +26,9 @@ import {
   type Check,
   type CheckDetail,
   type CheckInput,
+  type CheckLocationStats,
   type HistoryBucket,
+  type LatencyPoint,
 } from "@/lib/api";
 
 function stateColor(state: string): string {
@@ -1914,6 +1917,166 @@ function uptimeFromHistory(history: HistoryBucket[]): { pct: number; total: numb
   return { pct: (ok / total) * 100, total };
 }
 
+type LatencyLevel = "ok" | "warn" | "danger";
+type LatencyBand = { x1: number; x2: number; level: "warn" | "danger" };
+type LatencyChartRow = { ts: number; ms: number | null };
+
+function latencySampleLevel(p: LatencyPoint): LatencyLevel {
+  if (!p.ok) return "danger";
+  const msg = (p.message ?? "").trim().toLowerCase();
+  if (msg.startsWith("ssl_warn")) return "warn";
+  return "ok";
+}
+
+function bandsFromSamples(samples: LatencyPoint[]): LatencyBand[] {
+  if (samples.length === 0) return [];
+  const sorted = [...samples].sort(
+    (a, b) => new Date(a.checked_at).getTime() - new Date(b.checked_at).getTime(),
+  );
+  const bands: LatencyBand[] = [];
+  let i = 0;
+  while (i < sorted.length) {
+    const level = latencySampleLevel(sorted[i]);
+    let j = i;
+    while (j + 1 < sorted.length && latencySampleLevel(sorted[j + 1]) === level) j++;
+    if (level !== "ok") {
+      const x1 = new Date(sorted[i].checked_at).getTime();
+      const x2 =
+        j + 1 < sorted.length ? new Date(sorted[j + 1].checked_at).getTime() : x1 + 60_000;
+      bands.push({ x1, x2: Math.max(x2, x1 + 1_000), level });
+    }
+    i = j + 1;
+  }
+  return bands;
+}
+
+/** Overall warn/danger from per-location series (partial down → warn, all down → danger, ssl_warn → warn). */
+function overallBandsFromLocations(locations: CheckLocationStats[]): LatencyBand[] {
+  type Ev = { ts: number; agentId: number; level: LatencyLevel };
+  const events: Ev[] = [];
+  for (const loc of locations) {
+    for (const p of loc.latency ?? []) {
+      events.push({
+        ts: new Date(p.checked_at).getTime(),
+        agentId: loc.agent_id,
+        level: latencySampleLevel(p),
+      });
+    }
+  }
+  events.sort((a, b) => a.ts - b.ts || a.agentId - b.agentId);
+  if (events.length === 0) return [];
+
+  const latest = new Map<number, LatencyLevel>();
+  const bands: LatencyBand[] = [];
+  let i = 0;
+  while (i < events.length) {
+    const t = events[i].ts;
+    while (i < events.length && events[i].ts === t) {
+      latest.set(events[i].agentId, events[i].level);
+      i++;
+    }
+    const levels = [...latest.values()];
+    const hasDanger = levels.some((l) => l === "danger");
+    const hasWarn = levels.some((l) => l === "warn");
+    const hasOk = levels.some((l) => l === "ok");
+    let overall: LatencyLevel = "ok";
+    if (hasDanger && (hasOk || hasWarn)) overall = "warn";
+    else if (hasDanger) overall = "danger";
+    else if (hasWarn) overall = "warn";
+
+    const tNext = i < events.length ? events[i].ts : t + 60_000;
+    if (overall !== "ok" && tNext > t) {
+      const last = bands[bands.length - 1];
+      if (last && last.level === overall && last.x2 === t) {
+        last.x2 = tNext;
+      } else {
+        bands.push({ x1: t, x2: tNext, level: overall });
+      }
+    }
+  }
+  return bands;
+}
+
+function latencyChartRows(samples: LatencyPoint[], gapDowns: boolean): LatencyChartRow[] {
+  return [...samples]
+    .sort((a, b) => new Date(a.checked_at).getTime() - new Date(b.checked_at).getTime())
+    .map((p) => {
+      const level = latencySampleLevel(p);
+      const gap = gapDowns && level === "danger";
+      return {
+        ts: new Date(p.checked_at).getTime(),
+        ms: gap ? null : p.latency_ms,
+      };
+    });
+}
+
+function CheckLatencyChart({
+  data,
+  bands,
+  shortAxis,
+  emptyLabel,
+}: {
+  data: LatencyChartRow[];
+  bands: LatencyBand[];
+  shortAxis: boolean;
+  emptyLabel: string;
+}) {
+  if (data.length === 0) {
+    return (
+      <p className="flex h-full items-center justify-center text-sm" style={{ color: "var(--fg-muted)" }}>
+        {emptyLabel}
+      </p>
+    );
+  }
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <LineChart data={data}>
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+        <XAxis
+          dataKey="ts"
+          type="number"
+          domain={["dataMin", "dataMax"]}
+          tick={{ fontSize: 11 }}
+          stroke="var(--fg-muted)"
+          tickFormatter={(v: number) =>
+            shortAxis ? new Date(v).toLocaleTimeString() : new Date(v).toLocaleString()
+          }
+        />
+        <YAxis tick={{ fontSize: 11 }} stroke="var(--fg-muted)" unit="ms" width={48} />
+        <Tooltip
+          labelFormatter={(v) =>
+            typeof v === "number" ? new Date(v).toLocaleString() : String(v)
+          }
+          formatter={(value) => {
+            const n = typeof value === "number" ? value : Number(value);
+            return [`${Number.isFinite(n) ? n : "—"} ms`, "Latency"];
+          }}
+        />
+        {bands.map((b) => (
+          <ReferenceArea
+            key={`${b.level}-${b.x1}-${b.x2}`}
+            x1={b.x1}
+            x2={b.x2}
+            fill={b.level === "danger" ? "var(--danger)" : "var(--warn)"}
+            fillOpacity={0.22}
+            strokeOpacity={0}
+            ifOverflow="extendDomain"
+          />
+        ))}
+        <Line
+          type="monotone"
+          dataKey="ms"
+          name="Latency"
+          stroke="var(--accent)"
+          dot={false}
+          strokeWidth={2}
+          connectNulls={false}
+        />
+      </LineChart>
+    </ResponsiveContainer>
+  );
+}
+
 export function CheckDetailPage() {
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
@@ -2069,13 +2232,8 @@ export function CheckDetailPage() {
       appliedCustom != null &&
       new Date(appliedCustom.to).getTime() - new Date(appliedCustom.from).getTime() <= 48 * 3600_000);
 
-  const latencyData = (stats?.latency ?? []).map((p) => ({
-    t: shortLatencyAxis
-      ? new Date(p.checked_at).toLocaleTimeString()
-      : new Date(p.checked_at).toLocaleString(),
-    ms: p.latency_ms,
-    ok: p.ok,
-  }));
+  const overallLatencyData = latencyChartRows(stats?.latency ?? [], false);
+  const overallLatencyBands = overallBandsFromLocations(stats?.locations ?? []);
 
   const muted =
     check.mute_until != null && new Date(check.mute_until).getTime() > Date.now();
@@ -2400,6 +2558,18 @@ export function CheckDetailPage() {
             </ResponsiveContainer>
           )}
         </div>
+        <h3 className="mt-4 text-sm font-medium">{t("checks.detail.latencyAvg", { window: activeWindowLabel })}</h3>
+        <div
+          className="mt-2 h-48 rounded-xl border p-2 sm:h-56"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+        >
+          <CheckLatencyChart
+            data={overallLatencyData}
+            bands={overallLatencyBands}
+            shortAxis={shortLatencyAxis}
+            emptyLabel={t("checks.detail.noLatency")}
+          />
+        </div>
       </section>
 
       {(stats?.locations?.length ?? 0) > 0 ? (
@@ -2411,48 +2581,65 @@ export function CheckDetailPage() {
             {t("checks.detail.locationsHint")}
           </p>
           <div className="mt-3 space-y-4">
-            {stats!.locations!.map((loc) => (
-              <div key={loc.agent_id}>
-                <div className="mb-2 text-sm font-medium">{loc.agent_name}</div>
-                <div
-                  className="h-48 rounded-xl border p-2 sm:h-56"
-                  style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-                >
-                  {loc.history.length === 0 ? (
-                    <p
-                      className="flex h-full items-center justify-center text-sm"
-                      style={{ color: "var(--fg-muted)" }}
-                    >
-                      {t("checks.detail.noHistory")}
-                    </p>
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={loc.history}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
-                        <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
-                        <YAxis
-                          yAxisId="left"
-                          domain={[0, 100]}
-                          tick={{ fontSize: 11 }}
-                          stroke="var(--fg-muted)"
-                          unit="%"
-                        />
-                        <Tooltip />
-                        <Line
-                          yAxisId="left"
-                          type="monotone"
-                          dataKey="uptime_pct"
-                          name="Uptime %"
-                          stroke="var(--ok)"
-                          strokeWidth={2}
-                          dot={false}
-                        />
-                      </ComposedChart>
-                    </ResponsiveContainer>
-                  )}
+            {stats!.locations!.map((loc) => {
+              const locLatency = loc.latency ?? [];
+              return (
+                <div key={loc.agent_id}>
+                  <div className="mb-2 text-sm font-medium">{loc.agent_name}</div>
+                  <div
+                    className="h-48 rounded-xl border p-2 sm:h-56"
+                    style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+                  >
+                    {loc.history.length === 0 ? (
+                      <p
+                        className="flex h-full items-center justify-center text-sm"
+                        style={{ color: "var(--fg-muted)" }}
+                      >
+                        {t("checks.detail.noHistory")}
+                      </p>
+                    ) : (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart data={loc.history}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
+                          <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
+                          <YAxis
+                            yAxisId="left"
+                            domain={[0, 100]}
+                            tick={{ fontSize: 11 }}
+                            stroke="var(--fg-muted)"
+                            unit="%"
+                          />
+                          <Tooltip />
+                          <Line
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="uptime_pct"
+                            name="Uptime %"
+                            stroke="var(--ok)"
+                            strokeWidth={2}
+                            dot={false}
+                          />
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                  <div className="mt-2 text-xs font-medium" style={{ color: "var(--fg-muted)" }}>
+                    {t("checks.detail.latency")}
+                  </div>
+                  <div
+                    className="mt-1 h-40 rounded-xl border p-2 sm:h-48"
+                    style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+                  >
+                    <CheckLatencyChart
+                      data={latencyChartRows(locLatency, true)}
+                      bands={bandsFromSamples(locLatency)}
+                      shortAxis={shortLatencyAxis}
+                      emptyLabel={t("checks.detail.noLatency")}
+                    />
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       ) : null}
@@ -2532,32 +2719,6 @@ export function CheckDetailPage() {
             </button>
           </div>
         )}
-      </section>
-
-      <section>
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          {t("checks.detail.latency", { window: activeWindowLabel })}
-        </h2>
-        <div
-          className="mt-3 h-48 rounded-2xl border p-3"
-          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-        >
-          {latencyData.length === 0 ? (
-            <p className="flex h-full items-center justify-center text-sm" style={{ color: "var(--fg-muted)" }}>
-              No latency samples yet.
-            </p>
-          ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={latencyData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="t" hide />
-                <YAxis tick={{ fontSize: 11 }} stroke="var(--fg-muted)" unit="ms" width={48} />
-                <Tooltip />
-                <Line type="monotone" dataKey="ms" name="Latency" stroke="var(--accent)" dot={false} strokeWidth={2} />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </div>
       </section>
 
       <section>

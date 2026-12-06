@@ -43,7 +43,7 @@ Features are split into **1.5.6** and **Later**. The 1.5.6 set is implemented in
 - Admin under `/admin`; dense **Overview** with live counts, compact metrics strip, top problems, recent incidents, history charts, and an at-a-glance checks table (polls every few seconds; see [ui-sitemap.md](ui-sitemap.md))
 - Checks list is live-reactive (same polling cadence) with compact state pills and **limit/offset pagination** (50 per page)
 - Agents list is live-reactive (same polling cadence) for online/offline and last seen, with **limit/offset pagination** (50 per page)
-- Per-check detail: current state, per-location (agent) outcomes and uptime history charts, aggregated latency/uptime history, incident links
+- Per-check detail: current state, overall uptime history + averaged latency (warn/down bands), per-location (agent) uptime + latency chart pairs and outcomes, incident links
 - Uptime % / history windows: **24h / 7d / 30d / 90d / 1y** on overview and check detail (longer ranges need matching result retention); checks list mini strips stay aggregated across agents
 - Incident list + dedicated incident detail routes (paginated)
 - Other admin lists (alerts, delivery, status pages, users, teams) use the same page envelope; maintenance calendar still loads the full window set

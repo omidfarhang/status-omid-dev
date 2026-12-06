@@ -490,12 +490,14 @@ export type LatencyPoint = {
   latency_ms: number;
   ok: boolean;
   agent_id?: number;
+  message?: string;
 };
 
 export type CheckLocationStats = {
   agent_id: number;
   agent_name: string;
   history: HistoryBucket[];
+  latency?: LatencyPoint[];
 };
 
 export type CheckStats = {

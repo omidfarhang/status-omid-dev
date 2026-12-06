@@ -55,7 +55,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 |-------|---------|
 | `/admin/checks` | List monitors (paginated, 50/page); filters by state/type/agent; empty CTA “Create check”; **multi-select + Assign/Detach agents** toolbar for bulk assignment (current page) |
 | `/admin/checks/new` | Create check: type, config, interval/thresholds, **multi-select agent assignment on the same form**; agent-to-agent and **HTTP chain** (ordered steps + extracts) are check types here (not their own nav items) |
-| `/admin/checks/:id` | Detail: rolled-up state, **editable assigned agents**, aggregated uptime history, **per-location** uptime charts + outcomes for each assigned agent (HTTP chain shows per-step outcomes), latency chart, incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
+| `/admin/checks/:id` | Detail: rolled-up state, **editable assigned agents**, overall uptime history + **averaged** latency (with warn/down bands), **per-location** uptime + latency chart pairs + outcomes for each assigned agent (HTTP chain shows per-step outcomes), incident list (with highlight when deep-linked), **mute / maintenance** control (end time) |
 | `/admin/checks/:id/edit` | Edit config and assignments |
 
 **Mute:** on check detail, set a mute with an end time; muted checks do not page alerts and can show a maintenance-style state until the mute ends or is cleared.

@@ -17,7 +17,7 @@ import (
 
 const (
 	settingsKey     = "demo_seeded"
-	settingsVersion = "5"
+	settingsVersion = "6"
 	demoNamePrefix  = "Demo — "
 )
 
@@ -48,11 +48,12 @@ type demoCheck struct {
 	FailThreshold int
 	FinalState    string
 	LeaveDown     bool
+	LeaveWarn     bool // SSL-style warn: ok results with ssl_warn message
 }
 
 // SeedDemo inserts demo checks, synthetic history, sample incidents, maintenance
 // windows, alert channels/rules/events, and publishes three public status pages.
-// Idempotent via settings.demo_seeded=5. Caller must ensure the built-in Local agent exists.
+// Idempotent via settings.demo_seeded=6. Caller must ensure the built-in Local agent exists.
 func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 	var out Result
 
@@ -123,7 +124,8 @@ func SeedDemo(ctx context.Context, st *store.Store) (Result, error) {
 			IntervalSec:   3600,
 			TimeoutMs:     5000,
 			FailThreshold: 1,
-			FinalState:    models.StateUp,
+			FinalState:    models.StateWarn,
+			LeaveWarn:     true,
 		},
 		{
 			Name:          demoNamePrefix + "unreachable HTTP",
@@ -644,6 +646,7 @@ func markSeeded(ctx context.Context, st *store.Store) error {
 
 func seedHistory(ctx context.Context, st *store.Store, checkID, agentID int64, d demoCheck, now time.Time) (int, error) {
 	n := 0
+	sslWarnMsg := fmt.Sprintf("ssl_warn: 12 days remaining (expires %s)", now.Add(12*24*time.Hour).UTC().Format(time.RFC3339))
 
 	// Sparse daily points for the public ~90-day strip (excluding today; dense loop covers recent).
 	const dayStripDays = 60
@@ -658,6 +661,8 @@ func seedHistory(ctx context.Context, st *store.Store, checkID, agentID int64, d
 			ok = false
 			msg = "timeout"
 			latency = d.TimeoutMs
+		} else if d.LeaveWarn && (i == 7 || i == 21 || i <= 3) {
+			msg = sslWarnMsg
 		}
 		inserted, err := st.InsertResult(ctx, store.InsertResultInput{
 			ID:        uuid.NewString(),
@@ -680,6 +685,7 @@ func seedHistory(ctx context.Context, st *store.Store, checkID, agentID int64, d
 	step := 30 * time.Minute
 	failStart := now.Add(-6 * time.Hour)
 	failEnd := failStart.Add(45 * time.Minute)
+	warnStart := now.Add(-3 * time.Hour)
 
 	var lastOK bool
 	var lastLatency int
@@ -702,6 +708,19 @@ func seedHistory(ctx context.Context, st *store.Store, checkID, agentID int64, d
 				ok = false
 				msg = "timeout"
 				latency = d.TimeoutMs
+			}
+		} else if d.LeaveWarn {
+			if !at.Before(warnStart) {
+				// Recent window: up with SSL warn (latency still plotted; yellow bands in UI).
+				ok = true
+				msg = sslWarnMsg
+			} else if inFailWindow && i%2 == 0 {
+				ok = false
+				msg = "timeout"
+				latency = d.TimeoutMs
+			} else if inFailWindow {
+				ok = true
+				msg = sslWarnMsg
 			}
 		} else if inFailWindow && i%2 == 0 {
 			ok = false

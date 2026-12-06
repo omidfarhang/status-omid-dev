@@ -242,6 +242,10 @@ func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, op
 			if err != nil {
 				return nil, err
 			}
+			locLatency, err := s.checkLatencySamples(ctx, checkID, aid, start, end)
+			if err != nil {
+				return nil, err
+			}
 			name := names[aid]
 			if name == "" {
 				name = fmt.Sprintf("Agent %d", aid)
@@ -250,43 +254,105 @@ func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, op
 				AgentID:   aid,
 				AgentName: name,
 				History:   locHist,
+				Latency:   locLatency,
 			})
 		}
 	}
 
+	avg, err := s.checkLatencyAverage(ctx, checkID, start, end, bucket)
+	if err != nil {
+		return nil, err
+	}
+	stats.Latency = avg
+	return stats, nil
+}
+
+// checkLatencySamples returns raw result samples for one agent (for per-location latency charts).
+func (s *Store) checkLatencySamples(ctx context.Context, checkID, agentID int64, start, end time.Time) ([]models.LatencyPoint, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT checked_at, COALESCE(latency_ms, 0), ok, agent_id
+		SELECT checked_at, COALESCE(latency_ms, 0), ok, agent_id, COALESCE(message, '')
 		FROM results
-		WHERE check_id = ? AND checked_at >= ? AND checked_at < ?
+		WHERE check_id = ? AND agent_id = ? AND checked_at >= ? AND checked_at < ?
 		ORDER BY checked_at ASC
 		LIMIT 2000
-	`, checkID, formatTime(start), formatTime(end))
+	`, checkID, agentID, formatTime(start), formatTime(end))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	out := []models.LatencyPoint{}
 	for rows.Next() {
-		var checked string
+		var checked, message string
 		var latency, okInt int
-		var agentID int64
-		if err := rows.Scan(&checked, &latency, &okInt, &agentID); err != nil {
+		var aid int64
+		if err := rows.Scan(&checked, &latency, &okInt, &aid, &message); err != nil {
 			return nil, err
 		}
 		t, err := parseTime(checked)
 		if err != nil {
 			return nil, err
 		}
-		stats.Latency = append(stats.Latency, models.LatencyPoint{
+		out = append(out, models.LatencyPoint{
 			CheckedAt: t,
 			LatencyMs: latency,
 			OK:        okInt == 1,
-			AgentID:   agentID,
+			AgentID:   aid,
+			Message:   message,
 		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return stats, nil
+	return out, nil
+}
+
+// checkLatencyAverage returns bucketed mean latency of ok samples across all agents.
+func (s *Store) checkLatencyAverage(ctx context.Context, checkID int64, start, end time.Time, bucket time.Duration) ([]models.LatencyPoint, error) {
+	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
+		SELECT %s AS bucket, CAST(AVG(COALESCE(latency_ms, 0)) AS INTEGER)
+		FROM results
+		WHERE check_id = ? AND checked_at >= ? AND checked_at < ? AND ok = 1
+		GROUP BY bucket
+		ORDER BY bucket ASC
+		LIMIT 2000
+	`, historySQLBucketExpr(bucket)), checkID, formatTime(start), formatTime(end))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []models.LatencyPoint{}
+	for rows.Next() {
+		var raw string
+		var avgMs int
+		if err := rows.Scan(&raw, &avgMs); err != nil {
+			return nil, err
+		}
+		key := normalizeHistoryGroupKey(raw, bucket)
+		t, err := parseLatencyBucketTime(key, bucket)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, models.LatencyPoint{
+			CheckedAt: t,
+			LatencyMs: avgMs,
+			OK:        true,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func parseLatencyBucketTime(key string, bucket time.Duration) (time.Time, error) {
+	switch bucket {
+	case time.Minute:
+		return time.ParseInLocation("2006-01-02T15:04", key, time.UTC)
+	case time.Hour:
+		return time.ParseInLocation("2006-01-02T15", key, time.UTC)
+	default:
+		return time.ParseInLocation("2006-01-02", key, time.UTC)
+	}
 }
 
 // CheckHistory returns uptime history buckets for a check over a preset window.

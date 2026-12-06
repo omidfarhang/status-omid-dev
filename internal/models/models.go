@@ -422,6 +422,7 @@ type LatencyPoint struct {
 	LatencyMs int       `json:"latency_ms"`
 	OK        bool      `json:"ok"`
 	AgentID   int64     `json:"agent_id,omitempty"`
+	Message   string    `json:"message,omitempty"`
 }
 
 // CheckLocationStats is per-agent (location) history for check detail.
@@ -429,6 +430,7 @@ type CheckLocationStats struct {
 	AgentID   int64           `json:"agent_id"`
 	AgentName string          `json:"agent_name"`
 	History   []HistoryBucket `json:"history"`
+	Latency   []LatencyPoint  `json:"latency,omitempty"`
 }
 
 // CheckStats is uptime + latency history for check detail.

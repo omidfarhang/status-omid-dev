@@ -72,10 +72,23 @@ func TestSeedDemoIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("local agent id: %v", err)
 	}
+	var sawWarn, sawDown bool
 	for _, c := range checks {
 		if len(c.AgentIDs) != 1 || c.AgentIDs[0] != agentID {
 			t.Fatalf("check %q agents = %v, want [%d]", c.Name, c.AgentIDs, agentID)
 		}
+		switch c.State {
+		case models.StateWarn:
+			sawWarn = true
+		case models.StateDown:
+			sawDown = true
+		}
+	}
+	if !sawWarn {
+		t.Fatal("expected at least one demo check in warn state (SSL)")
+	}
+	if !sawDown {
+		t.Fatal("expected at least one demo check in down state")
 	}
 
 	pages, _, err := st.ListStatusPages(ctx, store.ListStatusPagesFilter{})

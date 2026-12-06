@@ -270,13 +270,15 @@
       "overWindow": "{{pct}}% over {{window}}",
       "noSamples": "No samples in {{window}}",
       "noHistory": "No history yet.",
-      "latency": "Latency ({{window}})",
+      "noLatency": "No latency samples yet.",
+      "latency": "Latency",
+      "latencyAvg": "Average latency ({{window}})",
       "custom": "Custom",
       "from": "From",
       "to": "To",
       "applyRange": "Apply",
       "locations": "Locations",
-      "locationsHint": "Uptime history for each assigned location (agent).",
+      "locationsHint": "Uptime and latency for each assigned location (agent). Yellow/red bands mark warn and down windows.",
       "perLocationOutcomes": "Per-location outcomes"
     }
   },
