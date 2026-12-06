@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.7] - 2026-12-06
+
+### Added
+
+- Check detail: overall averaged latency chart under uptime history, with filled warn/danger bands (including SSL warn while latency still plots)
+- Check detail: per-location latency charts alongside each location’s uptime history; downs gap the line; `ssl_warn` paints yellow behind live ms
+- Demo seed (`demo_seeded=6`): SSL check left in `warn` with `ssl_warn` history samples for band demos
+
+### Changed
+
+- Check detail latency API: `stats.latency` is bucketed ok-only average; each `stats.locations[]` includes its own `latency` samples (with `message`) instead of a flat mixed series
+
 ## [1.5.6] - 2026-12-05
 
 ### Added
