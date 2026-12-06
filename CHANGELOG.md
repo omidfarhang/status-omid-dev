@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Check detail latency API: `stats.latency` is bucketed ok-only average; each `stats.locations[]` includes its own `latency` samples (with `message`) instead of a flat mixed series
+- Check detail location groups: bordered panels with location eyebrow, status pill, last latency, and labeled uptime/latency blocks
+
+### Fixed
+
+- Check detail latency charts pin their x-axis to `stats.range_start`/`range_end` (same window as uptime history) instead of auto-fitting to the first/last sample
+- Check detail window presets drop redundant `1d` (same span as `24h`)
+- Light-theme `--warn` shifted to amber (`#ca8a04`) so it separates more clearly from `--danger` red
 
 ## [1.5.6] - 2026-12-05
 

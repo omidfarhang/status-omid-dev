@@ -278,6 +278,7 @@
       "to": "To",
       "applyRange": "Apply",
       "locations": "Locations",
+      "location": "Location",
       "locationsHint": "Uptime and latency for each assigned location (agent). Yellow/red bands mark warn and down windows.",
       "perLocationOutcomes": "Per-location outcomes"
     }

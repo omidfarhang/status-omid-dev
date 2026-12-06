@@ -108,4 +108,7 @@ func TestCheckStatsLatencyPerLocationAndAverage(t *testing.T) {
 	if !foundAvg50 {
 		t.Fatalf("expected avg latency 50 from 40+60 ok samples, got %#v", stats.Latency)
 	}
+	if stats.RangeStart.IsZero() || stats.RangeEnd.IsZero() || !stats.RangeEnd.After(stats.RangeStart) {
+		t.Fatalf("expected range_start/end, got %v → %v", stats.RangeStart, stats.RangeEnd)
+	}
 }

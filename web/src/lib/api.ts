@@ -341,7 +341,7 @@ export function nearestWindowUnderMax(allowedWindows: string[], maxMs: number, p
 /** Admin overview history windows (longer ranges need matching retention). */
 export const ADMIN_STATS_WINDOWS = ["24h", "7d", "30d", "90d", "1y"] as const;
 /** Check detail history presets (plus custom from/to). */
-export const CHECK_DETAIL_WINDOWS = ["1h", "6h", "24h", "1d", "7d", "30d", "90d", "1y"] as const;
+export const CHECK_DETAIL_WINDOWS = ["1h", "6h", "24h", "7d", "30d", "90d", "1y"] as const;
 
 export function defaultStatusPageSettings(): StatusPageSettings {
   return {
@@ -505,6 +505,8 @@ export type CheckStats = {
   latency: LatencyPoint[];
   history?: HistoryBucket[];
   history_window?: string;
+  range_start?: string;
+  range_end?: string;
   locations?: CheckLocationStats[];
 };
 

@@ -226,6 +226,8 @@ func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, op
 	}
 	stats.History = hist
 	stats.HistoryWindow = win
+	stats.RangeStart = start
+	stats.RangeEnd = end
 
 	agentIDs, err := s.checkAgentIDs(ctx, checkID)
 	if err != nil {

@@ -439,6 +439,8 @@ type CheckStats struct {
 	Latency       []LatencyPoint       `json:"latency"`
 	History       []HistoryBucket      `json:"history,omitempty"`
 	HistoryWindow string               `json:"history_window,omitempty"`
+	RangeStart    time.Time            `json:"range_start,omitempty"`
+	RangeEnd      time.Time            `json:"range_end,omitempty"`
 	Locations     []CheckLocationStats `json:"locations,omitempty"`
 }
 

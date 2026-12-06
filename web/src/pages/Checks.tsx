@@ -27,6 +27,7 @@ import {
   type CheckDetail,
   type CheckInput,
   type CheckLocationStats,
+  type CheckRuntime,
   type HistoryBucket,
   type LatencyPoint,
 } from "@/lib/api";
@@ -43,6 +44,14 @@ function stateColor(state: string): string {
     default:
       return "var(--fg-muted)";
   }
+}
+
+function runtimeState(rt?: CheckRuntime | null): string {
+  if (!rt || rt.last_ok == null) return "unknown";
+  if (!rt.last_ok) return "down";
+  const msg = (rt.last_message ?? "").trim().toLowerCase();
+  if (msg.startsWith("ssl_warn")) return "warn";
+  return "up";
 }
 
 function StatePill({ state }: { state: string }) {
@@ -2015,19 +2024,28 @@ function CheckLatencyChart({
   bands,
   shortAxis,
   emptyLabel,
+  rangeStart,
+  rangeEnd,
 }: {
   data: LatencyChartRow[];
   bands: LatencyBand[];
   shortAxis: boolean;
   emptyLabel: string;
+  rangeStart?: number;
+  rangeEnd?: number;
 }) {
-  if (data.length === 0) {
+  const hasRange =
+    rangeStart != null && rangeEnd != null && Number.isFinite(rangeStart) && Number.isFinite(rangeEnd) && rangeEnd > rangeStart;
+  if (data.length === 0 && !hasRange) {
     return (
       <p className="flex h-full items-center justify-center text-sm" style={{ color: "var(--fg-muted)" }}>
         {emptyLabel}
       </p>
     );
   }
+  const xDomain: [number, number] | ["dataMin", "dataMax"] = hasRange
+    ? [rangeStart, rangeEnd]
+    : ["dataMin", "dataMax"];
   return (
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={data}>
@@ -2035,7 +2053,8 @@ function CheckLatencyChart({
         <XAxis
           dataKey="ts"
           type="number"
-          domain={["dataMin", "dataMax"]}
+          domain={xDomain}
+          allowDataOverflow
           tick={{ fontSize: 11 }}
           stroke="var(--fg-muted)"
           tickFormatter={(v: number) =>
@@ -2060,18 +2079,20 @@ function CheckLatencyChart({
             fill={b.level === "danger" ? "var(--danger)" : "var(--warn)"}
             fillOpacity={0.22}
             strokeOpacity={0}
-            ifOverflow="extendDomain"
+            ifOverflow="hidden"
           />
         ))}
-        <Line
-          type="monotone"
-          dataKey="ms"
-          name="Latency"
-          stroke="var(--accent)"
-          dot={false}
-          strokeWidth={2}
-          connectNulls={false}
-        />
+        {data.length === 0 ? null : (
+          <Line
+            type="monotone"
+            dataKey="ms"
+            name="Latency"
+            stroke="var(--accent)"
+            dot={false}
+            strokeWidth={2}
+            connectNulls={false}
+          />
+        )}
       </LineChart>
     </ResponsiveContainer>
   );
@@ -2227,13 +2248,14 @@ export function CheckDetailPage() {
     histWindow === "1h" ||
     histWindow === "6h" ||
     histWindow === "24h" ||
-    histWindow === "1d" ||
     (customActive &&
       appliedCustom != null &&
       new Date(appliedCustom.to).getTime() - new Date(appliedCustom.from).getTime() <= 48 * 3600_000);
 
   const overallLatencyData = latencyChartRows(stats?.latency ?? [], false);
   const overallLatencyBands = overallBandsFromLocations(stats?.locations ?? []);
+  const latencyRangeStart = stats?.range_start ? new Date(stats.range_start).getTime() : undefined;
+  const latencyRangeEnd = stats?.range_end ? new Date(stats.range_end).getTime() : undefined;
 
   const muted =
     check.mute_until != null && new Date(check.mute_until).getTime() > Date.now();
@@ -2245,10 +2267,7 @@ export function CheckDetailPage() {
           ? { window: "custom", uptime_pct: derived.pct, total: derived.total, ok: 0 }
           : null;
       })()
-    : (stats?.uptime ?? []).find((u) => u.window === histWindow) ??
-      (histWindow === "1d"
-        ? (stats?.uptime ?? []).find((u) => u.window === "24h")
-        : undefined);
+    : (stats?.uptime ?? []).find((u) => u.window === histWindow);
 
   const field = "rounded-md border px-2.5 py-1 text-sm";
   const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
@@ -2568,13 +2587,15 @@ export function CheckDetailPage() {
             bands={overallLatencyBands}
             shortAxis={shortLatencyAxis}
             emptyLabel={t("checks.detail.noLatency")}
+            rangeStart={latencyRangeStart}
+            rangeEnd={latencyRangeEnd}
           />
         </div>
       </section>
 
       {(stats?.locations?.length ?? 0) > 0 ? (
         <section>
-          <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
             {t("checks.detail.locations")}
           </h2>
           <p className="mt-0.5 text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -2583,59 +2604,87 @@ export function CheckDetailPage() {
           <div className="mt-3 space-y-4">
             {stats!.locations!.map((loc) => {
               const locLatency = loc.latency ?? [];
+              const rt = runtimes.find((r) => r.agent_id === loc.agent_id);
+              const locState = runtimeState(rt);
               return (
-                <div key={loc.agent_id}>
-                  <div className="mb-2 text-sm font-medium">{loc.agent_name}</div>
-                  <div
-                    className="h-48 rounded-xl border p-2 sm:h-56"
-                    style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+                <div
+                  key={loc.agent_id}
+                  className="rounded-2xl border p-4"
+                  style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
+                    style={{ borderColor: "var(--border)" }}
                   >
-                    {loc.history.length === 0 ? (
-                      <p
-                        className="flex h-full items-center justify-center text-sm"
-                        style={{ color: "var(--fg-muted)" }}
-                      >
-                        {t("checks.detail.noHistory")}
-                      </p>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <ComposedChart data={loc.history}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
-                          <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
-                          <YAxis
-                            yAxisId="left"
-                            domain={[0, 100]}
-                            tick={{ fontSize: 11 }}
-                            stroke="var(--fg-muted)"
-                            unit="%"
-                          />
-                          <Tooltip />
-                          <Line
-                            yAxisId="left"
-                            type="monotone"
-                            dataKey="uptime_pct"
-                            name="Uptime %"
-                            stroke="var(--ok)"
-                            strokeWidth={2}
-                            dot={false}
-                          />
-                        </ComposedChart>
-                      </ResponsiveContainer>
-                    )}
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-medium uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+                        {t("checks.detail.location")}
+                      </div>
+                      <h3 className="truncate text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                        {loc.agent_name}
+                      </h3>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <StatePill state={locState} />
+                      {rt?.last_latency_ms != null ? (
+                        <span style={{ color: "var(--fg-muted)" }}>{rt.last_latency_ms} ms</span>
+                      ) : null}
+                    </div>
                   </div>
-                  <div className="mt-2 text-xs font-medium" style={{ color: "var(--fg-muted)" }}>
-                    {t("checks.detail.latency")}
+                  <div className="mt-3">
+                    <div className="mb-1.5 text-sm font-medium">{t("checks.detail.uptimeHistory")}</div>
+                    <div
+                      className="h-48 rounded-xl border p-2 sm:h-56"
+                      style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+                    >
+                      {loc.history.length === 0 ? (
+                        <p
+                          className="flex h-full items-center justify-center text-sm"
+                          style={{ color: "var(--fg-muted)" }}
+                        >
+                          {t("checks.detail.noHistory")}
+                        </p>
+                      ) : (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <ComposedChart data={loc.history}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
+                            <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
+                            <YAxis
+                              yAxisId="left"
+                              domain={[0, 100]}
+                              tick={{ fontSize: 11 }}
+                              stroke="var(--fg-muted)"
+                              unit="%"
+                            />
+                            <Tooltip />
+                            <Line
+                              yAxisId="left"
+                              type="monotone"
+                              dataKey="uptime_pct"
+                              name="Uptime %"
+                              stroke="var(--ok)"
+                              strokeWidth={2}
+                              dot={false}
+                            />
+                          </ComposedChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
                   </div>
-                  <div
-                    className="mt-1 h-40 rounded-xl border p-2 sm:h-48"
-                    style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-                  >
-                    <CheckLatencyChart
-                      data={latencyChartRows(locLatency, true)}
-                      bands={bandsFromSamples(locLatency)}
-                      shortAxis={shortLatencyAxis}
-                      emptyLabel={t("checks.detail.noLatency")}
-                    />
+                  <div className="mt-4">
+                    <div className="mb-1.5 text-sm font-medium">{t("checks.detail.latency")}</div>
+                    <div
+                      className="h-40 rounded-xl border p-2 sm:h-48"
+                      style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+                    >
+                      <CheckLatencyChart
+                        data={latencyChartRows(locLatency, true)}
+                        bands={bandsFromSamples(locLatency)}
+                        shortAxis={shortLatencyAxis}
+                        emptyLabel={t("checks.detail.noLatency")}
+                        rangeStart={latencyRangeStart}
+                        rangeEnd={latencyRangeEnd}
+                      />
+                    </div>
                   </div>
                 </div>
               );

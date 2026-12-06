@@ -24,7 +24,7 @@ Use these CSS variables (inline `style` or Tailwind arbitrary values). Do not ha
 | `--accent` | `#0f6e56` | `#3d9b7e` | Primary actions, focus, selection |
 | `--accent-fg` | `#f3faf7` | `#061510` | Text on accent |
 | `--ok` | `#067647` | `#47cd89` | Up / healthy / live pulse |
-| `--warn` | `#b54708` | `#fdb022` | Degraded / SSL warn / partial failure |
+| `--warn` | `#ca8a04` | `#fdb022` | Degraded / SSL warn / partial failure (amber; keep distinct from danger red) |
 | `--danger` | `#b42318` | `#f97066` | Down / destructive |
 
 Accent is for primary CTA, active nav, and selected controls—**not** success. Success/up is always `--ok`.
