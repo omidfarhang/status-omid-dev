@@ -13,6 +13,64 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
+func TestListAgentsIncludesAssignedCheckIDs(t *testing.T) {
+	sqlDB, err := db.Open("sqlite://" + filepath.Join(t.TempDir(), "agents-assign.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	ctx := context.Background()
+	if err := auth.EnsureLocalAgent(ctx, sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	st := &store.Store{DB: sqlDB}
+
+	localID, err := st.LocalAgentID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, err := st.CreateAgent(ctx, store.CreateAgentInput{
+		Name:             "edge-list",
+		ControlDirection: models.ControlDirectionAgentToMain,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, _ := json.Marshal(map[string]any{"url": "http://127.0.0.1:9", "expected_status": 200})
+	c1, err := st.CreateCheck(ctx, store.CreateCheckInput{
+		Name: "Alpha", Type: models.CheckTypeHTTP, Config: cfg,
+		IntervalSec: 60, TimeoutMs: 500, FailThreshold: 1, AgentIDs: []int64{localID, remote.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c2, err := st.CreateCheck(ctx, store.CreateCheckInput{
+		Name: "Beta", Type: models.CheckTypeHTTP, Config: cfg,
+		IntervalSec: 60, TimeoutMs: 500, FailThreshold: 1, AgentIDs: []int64{localID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list, _, err := st.ListAgents(ctx, store.ListAgentsFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[int64]models.Agent{}
+	for _, a := range list {
+		byID[a.ID] = a
+	}
+	local := byID[localID]
+	if len(local.AssignedCheckIDs) != 2 {
+		t.Fatalf("local assigned=%v want 2 (c1=%d c2=%d)", local.AssignedCheckIDs, c1.ID, c2.ID)
+	}
+	remoteAgent := byID[remote.ID]
+	if len(remoteAgent.AssignedCheckIDs) != 1 || remoteAgent.AssignedCheckIDs[0] != c1.ID {
+		t.Fatalf("remote assigned=%v want [%d]", remoteAgent.AssignedCheckIDs, c1.ID)
+	}
+}
+
 func TestBatchedListChecksAgentsAndConfirmingAgents(t *testing.T) {
 	sqlDB, err := db.Open("sqlite://" + filepath.Join(t.TempDir(), "hot.db"))
 	if err != nil {

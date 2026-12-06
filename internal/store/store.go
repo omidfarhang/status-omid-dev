@@ -93,7 +93,7 @@ type ListAgentsFilter struct {
 	TeamIDs      []int64
 }
 
-// ListAgents returns agents matching the filter and the total matching count.
+// ListAgents returns agents matching the filter (with assigned check ids) and the total matching count.
 func (s *Store) ListAgents(ctx context.Context, f ListAgentsFilter) ([]models.Agent, int, error) {
 	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
 
@@ -129,6 +129,21 @@ func (s *Store) ListAgents(ctx context.Context, f ListAgentsFilter) ([]models.Ag
 	}
 	if out == nil {
 		out = []models.Agent{}
+	}
+	agentIDs := make([]int64, len(out))
+	for i := range out {
+		agentIDs[i] = out[i].ID
+	}
+	byAgent, err := s.agentAssignedCheckIDsByAgentIDs(ctx, agentIDs)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range out {
+		ids := byAgent[out[i].ID]
+		if ids == nil {
+			ids = []int64{}
+		}
+		out[i].AssignedCheckIDs = ids
 	}
 	return out, total, nil
 }
@@ -863,20 +878,50 @@ func newAgentToken() (plaintext, hash string, err error) {
 }
 
 func (s *Store) agentAssignedCheckIDs(ctx context.Context, agentID int64) ([]int64, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT check_id FROM check_assignments WHERE agent_id = ? ORDER BY check_id`, agentID)
+	byAgent, err := s.agentAssignedCheckIDsByAgentIDs(ctx, []int64{agentID})
+	if err != nil {
+		return nil, err
+	}
+	ids := byAgent[agentID]
+	if ids == nil {
+		ids = []int64{}
+	}
+	return ids, nil
+}
+
+// agentAssignedCheckIDsByAgentIDs loads assigned checks for many agents in one query.
+func (s *Store) agentAssignedCheckIDsByAgentIDs(ctx context.Context, agentIDs []int64) (map[int64][]int64, error) {
+	out := make(map[int64][]int64, len(agentIDs))
+	for _, id := range agentIDs {
+		out[id] = []int64{}
+	}
+	if len(agentIDs) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(agentIDs))
+	args := make([]any, len(agentIDs))
+	for i, id := range agentIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
+		SELECT agent_id, check_id
+		FROM check_assignments
+		WHERE agent_id IN (%s)
+		ORDER BY agent_id, check_id
+	`, strings.Join(placeholders, ",")), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var ids []int64
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var agentID, checkID int64
+		if err := rows.Scan(&agentID, &checkID); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		out[agentID] = append(out[agentID], checkID)
 	}
-	return ids, rows.Err()
+	return out, rows.Err()
 }
 
 // ListChecksFilter filters the checks list.
