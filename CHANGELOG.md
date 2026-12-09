@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.11] - 2026-12-09
+
+### Fixed
+
+- Check detail stats (`GET /api/checks/{id}`) return 500 on PostgreSQL for 7d+ windows; sample thinning now uses portable integer arithmetic instead of SQLite-only two-argument `MAX`
+
 ## [1.5.10] - 2026-12-09
 
 ### Fixed

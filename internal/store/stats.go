@@ -283,7 +283,7 @@ func (s *Store) checkLatencySamples(ctx context.Context, checkID, agentID int64,
 		)
 		SELECT checked_at, latency_ms, ok, agent_id, message
 		FROM samples
-		WHERE (rn - 1) % MAX(1, (total + 1999) / 2000) = 0
+		WHERE (rn - 1) % ((total + 1999) / 2000) = 0
 		ORDER BY checked_at ASC
 	`, checkID, agentID, formatTime(start), formatTime(end))
 	if err != nil {
