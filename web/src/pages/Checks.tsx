@@ -2377,14 +2377,25 @@ export function CheckDetailPage() {
             ) : (
               (check.agent_ids ?? []).map((aid) => {
                 const a = agents.find((x) => x.id === aid);
+                const rt = runtimes.find((r) => r.agent_id === aid);
                 return (
                   <li key={aid}>
                     <Link
                       to={`/admin/agents/${aid}`}
-                      className="rounded-md border px-2.5 py-1 hover:underline"
-                      style={{ borderColor: "var(--border)" }}
+                      className="group flex flex-col gap-1 rounded-xl border px-3 py-2"
+                      style={{ borderColor: "var(--border)", background: "var(--bg)" }}
                     >
-                      {a?.name ?? `#${aid}`}
+                      <span className="truncate font-medium group-hover:underline">
+                        {a?.name ?? `#${aid}`}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-2">
+                        <StatePill state={runtimeState(rt)} />
+                        {rt?.last_latency_ms != null ? (
+                          <span className="tabular-nums" style={{ color: "var(--fg-muted)" }}>
+                            {rt.last_latency_ms} ms
+                          </span>
+                        ) : null}
+                      </span>
                     </Link>
                   </li>
                 );

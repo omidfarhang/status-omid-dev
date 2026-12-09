@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.9] - 2026-12-09
+
+### Changed
+
+- Admin check detail: Assigned agents card is now a top summary, with a state pill and last latency per assigned agent
+
 ## [1.5.8] - 2026-12-06
 
 ### Changed
