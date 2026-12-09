@@ -40,9 +40,66 @@ const (
 
 // Alert channel types.
 const (
-	AlertChannelSMTP    = "smtp"
-	AlertChannelWebhook = "webhook"
+	AlertChannelSMTP      = "smtp"
+	AlertChannelWebhook   = "webhook"
+	AlertChannelTelegram  = "telegram"
+	AlertChannelSlack     = "slack"
+	AlertChannelDiscord   = "discord"
+	AlertChannelTeams     = "teams"
+	AlertChannelPagerDuty = "pagerduty"
+	AlertChannelOpsgenie  = "opsgenie"
+	AlertChannelPushover  = "pushover"
+	AlertChannelNtfy      = "ntfy"
 )
+
+// AlertChannelTypes lists supported channel types in display order.
+func AlertChannelTypes() []string {
+	return []string{
+		AlertChannelSMTP,
+		AlertChannelWebhook,
+		AlertChannelTelegram,
+		AlertChannelSlack,
+		AlertChannelDiscord,
+		AlertChannelTeams,
+		AlertChannelPagerDuty,
+		AlertChannelOpsgenie,
+		AlertChannelPushover,
+		AlertChannelNtfy,
+	}
+}
+
+// IsAlertChannelType reports whether typ is a supported alert channel type.
+func IsAlertChannelType(typ string) bool {
+	for _, t := range AlertChannelTypes() {
+		if t == typ {
+			return true
+		}
+	}
+	return false
+}
+
+// AlertChannelSecretFields lists top-level config keys that carry secrets for a channel type.
+// Webhook header values are handled separately via SensitiveWebhookHeader.
+func AlertChannelSecretFields(typ string) []string {
+	switch typ {
+	case AlertChannelSMTP:
+		return []string{"password"}
+	case AlertChannelTelegram:
+		return []string{"bot_token"}
+	case AlertChannelSlack, AlertChannelDiscord, AlertChannelTeams:
+		return []string{"webhook_url"}
+	case AlertChannelPagerDuty:
+		return []string{"routing_key"}
+	case AlertChannelOpsgenie:
+		return []string{"api_key"}
+	case AlertChannelPushover:
+		return []string{"token", "user"}
+	case AlertChannelNtfy:
+		return []string{"token"}
+	default:
+		return nil
+	}
+}
 
 // SensitiveWebhookHeader reports whether a webhook header name typically carries a secret
 // (Authorization, API tokens, signing secrets). Used for API redaction and at-rest sealing.

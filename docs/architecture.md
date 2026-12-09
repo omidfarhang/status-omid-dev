@@ -196,7 +196,7 @@ Logical entities (see `internal/db/migrations` for schema):
 | `results` | Time-series outcomes; retain raw for N days (`RETENTION_DAYS`); SQLite uses WAL |
 | `incidents` | check_id, opened_at, resolved_at, status, summary; resolved rows pruned with retention |
 | `maintenance_windows` / `maintenance_window_checks` | Scheduled one-shot or recurring windows; empty check set = all checks; coexists with `checks.mute_until` |
-| `alert_channels` | SMTP, webhook endpoints |
+| `alert_channels` | Channel type + JSON config (SMTP, webhook, Telegram, Slack, Discord, Teams, PagerDuty, Opsgenie, Pushover, ntfy); secret fields sealed per type |
 | `alert_rules` | What triggers which channel |
 | `alert_events` | Sent/attempted notifications for audit and dedupe; pruned with retention |
 | `status_page` | Public page rows (slug, default flag, optional custom_host, branding, settings) |
@@ -245,15 +245,15 @@ HTTP, TCP, DNS, and SSL must work without this capability.
 ## Security considerations
 
 - Hash enrollment tokens at rest; show plaintext token only at creation/rotation.
-- Do not log tokens, SMTP passwords, or webhook secrets.
+- Do not log tokens, SMTP passwords, webhook secrets, or provider URLs/keys (Telegram bot token, Slack/Discord/Teams webhook URLs).
 - Assume private network or TLS at the edge; prefer HTTPS URLs for agents in production.
 - Rate-limit agent and login endpoints to reduce abuse; lock out local password accounts after repeated failures; require CSRF tokens on cookie-authenticated API mutations; enforce a 12+ character password policy.
 - First-admin bootstrap (`POST /api/setup`) is atomic (process mutex + Postgres advisory lock); optional `SETUP_TOKEN` gates claiming an empty install.
 - Agent status page: off by default; when enabled, expose only read-only status; do not serve admin APIs or tokens on that listener.
 
-## Future architecture (out of 1.5.11)
+## Future architecture (out of 1.5.12)
 
-- First-class chat integrations beyond webhooks
+- Interactive chat bots (commands, acknowledgements)
 - Horizontal result storage (object store / TSDB) for very long retention
 - Multi-row batch result ingest on main when result volume grows (list/public-status N+1 paths and admin list pagination are already in place)
 

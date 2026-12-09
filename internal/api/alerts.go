@@ -177,15 +177,15 @@ func (s *Server) HandleTestAlertChannel(w http.ResponseWriter, r *http.Request) 
 		"channel_name": name,
 	}
 
-	var sendErr error
-	switch ch.Type {
-	case models.AlertChannelSMTP:
-		sendErr = alerts.SendSMTP(r.Context(), ch.ConfigJSON, subject, text)
-	case models.AlertChannelWebhook:
-		sendErr = alerts.SendWebhook(r.Context(), ch.ConfigJSON, payload)
-	default:
-		sendErr = fmt.Errorf("unknown channel type %q", ch.Type)
-	}
+	sendErr := alerts.Send(r.Context(), ch.Type, ch.ConfigJSON, alerts.Message{
+		Subject:   subject,
+		Text:      text,
+		Trigger:   "test",
+		CheckID:   0,
+		CheckName: "",
+		Summary:   "Test notification",
+		Payload:   payload,
+	})
 
 	status := "sent"
 	detail := ""

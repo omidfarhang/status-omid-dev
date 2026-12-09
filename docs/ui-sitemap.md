@@ -1,6 +1,6 @@
 # UI sitemap — Status
 
-Admin and public IA for the Status **1.5.11** web UI (`web/`). Public status is at `/`; admin lives under `/admin`.
+Admin and public IA for the Status **1.5.12** web UI (`web/`). Public status is at `/`; admin lives under `/admin`.
 
 ## Routing model
 
@@ -89,7 +89,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 | Route | Purpose |
 |-------|---------|
 | `/admin/alerts` | Redirects to channels |
-| `/admin/alerts/channels` | SMTP / webhook endpoints (paginated); headers & TLS; send test |
+| `/admin/alerts/channels` | Channel endpoints (paginated): SMTP, webhook, Telegram, Slack, Discord, Teams, PagerDuty, Opsgenie, Pushover, ntfy; per-type fields; send test |
 | `/admin/alerts/rules` | On down / recovery / SSL (paginated); channel mapping; cooldown; enable toggle |
 | `/admin/alerts/delivery` | Alert events (paginated); filters for sent / error / pending, including tests |
 

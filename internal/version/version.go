@@ -8,7 +8,7 @@ import (
 
 // Version is reported by agents on hello/heartbeat and used by main to detect
 // outdated agents. Override via -ldflags "-X …/internal/version.Version=…".
-var Version = "1.5.11"
+var Version = "1.5.12"
 
 // Normalize strips a leading "v" and lowercases for comparison.
 func Normalize(v string) string {

@@ -196,7 +196,7 @@ function ChannelsPage() {
                 <div className="font-medium">
                   {ch.name || t("alerts.channelFallback", { id: ch.id })}{" "}
                   <span className="text-xs uppercase" style={{ color: "var(--fg-muted)" }}>
-                    {ch.type}
+                    {t(TYPE_LABELS[ch.type] ?? ch.type)}
                   </span>
                 </div>
                 <div className="mt-1 truncate text-xs" style={{ color: "var(--fg-muted)" }}>
@@ -260,13 +260,249 @@ function ChannelsPage() {
 function summarizeConfig(ch: AlertChannel): string {
   try {
     const cfg = JSON.parse(ch.config_json || "{}") as Record<string, unknown>;
-    if (ch.type === "smtp") {
-      return `${String(cfg.host ?? "")}:${String(cfg.port ?? 587)} → ${Array.isArray(cfg.to) ? cfg.to.join(", ") : ""}`;
+    switch (ch.type) {
+      case "smtp":
+        return `${String(cfg.host ?? "")}:${String(cfg.port ?? 587)} → ${Array.isArray(cfg.to) ? cfg.to.join(", ") : ""}`;
+      case "telegram":
+        return `chat ${String(cfg.chat_id ?? "")}`;
+      case "slack": {
+        const channel = String(cfg.channel ?? "").trim();
+        return channel ? `#${channel.replace(/^#/, "")}` : "Slack webhook";
+      }
+      case "discord":
+        return "Discord webhook";
+      case "teams":
+        return "Microsoft Teams webhook";
+      case "pagerduty":
+        return `${String(cfg.region ?? "us").toUpperCase()} · ${String(cfg.severity ?? "auto")}`;
+      case "opsgenie":
+        return `${String(cfg.region ?? "us").toUpperCase()} · ${String(cfg.priority ?? "auto")}`;
+      case "pushover": {
+        const device = String(cfg.device ?? "").trim();
+        return device ? `Pushover · ${device}` : "Pushover";
+      }
+      case "ntfy": {
+        const server = String(cfg.server_url || "https://ntfy.sh").replace(/\/$/, "");
+        return `${server}/${String(cfg.topic ?? "")}`;
+      }
+      default:
+        return String(cfg.url ?? "");
     }
-    return String(cfg.url ?? "");
   } catch {
     return "";
   }
+}
+
+const CHANNEL_TYPES = [
+  "smtp",
+  "webhook",
+  "telegram",
+  "slack",
+  "discord",
+  "teams",
+  "pagerduty",
+  "opsgenie",
+  "pushover",
+  "ntfy",
+] as const;
+
+type ChannelType = (typeof CHANNEL_TYPES)[number];
+
+const TYPE_LABELS: Record<string, string> = {
+  smtp: "alerts.typeSmtp",
+  webhook: "alerts.typeWebhook",
+  telegram: "alerts.typeTelegram",
+  slack: "alerts.typeSlack",
+  discord: "alerts.typeDiscord",
+  teams: "alerts.typeTeams",
+  pagerduty: "alerts.typePagerDuty",
+  opsgenie: "alerts.typeOpsgenie",
+  pushover: "alerts.typePushover",
+  ntfy: "alerts.typeNtfy",
+};
+
+type FieldDef = {
+  key: string;
+  kind: "text" | "password" | "number" | "checkbox" | "select";
+  label: string;
+  required?: boolean;
+  secret?: boolean;
+  numeric?: boolean;
+  wide?: boolean;
+  placeholder?: string;
+  options?: { value: string; labelKey?: string; label?: string }[];
+};
+
+function channelFields(type: string): FieldDef[] {
+  switch (type) {
+    case "telegram":
+      return [
+        {
+          key: "bot_token",
+          kind: "password",
+          label: "alerts.botToken",
+          required: true,
+          secret: true,
+          wide: true,
+          placeholder: "123456789:AAH...",
+        },
+        { key: "chat_id", kind: "text", label: "alerts.chatId", required: true, placeholder: "-1001234567890" },
+        { key: "message_thread_id", kind: "number", label: "alerts.messageThreadId" },
+        { key: "disable_notification", kind: "checkbox", label: "alerts.disableNotification" },
+      ];
+    case "slack":
+      return [
+        {
+          key: "webhook_url",
+          kind: "password",
+          label: "alerts.webhookUrl",
+          required: true,
+          secret: true,
+          wide: true,
+          placeholder: "https://hooks.slack.com/services/...",
+        },
+        { key: "channel", kind: "text", label: "alerts.channel", placeholder: "#alerts" },
+      ];
+    case "discord":
+      return [
+        {
+          key: "webhook_url",
+          kind: "password",
+          label: "alerts.webhookUrl",
+          required: true,
+          secret: true,
+          wide: true,
+          placeholder: "https://discord.com/api/webhooks/...",
+        },
+      ];
+    case "teams":
+      return [
+        {
+          key: "webhook_url",
+          kind: "password",
+          label: "alerts.webhookUrl",
+          required: true,
+          secret: true,
+          wide: true,
+          placeholder: "https://...webhook.office.com/...",
+        },
+      ];
+    case "pagerduty":
+      return [
+        {
+          key: "routing_key",
+          kind: "password",
+          label: "alerts.routingKey",
+          required: true,
+          secret: true,
+          wide: true,
+        },
+        {
+          key: "severity",
+          kind: "select",
+          label: "alerts.severity",
+          options: [
+            { value: "", labelKey: "alerts.severityAuto" },
+            { value: "critical", labelKey: "alerts.severityCritical" },
+            { value: "error", labelKey: "alerts.severityError" },
+            { value: "warning", labelKey: "alerts.severityWarning" },
+            { value: "info", labelKey: "alerts.severityInfo" },
+          ],
+        },
+        {
+          key: "region",
+          kind: "select",
+          label: "alerts.region",
+          options: [
+            { value: "us", labelKey: "alerts.regionUs" },
+            { value: "eu", labelKey: "alerts.regionEu" },
+          ],
+        },
+      ];
+    case "opsgenie":
+      return [
+        { key: "api_key", kind: "password", label: "alerts.apiKey", required: true, secret: true, wide: true },
+        {
+          key: "priority",
+          kind: "select",
+          label: "alerts.priority",
+          options: [
+            { value: "", labelKey: "alerts.priorityAuto" },
+            { value: "P1", label: "P1" },
+            { value: "P2", label: "P2" },
+            { value: "P3", label: "P3" },
+            { value: "P4", label: "P4" },
+            { value: "P5", label: "P5" },
+          ],
+        },
+        {
+          key: "region",
+          kind: "select",
+          label: "alerts.region",
+          options: [
+            { value: "us", labelKey: "alerts.regionUs" },
+            { value: "eu", labelKey: "alerts.regionEu" },
+          ],
+        },
+      ];
+    case "pushover":
+      return [
+        { key: "token", kind: "password", label: "alerts.appToken", required: true, secret: true, wide: true },
+        { key: "user", kind: "password", label: "alerts.userKey", required: true, secret: true, wide: true },
+        { key: "device", kind: "text", label: "alerts.device", placeholder: "phone" },
+        { key: "sound", kind: "text", label: "alerts.sound", placeholder: "pushover" },
+        {
+          key: "priority",
+          kind: "select",
+          numeric: true,
+          label: "alerts.priority",
+          options: [
+            { value: "", labelKey: "alerts.priorityAuto" },
+            { value: "-2", labelKey: "alerts.pushLowest" },
+            { value: "-1", labelKey: "alerts.pushLow" },
+            { value: "0", labelKey: "alerts.pushNormal" },
+            { value: "1", labelKey: "alerts.pushHigh" },
+          ],
+        },
+      ];
+    case "ntfy":
+      return [
+        { key: "server_url", kind: "text", label: "alerts.serverUrl", wide: true, placeholder: "https://ntfy.sh" },
+        { key: "topic", kind: "text", label: "alerts.topic", required: true, placeholder: "status-alerts" },
+        { key: "token", kind: "password", label: "alerts.accessToken", secret: true },
+        {
+          key: "priority",
+          kind: "select",
+          numeric: true,
+          label: "alerts.priority",
+          options: [
+            { value: "", labelKey: "alerts.priorityAuto" },
+            { value: "1", labelKey: "alerts.ntfyMin" },
+            { value: "2", labelKey: "alerts.ntfyLow" },
+            { value: "3", labelKey: "alerts.ntfyDefault" },
+            { value: "4", labelKey: "alerts.ntfyHigh" },
+            { value: "5", labelKey: "alerts.ntfyUrgent" },
+          ],
+        },
+        { key: "tags", kind: "text", label: "alerts.tags", placeholder: "warning,server" },
+      ];
+    default:
+      return [];
+  }
+}
+
+function initialValuesFor(type: string, cfg: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of channelFields(type)) {
+    if (f.kind === "checkbox") {
+      out[f.key] = Boolean(cfg[f.key]);
+    } else if (f.kind === "select" && f.numeric) {
+      out[f.key] = cfg[f.key] === undefined || cfg[f.key] === null ? "" : String(cfg[f.key]);
+    } else {
+      out[f.key] = cfg[f.key] === undefined || cfg[f.key] === null ? "" : String(cfg[f.key]);
+    }
+  }
+  return out;
 }
 
 function parseHeaders(cfg: Record<string, unknown>): HeaderRow[] {
@@ -298,8 +534,13 @@ function ChannelForm({
     }
   }
 
-  const [type, setType] = useState<"smtp" | "webhook">(
-    initial?.type === "smtp" ? "smtp" : "webhook",
+  const initialType: ChannelType =
+    initial && (CHANNEL_TYPES as readonly string[]).includes(initial.type)
+      ? (initial.type as ChannelType)
+      : "webhook";
+  const [type, setType] = useState<ChannelType>(initialType);
+  const [values, setValues] = useState<Record<string, unknown>>(() =>
+    initialValuesFor(initialType, initialCfg),
   );
   const [name, setName] = useState(initial?.name ?? "");
   const [url, setUrl] = useState(String(initialCfg.url ?? ""));
@@ -318,6 +559,12 @@ function ChannelForm({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const fields = type === "smtp" || type === "webhook" ? [] : channelFields(type);
+
+  function setValue(key: string, value: unknown) {
+    setValues((prev) => ({ ...prev, [key]: value }));
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -335,27 +582,57 @@ function ChannelForm({
           return;
         }
       }
+      const missing = fields.find((f) => {
+        if (!f.required) return false;
+        if (editing && f.secret && initialCfg[`${f.key}_set`]) return false;
+        return !String(values[f.key] ?? "").trim();
+      });
+      if (missing) {
+        setError(t("alerts.errors.fieldRequired", { field: t(missing.label) }));
+        setSaving(false);
+        return;
+      }
       const headerMap: Record<string, string> = {};
       for (const row of headers) {
         const k = row.key.trim();
         if (!k) continue;
         headerMap[k] = row.value;
       }
-      const config =
-        type === "webhook"
-          ? { url: url.trim(), headers: headerMap }
-          : {
-              host: host.trim(),
-              port,
-              username,
-              password,
-              from: from.trim(),
-              to: to
-                .split(",")
-                .map((s) => s.trim())
-                .filter(Boolean),
-              tls,
-            };
+      let config: Record<string, unknown>;
+      if (type === "webhook") {
+        config = { url: url.trim(), headers: headerMap };
+      } else if (type === "smtp") {
+        config = {
+          host: host.trim(),
+          port,
+          username,
+          password,
+          from: from.trim(),
+          to: to
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          tls,
+        };
+      } else {
+        config = {};
+        for (const f of fields) {
+          const raw = values[f.key];
+          if (f.kind === "checkbox") {
+            config[f.key] = Boolean(raw);
+            continue;
+          }
+          if (f.kind === "number" || (f.kind === "select" && f.numeric)) {
+            if (raw === "" || raw === undefined || raw === null) continue;
+            const n = Number(raw);
+            if (!Number.isNaN(n)) config[f.key] = n;
+            continue;
+          }
+          const s = String(raw ?? "").trim();
+          if (!s || s === "***") continue;
+          config[f.key] = s;
+        }
+      }
       if (editing && initial) {
         await api.updateAlertChannel(initial.id, { type, name, config });
       } else {
@@ -388,10 +665,17 @@ function ChannelForm({
           style={fieldStyle}
           value={type}
           disabled={editing}
-          onChange={(e) => setType(e.target.value as "smtp" | "webhook")}
+          onChange={(e) => {
+            const next = e.target.value as ChannelType;
+            setType(next);
+            setValues(initialValuesFor(next, {}));
+          }}
         >
-          <option value="webhook">{t("alerts.typeWebhook")}</option>
-          <option value="smtp">{t("alerts.typeSmtp")}</option>
+          {CHANNEL_TYPES.map((value) => (
+            <option key={value} value={value}>
+              {t(TYPE_LABELS[value])}
+            </option>
+          ))}
         </select>
       </label>
       {type === "webhook" ? (
@@ -465,7 +749,7 @@ function ChannelForm({
             )}
           </div>
         </>
-      ) : (
+      ) : type === "smtp" ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm sm:col-span-2">
             {t("alerts.host")}
@@ -512,6 +796,57 @@ function ChannelForm({
               placeholder={editing && passwordSet ? t("alerts.passwordKeep") : undefined}
             />
           </label>
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {fields.map((f) => {
+            const secretSet = editing && Boolean(initialCfg[`${f.key}_set`]);
+            if (f.kind === "checkbox") {
+              return (
+                <label key={f.key} className="flex items-end gap-2 pb-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(values[f.key])}
+                    onChange={(e) => setValue(f.key, e.target.checked)}
+                  />
+                  {t(f.label)}
+                </label>
+              );
+            }
+            if (f.kind === "select") {
+              return (
+                <label key={f.key} className={`block text-sm ${f.wide ? "sm:col-span-2" : ""}`}>
+                  {t(f.label)}
+                  <select
+                    className={field}
+                    style={fieldStyle}
+                    value={String(values[f.key] ?? "")}
+                    onChange={(e) => setValue(f.key, e.target.value)}
+                  >
+                    {f.options?.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.labelKey ? t(opt.labelKey) : opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
+            }
+            return (
+              <label key={f.key} className={`block text-sm ${f.wide ? "sm:col-span-2" : ""}`}>
+                {t(f.label)}
+                <input
+                  type={f.kind === "password" ? "password" : f.kind === "number" ? "number" : "text"}
+                  className={field}
+                  style={fieldStyle}
+                  value={String(values[f.key] ?? "")}
+                  onChange={(e) => setValue(f.key, e.target.value)}
+                  required={Boolean(f.required) && !(f.secret && secretSet)}
+                  placeholder={f.secret && secretSet ? t("alerts.passwordKeep") : f.placeholder}
+                />
+              </label>
+            );
+          })}
         </div>
       )}
       <div className="flex flex-wrap gap-3">

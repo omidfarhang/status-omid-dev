@@ -113,15 +113,7 @@ func (d *Dispatcher) dispatchOne(ctx context.Context, rule models.AlertRule, cha
 	}
 
 	body := formatMessage(ev)
-	var sendErr error
-	switch ch.Type {
-	case models.AlertChannelSMTP:
-		sendErr = SendSMTP(ctx, ch.ConfigJSON, body.Subject, body.Text)
-	case models.AlertChannelWebhook:
-		sendErr = SendWebhook(ctx, ch.ConfigJSON, body.Payload)
-	default:
-		sendErr = fmt.Errorf("unknown channel type %q", ch.Type)
-	}
+	sendErr := Send(ctx, ch.Type, ch.ConfigJSON, body)
 	if sendErr != nil {
 		log.Printf("alerts: send %s channel %d: %s", ch.Type, ch.ID, logutil.Scrub(sendErr.Error()))
 		_ = d.Store.UpdateAlertEventStatus(ctx, dedupeKey, "error", logutil.Scrub(sendErr.Error()))
@@ -137,13 +129,19 @@ func buildDedupeKey(rule models.AlertRule, channelID int64, ev Event) string {
 	return fmt.Sprintf("%s:%d:%d:%d", ev.Trigger, ev.Check.ID, rule.ID, channelID)
 }
 
-type messageBody struct {
-	Subject string
-	Text    string
-	Payload map[string]any
+// Message is the notification content shared by all channel types.
+type Message struct {
+	Subject    string
+	Text       string
+	Trigger    string
+	CheckID    int64
+	CheckName  string
+	Summary    string
+	IncidentID int64
+	Payload    map[string]any
 }
 
-func formatMessage(ev Event) messageBody {
+func formatMessage(ev Event) Message {
 	checkName := ev.Check.Name
 	summary := ev.Summary
 	if summary == "" {
@@ -163,5 +161,14 @@ func formatMessage(ev Event) messageBody {
 		"incident_id": ev.IncidentID,
 		"text":        subject,
 	}
-	return messageBody{Subject: subject, Text: text, Payload: payload}
+	return Message{
+		Subject:    subject,
+		Text:       text,
+		Trigger:    ev.Trigger,
+		CheckID:    ev.Check.ID,
+		CheckName:  checkName,
+		Summary:    summary,
+		IncidentID: ev.IncidentID,
+		Payload:    payload,
+	}
 }

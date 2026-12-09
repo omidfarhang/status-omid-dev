@@ -121,8 +121,8 @@ func (s *Store) scanAlertChannel(row scannable) (models.AlertChannel, error) {
 // CreateAlertChannel inserts a channel.
 func (s *Store) CreateAlertChannel(ctx context.Context, in CreateAlertChannelInput) (*models.AlertChannel, error) {
 	typ := strings.ToLower(strings.TrimSpace(in.Type))
-	if typ != models.AlertChannelSMTP && typ != models.AlertChannelWebhook {
-		return nil, fmt.Errorf("type must be smtp or webhook")
+	if !models.IsAlertChannelType(typ) {
+		return nil, fmt.Errorf("unsupported channel type %q", typ)
 	}
 	name := strings.TrimSpace(in.Name)
 	cfg := in.Config
@@ -151,8 +151,8 @@ func (s *Store) UpdateAlertChannel(ctx context.Context, id int64, in UpdateAlert
 		return nil, err
 	}
 	typ := strings.ToLower(strings.TrimSpace(in.Type))
-	if typ != models.AlertChannelSMTP && typ != models.AlertChannelWebhook {
-		return nil, fmt.Errorf("type must be smtp or webhook")
+	if !models.IsAlertChannelType(typ) {
+		return nil, fmt.Errorf("unsupported channel type %q", typ)
 	}
 	cfg := in.Config
 	if len(cfg) == 0 {
@@ -276,16 +276,18 @@ func openAlertConfigJSON(box *secretbox.Box, typ, configJSON string) (string, er
 }
 
 func sealAlertConfigMap(box *secretbox.Box, typ string, m map[string]any) error {
-	switch typ {
-	case models.AlertChannelSMTP:
-		if pw, ok := m["password"].(string); ok && pw != "" && !secretbox.IsSealed(pw) {
-			sealed, err := box.Seal(pw)
-			if err != nil {
-				return err
-			}
-			m["password"] = sealed
+	for _, field := range models.AlertChannelSecretFields(typ) {
+		v, ok := m[field].(string)
+		if !ok || v == "" || secretbox.IsSealed(v) {
+			continue
 		}
-	case models.AlertChannelWebhook:
+		sealed, err := box.Seal(v)
+		if err != nil {
+			return err
+		}
+		m[field] = sealed
+	}
+	if typ == models.AlertChannelWebhook {
 		headers, ok := m["headers"].(map[string]any)
 		if !ok {
 			return nil
@@ -306,16 +308,18 @@ func sealAlertConfigMap(box *secretbox.Box, typ string, m map[string]any) error 
 }
 
 func openAlertConfigMap(box *secretbox.Box, typ string, m map[string]any) error {
-	switch typ {
-	case models.AlertChannelSMTP:
-		if pw, ok := m["password"].(string); ok && pw != "" {
-			plain, err := box.Open(pw)
-			if err != nil {
-				return err
-			}
-			m["password"] = plain
+	for _, field := range models.AlertChannelSecretFields(typ) {
+		v, ok := m[field].(string)
+		if !ok || v == "" {
+			continue
 		}
-	case models.AlertChannelWebhook:
+		plain, err := box.Open(v)
+		if err != nil {
+			return err
+		}
+		m[field] = plain
+	}
+	if typ == models.AlertChannelWebhook {
 		headers, ok := m["headers"].(map[string]any)
 		if !ok {
 			return nil
@@ -346,12 +350,12 @@ func alertConfigNeedsSeal(typ, configJSON string) (bool, error) {
 	if m == nil {
 		return false, nil
 	}
-	switch typ {
-	case models.AlertChannelSMTP:
-		if pw, ok := m["password"].(string); ok && pw != "" && !secretbox.IsSealed(pw) {
+	for _, field := range models.AlertChannelSecretFields(typ) {
+		if v, ok := m[field].(string); ok && v != "" && !secretbox.IsSealed(v) {
 			return true, nil
 		}
-	case models.AlertChannelWebhook:
+	}
+	if typ == models.AlertChannelWebhook {
 		headers, ok := m["headers"].(map[string]any)
 		if !ok {
 			return false, nil

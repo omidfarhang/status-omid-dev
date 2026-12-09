@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
@@ -12,13 +13,15 @@ func RedactChannelConfig(ch models.AlertChannel) models.AlertChannel {
 	if err := json.Unmarshal([]byte(ch.ConfigJSON), &m); err != nil || m == nil {
 		return ch
 	}
-	switch ch.Type {
-	case models.AlertChannelSMTP:
-		if _, ok := m["password"]; ok {
-			m["password"] = ""
-			m["password_set"] = true
+	for _, field := range models.AlertChannelSecretFields(ch.Type) {
+		if v, ok := m[field]; ok {
+			if s, _ := v.(string); s != "" {
+				m[field] = ""
+				m[field+"_set"] = true
+			}
 		}
-	case models.AlertChannelWebhook:
+	}
+	if ch.Type == models.AlertChannelWebhook {
 		if headers, ok := m["headers"].(map[string]any); ok {
 			for k := range headers {
 				if models.SensitiveWebhookHeader(k) {
@@ -50,13 +53,13 @@ func MergeChannelConfig(existingJSON string, incoming json.RawMessage, typ strin
 		}
 	}
 	for k, v := range patch {
-		if typ == models.AlertChannelSMTP && k == "password" {
-			if s, ok := v.(string); ok && s == "" {
-				continue // keep existing password
-			}
-		}
-		if k == "password_set" {
+		if strings.HasSuffix(k, "_set") && isSecretField(typ, strings.TrimSuffix(k, "_set")) {
 			continue
+		}
+		if isSecretField(typ, k) {
+			if s, ok := v.(string); ok && (s == "" || s == "***") {
+				continue // keep existing secret
+			}
 		}
 		if typ == models.AlertChannelWebhook && k == "headers" {
 			merged, ok := mergeWebhookHeaders(existing["headers"], v)
@@ -68,6 +71,15 @@ func MergeChannelConfig(existingJSON string, incoming json.RawMessage, typ strin
 		existing[k] = v
 	}
 	return json.Marshal(existing)
+}
+
+func isSecretField(typ, field string) bool {
+	for _, f := range models.AlertChannelSecretFields(typ) {
+		if f == field {
+			return true
+		}
+	}
+	return false
 }
 
 func mergeWebhookHeaders(existingAny, patchAny any) (map[string]any, bool) {

@@ -1,8 +1,8 @@
 # Feature List — Status
 
-Features are split into **1.5.11** and **Later**. The 1.5.11 set is implemented in this repository unless noted otherwise.
+Features are split into **1.5.12** and **Later**. The 1.5.12 set is implemented in this repository unless noted otherwise.
 
-## 1.5.11
+## 1.5.12
 
 ### Core and agents
 
@@ -59,7 +59,15 @@ Features are split into **1.5.11** and **Later**. The 1.5.11 set is implemented 
 | Channel | Notes |
 |---------|--------|
 | Email | SMTP settings on main |
-| Webhook | JSON POST; covers Slack/Discord incoming webhooks |
+| Webhook | Generic JSON POST with custom headers (also covers Google Chat and similar) |
+| Telegram | Bot API `sendMessage`; chat ID, optional topic thread, silent mode |
+| Slack | Incoming webhook URL, optional channel override |
+| Discord | Channel webhook URL |
+| Microsoft Teams | Workflows / incoming webhook (Adaptive Card) |
+| PagerDuty | Events API v2 (US/EU); triggers on down/SSL, resolves on recovery |
+| Opsgenie | Alerts API (US/EU); creates on down/SSL, closes on recovery |
+| Pushover | Application token + user/group key; priority and sound |
+| ntfy | ntfy.sh or self-hosted server; topic, optional access token, priority, tags |
 
 Rules:
 
@@ -124,7 +132,7 @@ These remain intentionally out of scope for now:
 
 | Feature | Reason deferred |
 |---------|-----------------|
-| First-class Slack/Discord apps | Webhooks cover current needs |
+| Interactive Slack/Discord/Telegram bots | Channels are send-only; no commands or acknowledgements |
 | Mobile push notifications | Extra mobile/infra surface |
 | Billing / multi-tenant | Product is self-hosted single deployment |
 | Main multi-row batch result ingest | Per-result ingest is fine at current scale |

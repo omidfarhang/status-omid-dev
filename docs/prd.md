@@ -2,7 +2,7 @@
 
 Self-hosted uptime and network status monitoring from a single control plane, with agents on remote hosts.
 
-This document defines **Status 1.5.11**. Implementation lives in this repository; see [architecture.md](architecture.md) and [deploy.md](deploy.md) for how it runs.
+This document defines **Status 1.5.12**. Implementation lives in this repository; see [architecture.md](architecture.md) and [deploy.md](deploy.md) for how it runs.
 
 ## Problem
 
@@ -23,13 +23,13 @@ Install **Status** on a main server, install lightweight **agents** on other ser
 | G3 | Support HTTP(S), ICMP, TCP, DNS, and SSL expiry from agents (and from main as a built-in local checker) |
 | G3a | Support agent-to-agent monitoring: from main, define checks where agent A probes whether it can reach agent B |
 | G4 | Dashboard: live status, latency, uptime %, incident timeline |
-| G5 | Alerts via email (SMTP) and generic webhook (Slack/Discord via webhook URL) |
+| G5 | Alerts via email (SMTP), generic webhook, Telegram, Slack, Discord, Microsoft Teams, PagerDuty, Opsgenie, Pushover, and ntfy |
 | G6 | Public read-only status pages on main at `/` (default) and `/s/{slug}` (GitHub Status–like, grouped by location/agent), optional custom Host; admin under `/admin` |
 | G6a | Optional per-agent public status page (disabled by default), served from the agent’s local database |
 | G7 | Self-hosted; per-agent control direction — agent→main (NAT/firewall friendly) or main→agent |
 | G8 | Agents keep a durable local store so hours of results survive main outages and replay on reconnect |
 
-## Non-goals (1.5.11)
+## Non-goals (1.5.12)
 
 - Full APM, application metrics, or log aggregation (not a Datadog replacement)
 - Synthetic browser scripts / full user-journey automation (HTTP request chains are supported; browser automation is not)
@@ -80,7 +80,7 @@ Comparable products for framing: Uptime Kuma (single-node UX), Prometheus blackb
 
 ## Related docs
 
-- [Feature list](features.md) — 1.5.11 vs later
+- [Feature list](features.md) — 1.5.12 vs later
 - [Architecture](architecture.md) — components and agent protocol
 - [User stories](user-stories.md) — acceptance criteria
 - [UI sitemap](ui-sitemap.md) — admin + public IA

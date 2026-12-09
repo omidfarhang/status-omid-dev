@@ -1,6 +1,6 @@
 # Build and deploy — Status
 
-Operations guide for Status **1.5.11** (control plane and agents).
+Operations guide for Status **1.5.12** (control plane and agents).
 
 **Pipeline:** GitHub Actions builds images → GHCR → server `docker compose pull && up -d` → host nginx terminates TLS.
 
@@ -46,10 +46,10 @@ Do **not** put Caddy/Traefik TLS inside this app’s Compose. Host nginx termina
 Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 
 - On push to `master`: build/push `beta` (+ short SHA)
-- On tags `v*`: build/push `latest` + the version tag (e.g. `v1.5.11`) (+ short SHA)
+- On tags `v*`: build/push `latest` + the version tag (e.g. `v1.5.12`) (+ short SHA)
 - Pull requests run tests only (no push).
 - Prefer **public** GHCR packages so the server can pull without a registry token. If private: `echo $TOKEN | docker login ghcr.io -u USER --password-stdin`.
-- **Pin `IMAGE_TAG` in production** to a release tag (e.g. `v1.5.11`) or a short SHA. Floating `latest` / `beta` is fine for casual tracking; Compose falls back to `latest` only when unset.
+- **Pin `IMAGE_TAG` in production** to a release tag (e.g. `v1.5.12`) or a short SHA. Floating `latest` / `beta` is fine for casual tracking; Compose falls back to `latest` only when unset.
 
 Dockerfiles:
 
@@ -83,7 +83,7 @@ Compose marks `server` healthy only when `GET /healthz` reports `"db":"ok"`. Che
 
 ```bash
 cd deploy
-# e.g. IMAGE_TAG was v1.5.11 → set back to v1.5.7 in .env
+# e.g. IMAGE_TAG was v1.5.12 → set back to v1.5.7 in .env
 # IMAGE_TAG=v1.5.7
 docker compose pull && docker compose up -d
 # HA: docker compose -f docker-compose.ha.yml pull && docker compose -f docker-compose.ha.yml up -d
@@ -103,7 +103,7 @@ Run the automated gates from `deploy/` after filling `.env`:
 
 | # | Must-do | How |
 |---|---------|-----|
-| 1 | **Pin images** | Set `IMAGE_TAG` to a release tag (e.g. `v1.5.11`) or CI short SHA — not floating `latest`/`beta` |
+| 1 | **Pin images** | Set `IMAGE_TAG` to a release tag (e.g. `v1.5.12`) or CI short SHA — not floating `latest`/`beta` |
 | 2 | **Encrypt secrets at rest** | `SECRETS_ENCRYPTION_KEY=$(openssl rand -base64 32)` in `.env`. Required when `PUBLIC_URL` is https (or `PRODUCTION=true`) — the process will not start without it; **back the key up with the DB** |
 | 3 | **First-boot gate** | `SETUP_TOKEN=$(openssl rand -hex 24)` before first boot if `/admin/setup` is reachable; enter the same value on the setup form |
 | 4 | **Loopback + TLS** | Keep Compose publish on `127.0.0.1:$APP_PORT`; terminate HTTPS at host nginx ([`nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example)) |
@@ -122,7 +122,7 @@ See [`deploy/.env.example`](../deploy/.env.example):
 | `PUBLIC_URL` | `https://status.omid.dev` |
 | `COOKIE_SECURE` | Session cookie `Secure` flag. When `PUBLIC_URL` is `https`, Secure is forced on if unset; `COOKIE_SECURE=false` is rejected (fail-closed). Use `false` only with an `http` `PUBLIC_URL` (local HTTP). |
 | `SETUP_TOKEN` | Optional; when set, required to create the first admin |
-| `SECRETS_ENCRYPTION_KEY` | **Required** when `PUBLIC_URL` is `https` or `PRODUCTION=true` (startup fails closed if empty). 32-byte KEK (`openssl rand -base64 32`) to envelope-encrypt TOTP secrets, agent `token_secret`, SSO credentials (OIDC client secret / SAML SP private key), and alert channel secrets (SMTP password / sensitive webhook headers) at rest. All HA replicas must share the same key. Losing the key makes encrypted fields unreadable — back it up with the DB. Leave unset only for local/dev `http` (plaintext). |
+| `SECRETS_ENCRYPTION_KEY` | **Required** when `PUBLIC_URL` is `https` or `PRODUCTION=true` (startup fails closed if empty). 32-byte KEK (`openssl rand -base64 32`) to envelope-encrypt TOTP secrets, agent `token_secret`, SSO credentials (OIDC client secret / SAML SP private key), and alert channel secrets (SMTP password, sensitive webhook headers, Telegram bot token, Slack/Discord/Teams webhook URLs, PagerDuty/Opsgenie keys, Pushover/ntfy tokens) at rest. All HA replicas must share the same key. Losing the key makes encrypted fields unreadable — back it up with the DB. Leave unset only for local/dev `http` (plaintext). |
 | `PRODUCTION` | Optional; when `true`/`1`/`yes`, requires `SECRETS_ENCRYPTION_KEY` even with an `http` `PUBLIC_URL`. Prefer setting `PUBLIC_URL` to `https` instead. |
 | `TRUSTED_PROXIES` | Comma-separated CIDRs (or bare IPs) of reverse proxies allowed to set `X-Forwarded-*` / `X-Real-IP`. Used for client IP (rate limits, logs), HSTS (`X-Forwarded-Proto`), and custom status-page host (`X-Forwarded-Host`). Default when unset: loopback + RFC1918 (`127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`) so host nginx → Compose works. Set `none` to ignore all forwarded headers. Tighten if the app port is reachable beyond your edge proxy. |
 | `RETENTION_DAYS` | Retention for raw results, `alert_events`, and resolved incidents (default `30`) |
@@ -363,7 +363,7 @@ curl -fsS https://status.omid.dev/healthz | grep -q '"db":"ok"'
 curl -fsS -o /dev/null -w '%{http_code}\n' https://status.omid.dev/
 ```
 
-Alert on prolonged failure. Do not rely solely on in-process metrics (none are shipped in 1.5.11). Loopback probes from `./check-prod-ready.sh` are a sanity check only — they do **not** replace an external monitor.
+Alert on prolonged failure. Do not rely solely on in-process metrics (none are shipped in 1.5.12). Loopback probes from `./check-prod-ready.sh` are a sanity check only — they do **not** replace an external monitor.
 ## Agents (remote hosts)
 
 Agents are **not** part of the main Compose stack on `status.omid.dev`. They run on other machines and dial out to main.
@@ -492,7 +492,7 @@ make test
 
 Optional: build images locally with `docker build -f deploy/Dockerfile.server .` for iteration. Production path remains **pull from GHCR**.
 
-## Explicit non-goals for deploy (1.5.11)
+## Explicit non-goals for deploy (1.5.12)
 
 - Auto-SSH deploy from Actions (manual pull/up on the server)
 - TLS certificates managed inside this app’s Compose
@@ -504,6 +504,6 @@ Optional: build images locally with `docker build -f deploy/Dockerfile.server .`
 
 - [Architecture](architecture.md) — runtime components and agent protocol
 - [PRD](prd.md) — product goals and constraints
-- [Features](features.md) — 1.5.11 vs deferred capabilities
+- [Features](features.md) — 1.5.12 vs deferred capabilities
 - [Fail2ban](fail2ban/README.md) — optional host bans for admin auth spraying
 - [SECURITY.md](../SECURITY.md) — reporting and operator hardening tips

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.12] - 2026-12-09
+
+### Added
+
+- Alert channels: Telegram, Slack, Discord, Microsoft Teams, PagerDuty, Opsgenie, Pushover, and ntfy alongside SMTP and generic webhook (10 types total), each with a typed admin form, a working **Send test**, and EN/FA copy
+- PagerDuty and Opsgenie open an incident on down/SSL triggers and resolve/close it on recovery (keyed per check)
+
+### Security
+
+- Provider secrets (Telegram bot token, Slack/Discord/Teams webhook URLs, PagerDuty routing key, Opsgenie API key, Pushover token and user key, ntfy token) are redacted in the API, preserved on blank edit, and envelope-encrypted at rest; delivery errors never include request URLs
+
 ## [1.5.11] - 2026-12-09
 
 ### Fixed
