@@ -269,14 +269,22 @@ func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, op
 	return stats, nil
 }
 
-// checkLatencySamples returns raw result samples for one agent (for per-location latency charts).
+// checkLatencySamples returns result samples for one agent (for per-location latency charts).
+// Long ranges can hold far more rows than the chart cap; samples are thinned evenly across the
+// whole range so the series spans the selected window instead of stopping at the first 2,000 rows.
 func (s *Store) checkLatencySamples(ctx context.Context, checkID, agentID int64, start, end time.Time) ([]models.LatencyPoint, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT checked_at, COALESCE(latency_ms, 0), ok, agent_id, COALESCE(message, '')
-		FROM results
-		WHERE check_id = ? AND agent_id = ? AND checked_at >= ? AND checked_at < ?
+		WITH samples AS (
+			SELECT checked_at, COALESCE(latency_ms, 0) AS latency_ms, ok, agent_id, COALESCE(message, '') AS message,
+			       ROW_NUMBER() OVER (ORDER BY checked_at) AS rn,
+			       COUNT(*) OVER () AS total
+			FROM results
+			WHERE check_id = ? AND agent_id = ? AND checked_at >= ? AND checked_at < ?
+		)
+		SELECT checked_at, latency_ms, ok, agent_id, message
+		FROM samples
+		WHERE (rn - 1) % MAX(1, (total + 1999) / 2000) = 0
 		ORDER BY checked_at ASC
-		LIMIT 2000
 	`, checkID, agentID, formatTime(start), formatTime(end))
 	if err != nil {
 		return nil, err

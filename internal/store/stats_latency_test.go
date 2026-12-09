@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -110,5 +111,61 @@ func TestCheckStatsLatencyPerLocationAndAverage(t *testing.T) {
 	}
 	if stats.RangeStart.IsZero() || stats.RangeEnd.IsZero() || !stats.RangeEnd.After(stats.RangeStart) {
 		t.Fatalf("expected range_start/end, got %v → %v", stats.RangeStart, stats.RangeEnd)
+	}
+}
+
+func TestCheckStatsLatencySamplesSpanLongWindow(t *testing.T) {
+	sqlDB, err := db.Open("sqlite://" + filepath.Join(t.TempDir(), "stats-latency-span.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	ctx := context.Background()
+	if err := auth.EnsureLocalAgent(ctx, sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	st := &store.Store{DB: sqlDB}
+
+	localID, err := st.LocalAgentID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check, err := st.CreateCheck(ctx, store.CreateCheckInput{
+		Name: "Long window", Type: models.CheckTypeHTTP,
+		Config:      json.RawMessage(`{"url":"https://example.com"}`),
+		IntervalSec: 60, TimeoutMs: 500, FailThreshold: 1, AgentIDs: []int64{localID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 3, 15, 12, 0, 0, 0, time.UTC)
+	const samples = 2500
+	for i := 0; i < samples; i++ {
+		if _, err := st.InsertResult(ctx, store.InsertResultInput{
+			ID:        "span-" + strconv.Itoa(i),
+			CheckID:   check.ID,
+			AgentID:   localID,
+			OK:        true,
+			LatencyMs: 10 + i%50,
+			CheckedAt: now.Add(-time.Duration(samples-1-i) * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stats, err := st.CheckStats(ctx, check.ID, now, store.CheckStatsOpts{Window: "7d"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stats.Locations) != 1 {
+		t.Fatalf("locations=%d want 1", len(stats.Locations))
+	}
+	lat := stats.Locations[0].Latency
+	if len(lat) == 0 || len(lat) > 2000 {
+		t.Fatalf("sampled latency points=%d, want 1..2000", len(lat))
+	}
+	if last := lat[len(lat)-1].CheckedAt; last.Before(now.Add(-2 * time.Minute)) {
+		t.Fatalf("last latency sample=%v, want near %v (series must span the whole window)", last, now)
 	}
 }
