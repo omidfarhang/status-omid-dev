@@ -1,8 +1,8 @@
 # Feature List — Status
 
-Features are split into **1.5.16** and **Later**. The 1.5.16 set is implemented in this repository unless noted otherwise.
+Features are split into **1.5.17** and **Later**. The 1.5.17 set is implemented in this repository unless noted otherwise.
 
-## 1.5.16
+## 1.5.17
 
 ### Core and agents
 

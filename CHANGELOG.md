@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.17] - 2026-12-11
+
 ### Changed
 
 - Update the Go toolchain and backend dependencies, including the embedded SQLite engine, and align the Docker builders with the Go version in `go.mod`.
+- Update web dependencies.
 
 ## [1.5.16] - 2026-12-11
 
