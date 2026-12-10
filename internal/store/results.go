@@ -326,11 +326,11 @@ func (s *Store) GetIncident(ctx context.Context, id int64) (*models.Incident, er
 	var summary sql.NullString
 	var checkName sql.NullString
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
 		FROM incidents i
 		LEFT JOIN checks c ON c.id = i.check_id
 		WHERE i.id = ?
-	`, id).Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary)
+	`, id).Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary, &inc.Severity, &inc.PeakSeverity)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -362,7 +362,7 @@ func (s *Store) ListIncidentsForCheck(ctx context.Context, checkID int64, limit 
 		limit = 20
 	}
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
 		FROM incidents i
 		LEFT JOIN checks c ON c.id = i.check_id
 		WHERE i.check_id = ?
@@ -382,7 +382,7 @@ func (s *Store) ListRecentIncidents(ctx context.Context, limit int) ([]models.In
 		limit = 10
 	}
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
 		FROM incidents i
 		LEFT JOIN checks c ON c.id = i.check_id
 		ORDER BY i.opened_at DESC
@@ -400,7 +400,7 @@ func scanIncidents(rows *sql.Rows) ([]models.Incident, error) {
 	for rows.Next() {
 		var inc models.Incident
 		var opened, resolved, summary, checkName sql.NullString
-		if err := rows.Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary); err != nil {
+		if err := rows.Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary, &inc.Severity, &inc.PeakSeverity); err != nil {
 			return nil, err
 		}
 		if checkName.Valid {
@@ -436,7 +436,7 @@ func (s *Store) Overview(ctx context.Context) (*models.Overview, error) {
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM agents WHERE online = 0`).Scan(&ov.AgentsOffline)
 
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold,
+		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold, incident_logging_enabled,
 		       mute_until, state, team_id, created_at
 		FROM checks
 		WHERE state IN (?, ?, ?)

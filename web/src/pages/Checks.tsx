@@ -26,6 +26,7 @@ import {
   type Check,
   type CheckDetail,
   type CheckInput,
+  displayedIncidentSeverity,
   type CheckLocationStats,
   type CheckRuntime,
   type HistoryBucket,
@@ -565,6 +566,7 @@ type FormState = {
   timeout_ms: number;
   retries: number;
   fail_threshold: number;
+  incident_logging_enabled: boolean;
   agent_ids: number[];
   // http
   url: string;
@@ -603,6 +605,7 @@ const emptyForm = (localAgentId?: number): FormState => ({
   timeout_ms: 5000,
   retries: 0,
   fail_threshold: 3,
+  incident_logging_enabled: true,
   agent_ids: localAgentId ? [localAgentId] : [],
   url: "https://",
   method: "GET",
@@ -902,6 +905,7 @@ function toInput(form: FormState): CheckInput {
     timeout_ms: form.timeout_ms,
     retries: form.retries,
     fail_threshold: form.fail_threshold,
+    incident_logging_enabled: form.incident_logging_enabled,
     agent_ids: form.agent_ids,
   };
 }
@@ -931,6 +935,7 @@ function CheckForm({
   submitLabel: string;
   onSubmit: (input: CheckInput) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [form, setForm] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -1731,6 +1736,21 @@ function CheckForm({
         </label>
       </div>
 
+      <div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={form.incident_logging_enabled}
+            aria-describedby="incident-logging-help"
+            onChange={(event) => setForm({ ...form, incident_logging_enabled: event.target.checked })}
+          />
+          {t("checks.incidentLogging")}
+        </label>
+        <p id="incident-logging-help" className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
+          {t("checks.incidentLoggingHelp")}
+        </p>
+      </div>
+
       <fieldset>
         <legend className="text-sm font-medium">Assign agents</legend>
         <div className="mt-2 space-y-2">
@@ -1841,6 +1861,7 @@ export function CheckEditPage() {
           timeout_ms: c.timeout_ms,
           retries: c.retries,
           fail_threshold: c.fail_threshold,
+          incident_logging_enabled: c.incident_logging_enabled ?? true,
           agent_ids: c.agent_ids ?? [],
           url: String(cfg.url ?? "https://"),
           method: String(cfg.method ?? "GET"),
@@ -2902,7 +2923,7 @@ export function CheckDetailPage() {
                     <Link to={`/admin/incidents/${inc.id}`} className="hover:underline">
                       #{inc.id}
                     </Link>{" "}
-                    · {inc.status}
+                    · {t(`incidentSeverity.${displayedIncidentSeverity(inc)}`)} · {inc.status}
                     {inc.duration_sec != null ? ` · ${formatDuration(inc.duration_sec)}` : ""}
                   </div>
                   <div style={{ color: "var(--fg-muted)" }}>

@@ -37,7 +37,7 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	agentID := int64(agents[0]["id"].(float64))
 
 	// Create HTTP check assigned to local.
-	payload, _ := json.Marshal(map[string]any{
+	checkInput := map[string]any{
 		"name":           "Local HTTP",
 		"type":           "http",
 		"config":         map[string]any{"url": "http://127.0.0.1:9", "expected_status": 200},
@@ -45,7 +45,8 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 		"timeout_ms":     500,
 		"fail_threshold": 2,
 		"agent_ids":      []int64{agentID},
-	})
+	}
+	payload, _ := json.Marshal(checkInput)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/checks", bytes.NewReader(payload))
 	addSession(req, cookie)
@@ -56,6 +57,25 @@ func TestCheckCRUDAndOverview(t *testing.T) {
 	var created map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &created)
 	checkID := int64(created["id"].(float64))
+	if created["incident_logging_enabled"] != true {
+		t.Fatal("incident logging should default to enabled")
+	}
+
+	checkInput["incident_logging_enabled"] = false
+	for _, explicit := range []bool{true, false} {
+		if !explicit {
+			delete(checkInput, "incident_logging_enabled")
+		}
+		payload, _ := json.Marshal(checkInput)
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPut, "/api/checks/"+strconv.FormatInt(checkID, 10), bytes.NewReader(payload))
+		addSession(req, cookie)
+		h.ServeHTTP(rec, req)
+		var updated map[string]any
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &updated) != nil || updated["incident_logging_enabled"] != false {
+			t.Fatalf("expected logging disabled (explicit=%v): %d %s", explicit, rec.Code, rec.Body.String())
+		}
+	}
 
 	// Detail with history window
 	rec = httptest.NewRecorder()

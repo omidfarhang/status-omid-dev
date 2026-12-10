@@ -919,7 +919,7 @@ func (s *Store) statusPageChecks(ctx context.Context, ids []int64) ([]models.Che
 		orderParts[i] = fmt.Sprintf("WHEN %d THEN %d", id, i)
 	}
 	q := fmt.Sprintf(`
-		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold,
+		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold, incident_logging_enabled,
 		       mute_until, state, team_id, created_at
 		FROM checks
 		WHERE id IN (%s)
@@ -997,10 +997,11 @@ func rollupOverall(components []models.PublicComponent) (overall, label, message
 }
 
 type histAgg struct {
-	total     int
-	ok        int
-	incidents int
-	agents    map[int64]*agentHistAgg
+	total          int
+	ok             int
+	incidents      int
+	minorIncidents int
+	agents         map[int64]*agentHistAgg
 }
 
 type agentHistAgg struct {
@@ -1033,7 +1034,7 @@ func stripStatusFromAgg(a *histAgg) string {
 		return models.DayIncident
 	case up > 0:
 		return models.DayOperational
-	case a.incidents > 0:
+	case a.incidents > a.minorIncidents:
 		return models.DayIncident
 	default:
 		return models.DayNoData
@@ -1208,7 +1209,7 @@ func (s *Store) buildHistoryStrips(
 		}
 		incArgs = append(incArgs, formatTime(rangeEnd), formatTime(rangeStart))
 		incRows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
-			SELECT check_id, opened_at, resolved_at
+			SELECT check_id, opened_at, resolved_at, peak_severity
 			FROM incidents
 			WHERE check_id IN (%s)
 			  AND opened_at < ?
@@ -1221,9 +1222,9 @@ func (s *Store) buildHistoryStrips(
 		bucketDur := historyBucketDuration(interval)
 		for incRows.Next() {
 			var checkID int64
-			var openedStr string
+			var openedStr, severity string
 			var resolvedNS sql.NullString
-			if err := incRows.Scan(&checkID, &openedStr, &resolvedNS); err != nil {
+			if err := incRows.Scan(&checkID, &openedStr, &resolvedNS, &severity); err != nil {
 				return nil, err
 			}
 			opened, err := parseTime(openedStr)
@@ -1259,6 +1260,9 @@ func (s *Store) buildHistoryStrips(
 					m[key] = a
 				}
 				a.incidents++
+				if severity == models.IncidentMinor {
+					a.minorIncidents++
+				}
 			}
 		}
 		if err := incRows.Err(); err != nil {
@@ -1275,7 +1279,7 @@ func (s *Store) buildHistoryStrips(
 				continue
 			}
 			strip[i].Status = stripStatusFromAgg(a)
-			if a.incidents > 0 {
+			if a.incidents > 0 && strip[i].Status != models.DayNoData {
 				strip[i].IncidentCount = a.incidents
 			} else if strip[i].Status == models.DayIncident || strip[i].Status == models.DayDegraded {
 				fails := a.total - a.ok
@@ -1339,7 +1343,7 @@ func (s *Store) publicIncidents(ctx context.Context, checkIDs []int64, limit int
 	args = append(args, limit)
 
 	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
 		FROM incidents i
 		LEFT JOIN checks c ON c.id = i.check_id
 		WHERE i.check_id IN (%s)
@@ -1366,14 +1370,16 @@ func (s *Store) publicIncidents(ctx context.Context, checkIDs []int64, limit int
 			updates = []models.IncidentUpdate{}
 		}
 		out = append(out, models.PublicIncident{
-			ID:         inc.ID,
-			CheckID:    inc.CheckID,
-			CheckName:  inc.CheckName,
-			Status:     inc.Status,
-			OpenedAt:   inc.OpenedAt,
-			ResolvedAt: inc.ResolvedAt,
-			Summary:    inc.Summary,
-			Updates:    updates,
+			ID:           inc.ID,
+			CheckID:      inc.CheckID,
+			CheckName:    inc.CheckName,
+			Status:       inc.Status,
+			Severity:     inc.Severity,
+			PeakSeverity: inc.PeakSeverity,
+			OpenedAt:     inc.OpenedAt,
+			ResolvedAt:   inc.ResolvedAt,
+			Summary:      inc.Summary,
+			Updates:      updates,
 		})
 	}
 	return out, nil

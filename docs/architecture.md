@@ -146,8 +146,8 @@ Both directions prefer WebSocket and fall back to HTTP. Message kinds and config
 2. Scheduler/config publisher includes the check in each assignee’s config version.
 3. Agent persists the assigned config in its local DB and runs the probe on its interval.
 4. Agent writes each result to the local DB, then reports to main (or queues if disconnected).
-5. After N consecutive failures (threshold), **main** marks DOWN and opens an incident.
-6. On recovery (success meeting recovery rules), main resolves the incident and may fire recovery alerts.
+5. **Main** applies the failure threshold per online assignee. All online assignees failing means Down (Major); a mix of confirmed failures and successes means Degraded (Minor). Agent silence alone and SSL warnings do not open incidents.
+6. When incident logging is enabled for the check, main opens one incident and records severity changes on that same timeline. When failures clear, it resolves the incident and retains the peak severity. Down and Recovery alerts still work with logging off.
 
 Main owns incident and alert decisions for the global view so multi-agent state stays consistent. An agent’s optional status page may show a simplified local view derived only from what that agent has stored.
 

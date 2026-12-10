@@ -18,6 +18,7 @@ import {
   ADMIN_STATS_WINDOWS,
   CHECK_LIST_WINDOWS,
   api,
+  displayedIncidentSeverity,
   type Check,
   type Overview,
 } from "@/lib/api";
@@ -289,7 +290,7 @@ export function OverviewPage() {
                       {inc.check_name || t("common.check", { id: inc.check_id })}
                     </Link>
                     <span className="mx-1.5" style={{ color: "var(--fg-muted)" }}>
-                      · {inc.status}
+                      · {t(`incidentSeverity.${displayedIncidentSeverity(inc)}`)} · {inc.status}
                     </span>
                     <div className="text-xs" style={{ color: "var(--fg-muted)" }}>
                       {new Date(inc.opened_at).toLocaleString()}

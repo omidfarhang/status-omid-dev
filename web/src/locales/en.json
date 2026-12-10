@@ -219,7 +219,14 @@
       "saved": "Saved. Remote agents pick this up on the next config push."
     }
   },
+  "incidentSeverity": {
+    "label": "Severity",
+    "minor": "Minor",
+    "major": "Major"
+  },
   "checks": {
+    "incidentLogging": "Log incidents",
+    "incidentLoggingHelp": "Record new incidents when failures reach the threshold. Check history and Down and Recovery alerts continue when this is off.",
     "title": "Checks",
     "subtitle": "Define monitors and assign them to agents.",
     "create": "Create check",
@@ -446,6 +453,7 @@
     "triggers": {
       "down": "Down",
       "recovery": "Recovery",
+      "minor": "Minor incident opens",
       "sslWarn": "SSL warning",
       "sslCrit": "SSL critical",
       "test": "Test"

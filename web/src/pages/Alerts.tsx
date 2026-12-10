@@ -8,7 +8,7 @@ import { api, type AlertChannel, type AlertEvent, type AlertRule } from "@/lib/a
 const field = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
-const TRIGGER_IDS = ["down", "recovery", "ssl_warn", "ssl_crit"] as const;
+const TRIGGER_IDS = ["down", "minor", "recovery", "ssl_warn", "ssl_crit"] as const;
 
 type HeaderRow = { key: string; value: string };
 
@@ -18,6 +18,8 @@ function triggerLabelKey(id: string): string {
   switch (id) {
     case "down":
       return "alerts.triggers.down";
+    case "minor":
+      return "alerts.triggers.minor";
     case "recovery":
       return "alerts.triggers.recovery";
     case "ssl_warn":

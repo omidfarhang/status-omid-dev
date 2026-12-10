@@ -86,7 +86,7 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 	listArgs := []any{}
 	where, listArgs = f.incidentsWhere(listArgs)
 	q := `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
 		` + from + where + ` ORDER BY i.opened_at DESC`
 	q, listArgs = appendLimitOffset(q, listArgs, f.Limit, f.Offset)
 
@@ -144,7 +144,7 @@ func (s *Store) GetIncidentDetail(ctx context.Context, id int64) (*models.Incide
 // ListIncidentUpdates returns timeline rows for an incident.
 func (s *Store) ListIncidentUpdates(ctx context.Context, incidentID int64) ([]models.IncidentUpdate, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, incident_id, status, message, created_at
+		SELECT id, incident_id, status, message, created_at, severity
 		FROM incident_updates
 		WHERE incident_id = ?
 		ORDER BY created_at ASC, id ASC
@@ -157,9 +157,9 @@ func (s *Store) ListIncidentUpdates(ctx context.Context, incidentID int64) ([]mo
 	var out []models.IncidentUpdate
 	for rows.Next() {
 		var u models.IncidentUpdate
-		var msg sql.NullString
+		var msg, severity sql.NullString
 		var created string
-		if err := rows.Scan(&u.ID, &u.IncidentID, &u.Status, &msg, &created); err != nil {
+		if err := rows.Scan(&u.ID, &u.IncidentID, &u.Status, &msg, &created, &severity); err != nil {
 			return nil, err
 		}
 		if msg.Valid {
@@ -170,6 +170,7 @@ func (s *Store) ListIncidentUpdates(ctx context.Context, incidentID int64) ([]mo
 			return nil, err
 		}
 		u.CreatedAt = t
+		u.Severity = severity.String
 		out = append(out, u)
 	}
 	return out, rows.Err()
@@ -262,6 +263,88 @@ func (s *Store) GetOpenIncidentID(ctx context.Context, checkID int64) (int64, er
 		return 0, nil
 	}
 	return id, err
+}
+
+type CheckEvaluation struct {
+	State    string
+	Severity string
+	Summary  string
+	Recover  bool
+	At       time.Time
+}
+
+// ApplyCheckEvaluation saves state and incident history together. The check row
+// serializes incident writers for the same check across main replicas.
+func (s *Store) ApplyCheckEvaluation(ctx context.Context, checkID int64, evaluation CheckEvaluation) (incidentID int64, opened bool, err error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	defer tx.Rollback()
+
+	var enabled bool
+	err = tx.QueryRowContext(ctx, `
+		UPDATE checks SET state = ? WHERE id = ? RETURNING incident_logging_enabled
+	`, evaluation.State, checkID).Scan(&enabled)
+	if err != nil {
+		return 0, false, err
+	}
+	if evaluation.Severity == "" && !evaluation.Recover {
+		return 0, false, tx.Commit()
+	}
+
+	var previous, openedAt string
+	err = tx.QueryRowContext(ctx, `
+		SELECT id, severity, opened_at FROM incidents WHERE check_id = ? AND status = ?
+		ORDER BY id DESC LIMIT 1
+	`, checkID, models.IncidentOpen).Scan(&incidentID, &previous, &openedAt)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, err
+	}
+
+	var updateStatus, message string
+	var updateSeverity any
+	switch {
+	case incidentID == 0 && enabled && evaluation.Severity != "":
+		incidentID, err = tx.ExecInsertID(ctx, `
+			INSERT INTO incidents (check_id, status, opened_at, summary, severity, peak_severity)
+			VALUES (?, ?, ?, ?, ?, ?)
+		`, checkID, models.IncidentOpen, formatTime(evaluation.At), evaluation.Summary, evaluation.Severity, evaluation.Severity)
+		opened = true
+		updateStatus, message, updateSeverity = models.IncidentUpdateInvestigating, evaluation.Summary, evaluation.Severity
+	case incidentID != 0 && evaluation.Recover:
+		start, parseErr := parseTime(openedAt)
+		if parseErr != nil {
+			return 0, false, parseErr
+		}
+		resolvedAt := evaluation.At
+		if resolvedAt.Before(start) {
+			resolvedAt = start
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE incidents SET status = ?, resolved_at = ? WHERE id = ?`,
+			models.IncidentResolved, formatTime(resolvedAt), incidentID)
+		updateStatus = models.IncidentUpdateResolved
+	case incidentID != 0 && evaluation.Severity != "" && evaluation.Severity != previous:
+		_, err = tx.ExecContext(ctx, `
+			UPDATE incidents SET severity = ?, peak_severity = CASE WHEN ? = 'major' THEN 'major' ELSE peak_severity END
+			WHERE id = ?
+		`, evaluation.Severity, evaluation.Severity, incidentID)
+		updateStatus, updateSeverity = models.IncidentUpdateMonitoring, evaluation.Severity
+	default:
+		err = nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if updateStatus != "" {
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO incident_updates (incident_id, status, message, severity) VALUES (?, ?, ?, ?)
+		`, incidentID, updateStatus, message, updateSeverity)
+		if err != nil {
+			return 0, false, err
+		}
+	}
+	return incidentID, opened, tx.Commit()
 }
 
 // CreateIncidentUpdate appends a timeline row. Allowed statuses: investigating, monitoring, resolved.

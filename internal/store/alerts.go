@@ -472,7 +472,7 @@ func encodeRuleJSON(triggers []string, channelIDs []int64) (string, string, erro
 	}
 	for _, t := range triggers {
 		switch t {
-		case models.TriggerDown, models.TriggerRecovery, models.TriggerSSLWarn, models.TriggerSSLCrit:
+		case models.TriggerDown, models.TriggerMinor, models.TriggerRecovery, models.TriggerSSLWarn, models.TriggerSSLCrit:
 		default:
 			return "", "", fmt.Errorf("unknown trigger %q", t)
 		}

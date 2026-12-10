@@ -14,17 +14,18 @@ import (
 )
 
 type checkWriteRequest struct {
-	Name          string          `json:"name"`
-	Type          string          `json:"type"`
-	Config        json.RawMessage `json:"config"`
-	ConfigJSON    json.RawMessage `json:"config_json"`
-	IntervalSec   int             `json:"interval_sec"`
-	TimeoutMs     int             `json:"timeout_ms"`
-	Retries       int             `json:"retries"`
-	FailThreshold int             `json:"fail_threshold"`
-	AgentIDs      []int64         `json:"agent_ids"`
-	TeamID        *int64          `json:"team_id"`
-	ClearTeam     bool            `json:"clear_team"`
+	Name                   string          `json:"name"`
+	Type                   string          `json:"type"`
+	Config                 json.RawMessage `json:"config"`
+	ConfigJSON             json.RawMessage `json:"config_json"`
+	IntervalSec            int             `json:"interval_sec"`
+	TimeoutMs              int             `json:"timeout_ms"`
+	Retries                int             `json:"retries"`
+	FailThreshold          int             `json:"fail_threshold"`
+	IncidentLoggingEnabled *bool           `json:"incident_logging_enabled"`
+	AgentIDs               []int64         `json:"agent_ids"`
+	TeamID                 *int64          `json:"team_id"`
+	ClearTeam              bool            `json:"clear_team"`
 }
 
 func (req *checkWriteRequest) configBytes() json.RawMessage {
@@ -96,15 +97,16 @@ func (s *Server) HandleCreateCheck(w http.ResponseWriter, r *http.Request) {
 	req.defaults()
 
 	c, err := s.Store.CreateCheck(r.Context(), store.CreateCheckInput{
-		Name:          req.Name,
-		Type:          req.Type,
-		Config:        req.configBytes(),
-		IntervalSec:   req.IntervalSec,
-		TimeoutMs:     req.TimeoutMs,
-		Retries:       req.Retries,
-		FailThreshold: req.FailThreshold,
-		AgentIDs:      req.AgentIDs,
-		TeamID:        req.TeamID,
+		Name:                   req.Name,
+		Type:                   req.Type,
+		Config:                 req.configBytes(),
+		IntervalSec:            req.IntervalSec,
+		TimeoutMs:              req.TimeoutMs,
+		Retries:                req.Retries,
+		FailThreshold:          req.FailThreshold,
+		IncidentLoggingEnabled: req.IncidentLoggingEnabled,
+		AgentIDs:               req.AgentIDs,
+		TeamID:                 req.TeamID,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -182,16 +184,17 @@ func (s *Server) HandleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	req.defaults()
 
 	c, err := s.Store.UpdateCheck(r.Context(), id, store.UpdateCheckInput{
-		Name:          req.Name,
-		Type:          req.Type,
-		Config:        req.configBytes(),
-		IntervalSec:   req.IntervalSec,
-		TimeoutMs:     req.TimeoutMs,
-		Retries:       req.Retries,
-		FailThreshold: req.FailThreshold,
-		AgentIDs:      req.AgentIDs,
-		TeamID:        req.TeamID,
-		ClearTeam:     req.ClearTeam,
+		Name:                   req.Name,
+		Type:                   req.Type,
+		Config:                 req.configBytes(),
+		IntervalSec:            req.IntervalSec,
+		TimeoutMs:              req.TimeoutMs,
+		Retries:                req.Retries,
+		FailThreshold:          req.FailThreshold,
+		IncidentLoggingEnabled: req.IncidentLoggingEnabled,
+		AgentIDs:               req.AgentIDs,
+		TeamID:                 req.TeamID,
+		ClearTeam:              req.ClearTeam,
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "check not found")

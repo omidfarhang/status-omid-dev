@@ -126,11 +126,19 @@ export type PublicComponent = {
   agents?: PublicAgentView[];
 };
 
+export type IncidentSeverity = "minor" | "major";
+
+export function displayedIncidentSeverity(incident: { status: string; severity: IncidentSeverity; peak_severity: IncidentSeverity }): IncidentSeverity {
+  return (incident.status === "resolved" ? incident.peak_severity : incident.severity) ?? "major";
+}
+
 export type PublicIncident = {
   id: number;
   check_id: number;
   check_name: string;
   status: string;
+  severity: IncidentSeverity;
+  peak_severity: IncidentSeverity;
   opened_at: string;
   resolved_at?: string | null;
   summary?: string;
@@ -420,6 +428,7 @@ export type Check = {
   timeout_ms: number;
   retries: number;
   fail_threshold: number;
+  incident_logging_enabled: boolean;
   mute_until?: string | null;
   state: string;
   team_id?: number | null;
@@ -459,6 +468,8 @@ export type Incident = {
   check_id: number;
   check_name?: string;
   status: string;
+  severity: IncidentSeverity;
+  peak_severity: IncidentSeverity;
   opened_at: string;
   resolved_at?: string | null;
   summary?: string;
@@ -470,6 +481,7 @@ export type IncidentUpdate = {
   id: number;
   incident_id: number;
   status: string;
+  severity?: IncidentSeverity;
   message?: string;
   created_at: string;
 };
@@ -526,6 +538,7 @@ export type CheckInput = {
   timeout_ms: number;
   retries: number;
   fail_threshold: number;
+  incident_logging_enabled: boolean;
   agent_ids: number[];
   team_id?: number | null;
   clear_team?: boolean;

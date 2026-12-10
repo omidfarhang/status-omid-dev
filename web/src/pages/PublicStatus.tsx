@@ -11,6 +11,7 @@ import {
   type PublicComponent,
   type PublicDayCell,
   type PublicIncident,
+  displayedIncidentSeverity,
   type PublicLocation,
   type PublicLocationCheck,
   type PublicStatus as PublicStatusData,
@@ -278,6 +279,8 @@ function LocationSection({
 }
 
 function IncidentBlock({ incident }: { incident: PublicIncident }) {
+  const { t } = useTranslation();
+  const severity = displayedIncidentSeverity(incident);
   return (
     <article className="border-b py-4 last:border-b-0" style={{ borderColor: "var(--border)" }}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -287,9 +290,9 @@ function IncidentBlock({ incident }: { incident: PublicIncident }) {
         </h3>
         <span
           className="text-xs uppercase tracking-wide"
-          style={{ color: incident.status === "open" ? "var(--danger)" : "var(--fg-muted)" }}
+          style={{ color: incident.status === "open" ? (severity === "minor" ? "var(--warn)" : "var(--danger)") : "var(--fg-muted)" }}
         >
-          {incident.status}
+          {t(`incidentSeverity.${severity}`)} · {incident.status}
         </span>
       </div>
       <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -300,7 +303,7 @@ function IncidentBlock({ incident }: { incident: PublicIncident }) {
         <ul className="mt-3 space-y-2 border-l-2 pl-3" style={{ borderColor: "var(--border)" }}>
           {incident.updates.map((u) => (
             <li key={u.id} className="text-sm">
-              <span className="font-medium capitalize">{u.status}</span>
+              <span className="font-medium capitalize">{u.status}{u.severity ? ` · ${t(`incidentSeverity.${u.severity}`)}` : ""}</span>
               <span className="mx-1.5" style={{ color: "var(--fg-muted)" }}>
                 · {new Date(u.created_at).toLocaleString()}
               </span>

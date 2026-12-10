@@ -28,6 +28,8 @@ const (
 // Incident statuses.
 const (
 	IncidentOpen     = "open"
+	IncidentMinor    = "minor"
+	IncidentMajor    = "major"
 	IncidentResolved = "resolved"
 )
 
@@ -113,6 +115,7 @@ func SensitiveWebhookHeader(name string) bool {
 // Alert rule triggers.
 const (
 	TriggerDown     = "down"
+	TriggerMinor    = "minor"
 	TriggerRecovery = "recovery"
 	TriggerSSLWarn  = "ssl_warn"
 	TriggerSSLCrit  = "ssl_crit"
@@ -305,20 +308,21 @@ func DefaultAgentStatusPageConfig() AgentStatusPageConfig {
 
 // Check is a monitor definition.
 type Check struct {
-	ID            int64      `json:"id"`
-	Name          string     `json:"name"`
-	Type          string     `json:"type"`
-	ConfigJSON    string     `json:"config_json"`
-	IntervalSec   int        `json:"interval_sec"`
-	TimeoutMs     int        `json:"timeout_ms"`
-	Retries       int        `json:"retries"`
-	FailThreshold int        `json:"fail_threshold"`
-	MuteUntil     *time.Time `json:"mute_until,omitempty"`
-	State         string     `json:"state"`
-	TeamID        *int64     `json:"team_id,omitempty"`
-	CreatedAt     time.Time  `json:"created_at"`
-	AgentIDs      []int64    `json:"agent_ids,omitempty"`
-	Agents        []Agent    `json:"agents,omitempty"`
+	ID                     int64      `json:"id"`
+	Name                   string     `json:"name"`
+	Type                   string     `json:"type"`
+	ConfigJSON             string     `json:"config_json"`
+	IntervalSec            int        `json:"interval_sec"`
+	TimeoutMs              int        `json:"timeout_ms"`
+	Retries                int        `json:"retries"`
+	FailThreshold          int        `json:"fail_threshold"`
+	IncidentLoggingEnabled bool       `json:"incident_logging_enabled"`
+	MuteUntil              *time.Time `json:"mute_until,omitempty"`
+	State                  string     `json:"state"`
+	TeamID                 *int64     `json:"team_id,omitempty"`
+	CreatedAt              time.Time  `json:"created_at"`
+	AgentIDs               []int64    `json:"agent_ids,omitempty"`
+	Agents                 []Agent    `json:"agents,omitempty"`
 	// StatusStrip is optional per-bucket history for list views (not persisted).
 	StatusStrip []PublicDayCell `json:"status_strip,omitempty"`
 }
@@ -351,13 +355,15 @@ type Result struct {
 
 // Incident is an outage window for a check.
 type Incident struct {
-	ID         int64      `json:"id"`
-	CheckID    int64      `json:"check_id"`
-	CheckName  string     `json:"check_name,omitempty"`
-	Status     string     `json:"status"`
-	OpenedAt   time.Time  `json:"opened_at"`
-	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
-	Summary    string     `json:"summary,omitempty"`
+	ID           int64      `json:"id"`
+	CheckID      int64      `json:"check_id"`
+	CheckName    string     `json:"check_name,omitempty"`
+	Status       string     `json:"status"`
+	Severity     string     `json:"severity"`
+	PeakSeverity string     `json:"peak_severity"`
+	OpenedAt     time.Time  `json:"opened_at"`
+	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
+	Summary      string     `json:"summary,omitempty"`
 	// DurationSec is resolved_at-opened_at, or now-opened_at when still open.
 	DurationSec int64 `json:"duration_sec,omitempty"`
 	// ConfirmingAgents are agents that reported failures during the incident window.
@@ -369,6 +375,7 @@ type IncidentUpdate struct {
 	ID         int64     `json:"id"`
 	IncidentID int64     `json:"incident_id"`
 	Status     string    `json:"status"`
+	Severity   string    `json:"severity,omitempty"`
 	Message    string    `json:"message,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 }
@@ -652,14 +659,16 @@ type PublicComponent struct {
 
 // PublicIncident is a past/open incident for the public page.
 type PublicIncident struct {
-	ID         int64            `json:"id"`
-	CheckID    int64            `json:"check_id"`
-	CheckName  string           `json:"check_name"`
-	Status     string           `json:"status"`
-	OpenedAt   time.Time        `json:"opened_at"`
-	ResolvedAt *time.Time       `json:"resolved_at,omitempty"`
-	Summary    string           `json:"summary,omitempty"`
-	Updates    []IncidentUpdate `json:"updates"`
+	ID           int64            `json:"id"`
+	CheckID      int64            `json:"check_id"`
+	CheckName    string           `json:"check_name"`
+	Status       string           `json:"status"`
+	Severity     string           `json:"severity"`
+	PeakSeverity string           `json:"peak_severity"`
+	OpenedAt     time.Time        `json:"opened_at"`
+	ResolvedAt   *time.Time       `json:"resolved_at,omitempty"`
+	Summary      string           `json:"summary,omitempty"`
+	Updates      []IncidentUpdate `json:"updates"`
 }
 
 // PublicStatusViewSettings is the visitor-facing subset of admin settings.

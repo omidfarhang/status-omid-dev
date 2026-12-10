@@ -107,7 +107,7 @@ Motion signals presence and hierarchy—not decoration. Prefer the shared `usePr
 | Down | `--danger` | Sustained failure / all locations down |
 | Unknown / muted / maintenance | muted fg or border treatment | Don’t invent a fourth brand color |
 
-Multi-agent rollup: failing everywhere online → down; failing at some locations → degraded (`--warn`), not full incident red.
+Multi-agent rollup: failing everywhere online → down; failing at some locations → degraded (`--warn`). Label Minor incidents with `--warn` and Major incidents with `--danger` where severity uses color.
 
 ## i18n & a11y
 

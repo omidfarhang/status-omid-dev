@@ -111,59 +111,19 @@ func (e *Engine) IngestResult(ctx context.Context, in store.InsertResultInput) e
 		return err
 	}
 
-	state, err := e.rollupState(ctx, check)
+	evaluation, err := e.rollupState(ctx, check)
 	if err != nil {
 		return err
 	}
-	if err := e.Store.SetCheckState(ctx, check.ID, state); err != nil {
+	evaluation.At = in.CheckedAt
+	if evaluation.At.IsZero() {
+		evaluation.At = time.Now().UTC()
+	}
+	if err := e.applyEvaluation(ctx, check, evaluation); err != nil {
 		return err
 	}
-
-	prevState := check.State
-	if state == models.StateDown && prevState != models.StateDown {
-		summary := in.Message
-		if summary == "" {
-			summary = fmt.Sprintf("Check %q is down", check.Name)
-		}
-		inc, err := e.Store.OpenIncident(ctx, check.ID, summary, in.CheckedAt)
-		if err != nil {
-			return err
-		}
-		if inc != nil {
-			e.fireAlert(ctx, alerts.Event{
-				Trigger:    models.TriggerDown,
-				Check:      *check,
-				IncidentID: inc.ID,
-				Summary:    summary,
-				Message:    in.Message,
-			})
-		}
-	}
-	// Sustained DOWN: promote timeline from investigating → monitoring (once).
-	if state == models.StateDown && prevState == models.StateDown {
-		msg := in.Message
-		if msg == "" {
-			msg = "Still failing; monitoring"
-		}
-		_ = e.Store.EnsureMonitoringUpdate(ctx, check.ID, msg)
-	}
-	// Leaving DOWN for up or warn closes the incident (SSL warn is still a recovery from outage).
-	if prevState == models.StateDown && (state == models.StateUp || state == models.StateWarn) {
-		inc, err := e.Store.ResolveOpenIncident(ctx, check.ID, in.CheckedAt)
-		if err != nil {
-			return err
-		}
-		incidentID := int64(0)
-		if inc != nil {
-			incidentID = inc.ID
-		}
-		e.fireAlert(ctx, alerts.Event{
-			Trigger:    models.TriggerRecovery,
-			Check:      *check,
-			IncidentID: incidentID,
-			Summary:    fmt.Sprintf("Check %q recovered", check.Name),
-			Message:    in.Message,
-		})
+	if evaluation.Severity == models.IncidentMajor && check.State == models.StateDown {
+		_ = e.Store.EnsureMonitoringUpdate(ctx, check.ID, evaluation.Summary)
 	}
 
 	// SSL warn/crit alerts based on result message prefix (warn stays OK=true).
@@ -204,49 +164,79 @@ func (e *Engine) ReevaluateCheck(ctx context.Context, checkID int64) error {
 	if err != nil {
 		return err
 	}
-	state, err := e.rollupState(ctx, check)
+	evaluation, err := e.rollupState(ctx, check)
 	if err != nil {
 		return err
 	}
-	if state == check.State {
-		return nil
-	}
-	return e.Store.SetCheckState(ctx, check.ID, state)
+	evaluation.At = time.Now().UTC()
+	return e.applyEvaluation(ctx, check, evaluation)
 }
 
-func (e *Engine) rollupState(ctx context.Context, check *models.Check) (string, error) {
+func (e *Engine) applyEvaluation(ctx context.Context, check *models.Check, evaluation store.CheckEvaluation) error {
+	id, opened, err := e.Store.ApplyCheckEvaluation(ctx, check.ID, evaluation)
+	if err != nil {
+		return err
+	}
+
+	event := alerts.Event{Check: *check, IncidentID: id, Summary: evaluation.Summary, Message: evaluation.Summary}
+	event.Check.State = evaluation.State
+	if evaluation.Severity == models.IncidentMinor && opened {
+		event.Trigger = models.TriggerMinor
+		e.fireAlert(ctx, event)
+	}
+	switch {
+	case evaluation.Severity == models.IncidentMajor && check.State != models.StateDown:
+		event.Trigger = models.TriggerDown
+	case check.State == models.StateDown && (evaluation.Recover || evaluation.Severity == models.IncidentMinor):
+		event.Trigger = models.TriggerRecovery
+		if evaluation.Severity == models.IncidentMinor {
+			event.Summary = fmt.Sprintf("Check %q is reachable again from some locations", check.Name)
+		} else {
+			event.Summary = fmt.Sprintf("Check %q recovered", check.Name)
+		}
+	default:
+		return nil
+	}
+	e.fireAlert(ctx, event)
+	return nil
+}
+
+func (e *Engine) rollupState(ctx context.Context, check *models.Check) (store.CheckEvaluation, error) {
 	now := time.Now().UTC()
 	if check.MuteUntil != nil && check.MuteUntil.After(now) {
-		return models.StateMaintenance, nil
+		return store.CheckEvaluation{State: models.StateMaintenance}, nil
 	}
 	inWindow, err := e.Store.IsCheckInMaintenanceWindow(ctx, check.ID, now)
 	if err != nil {
-		return models.StateUnknown, err
+		return store.CheckEvaluation{}, err
 	}
 	if inWindow {
-		return models.StateMaintenance, nil
+		return store.CheckEvaluation{State: models.StateMaintenance}, nil
 	}
 
 	assignees, err := e.Store.AssignmentAgentStates(ctx, check.ID)
 	if err != nil {
-		return models.StateUnknown, err
-	}
-	if len(assignees) == 0 {
-		return models.StateUnknown, nil
+		return store.CheckEvaluation{}, err
 	}
 
 	onlineAssignees := 0
 	downAssignees := 0
 	anySuccess := false
 	anyWarn := false
+	failedOffline := false
+	failureMessage := ""
 
 	for _, a := range assignees {
 		if !a.Online {
+			failedOffline = failedOffline || a.Fail >= check.FailThreshold
 			continue
 		}
 		onlineAssignees++
 		if a.Fail >= check.FailThreshold {
 			downAssignees++
+			if failureMessage == "" {
+				failureMessage = a.LastMessage
+			}
 		}
 		if a.Succ > 0 {
 			anySuccess = true
@@ -257,33 +247,37 @@ func (e *Engine) rollupState(ctx context.Context, check *models.Check) (string, 
 	}
 
 	if onlineAssignees == 0 {
-		return models.StateUnknown, nil
+		return store.CheckEvaluation{State: models.StateUnknown}, nil
 	}
-	// DOWN only when every online location has met the fail threshold.
 	if downAssignees == onlineAssignees {
-		return models.StateDown, nil
+		if failureMessage == "" {
+			failureMessage = fmt.Sprintf("Check %q is down", check.Name)
+		}
+		return store.CheckEvaluation{State: models.StateDown, Severity: models.IncidentMajor, Summary: failureMessage}, nil
 	}
-	// Partial location failure → degraded/warn (yellow), not a full outage.
 	if downAssignees > 0 {
-		return models.StateWarn, nil
+		evaluation := store.CheckEvaluation{State: models.StateWarn}
+		if anySuccess {
+			evaluation.Severity = models.IncidentMinor
+			evaluation.Summary = failureMessage
+			if evaluation.Summary == "" {
+				evaluation.Summary = fmt.Sprintf("Check %q failed in some locations", check.Name)
+			}
+		}
+		return evaluation, nil
 	}
-	// SSL warn (and similar): success streak with warn message → visible warn, not plain UP.
-	if anyWarn {
-		return models.StateWarn, nil
-	}
-	// Recovery / healthy: at least one online agent reported a fresh success streak.
 	if anySuccess {
-		return models.StateUp, nil
+		state := models.StateUp
+		if anyWarn {
+			state = models.StateWarn
+		}
+		return store.CheckEvaluation{State: state, Recover: !failedOffline}, nil
 	}
-	// Below-threshold failures: keep prior stable state so blips do not flip to unknown.
 	switch check.State {
-	case models.StateUp, models.StateWarn:
-		return check.State, nil
-	case models.StateDown:
-		// Stay down until a success clears the streak (anySuccess above).
-		return models.StateDown, nil
+	case models.StateUp, models.StateWarn, models.StateDown:
+		return store.CheckEvaluation{State: check.State}, nil
 	default:
-		return models.StateUnknown, nil
+		return store.CheckEvaluation{State: models.StateUnknown}, nil
 	}
 }
 

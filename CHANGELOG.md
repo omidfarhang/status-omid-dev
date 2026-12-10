@@ -1,5 +1,12 @@
 # Changelog
 
+### Added
+
+- Minor and Major check incidents with severity changes in a single timeline, optional Minor alerts, and a per-check incident logging checkbox.
+
+### Fixed
+
+- Record check incidents when the offline sweep moves a check to Down.
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),

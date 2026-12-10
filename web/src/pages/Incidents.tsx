@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
-import { api, type Agent, type Check, type Incident, type IncidentDetail } from "@/lib/api";
+import { api, displayedIncidentSeverity, type Agent, type Check, type Incident, type IncidentDetail } from "@/lib/api";
 
 function formatDuration(sec?: number): string {
   if (sec == null || sec < 0) return "—";
@@ -15,6 +15,7 @@ function formatDuration(sec?: number): string {
 }
 
 export function IncidentsListPage() {
+  const { t } = useTranslation();
   const [status, setStatus] = useState("");
   const [checkId, setCheckId] = useState("");
   const [agentId, setAgentId] = useState("");
@@ -164,6 +165,7 @@ export function IncidentsListPage() {
               <tr>
                 <th className="px-4 py-3 font-medium">Check</th>
                 <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">{t("incidentSeverity.label")}</th>
                 <th className="px-4 py-3 font-medium">Opened</th>
                 <th className="px-4 py-3 font-medium">Duration</th>
                 <th className="px-4 py-3 font-medium">Agents</th>
@@ -178,6 +180,9 @@ export function IncidentsListPage() {
                     </Link>
                   </td>
                   <td className="px-4 py-3">{inc.status}</td>
+                  <td className="px-4 py-3" style={{ color: displayedIncidentSeverity(inc) === "minor" ? "var(--warn)" : "var(--danger)" }}>
+                    {t(`incidentSeverity.${displayedIncidentSeverity(inc)}`)}
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     {new Date(inc.opened_at).toLocaleString()}
                   </td>
@@ -261,7 +266,7 @@ export function IncidentDetailPage() {
     <div className="space-y-6">
       <PageHeader
         title={`Incident #${detail.id}`}
-        subtitle={`${detail.check_name || `Check #${detail.check_id}`} · ${detail.status}`}
+        subtitle={`${detail.check_name || `Check #${detail.check_id}`} · ${detail.status} · ${t(`incidentSeverity.${displayedIncidentSeverity(detail)}`)}`}
         crumbs={[
           { label: t("nav.incidents"), to: "/admin/incidents" },
           { label: t("breadcrumb.incident", { id: detail.id }) },
@@ -311,7 +316,7 @@ export function IncidentDetailPage() {
                 className="rounded-xl border px-4 py-3 text-sm"
                 style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
               >
-                <div className="font-medium">{updateStatusLabel(u.status)}</div>
+                <div className="font-medium">{updateStatusLabel(u.status)}{u.severity ? ` · ${t(`incidentSeverity.${u.severity}`)}` : ""}</div>
                 <div style={{ color: "var(--fg-muted)" }}>
                   {new Date(u.created_at).toLocaleString()}
                 </div>

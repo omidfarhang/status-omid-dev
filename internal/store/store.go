@@ -977,7 +977,7 @@ func (s *Store) ListChecks(ctx context.Context, f ListChecksFilter) ([]models.Ch
 	listArgs := []any{}
 	where, listArgs = f.checksWhere(listArgs)
 	q := `
-		SELECT DISTINCT c.id, c.name, c.type, c.config_json, c.interval_sec, c.timeout_ms, c.retries, c.fail_threshold,
+		SELECT DISTINCT c.id, c.name, c.type, c.config_json, c.interval_sec, c.timeout_ms, c.retries, c.fail_threshold, c.incident_logging_enabled,
 		       c.mute_until, c.state, c.team_id, c.created_at
 		` + from + where + ` ORDER BY c.name`
 	q, listArgs = appendLimitOffset(q, listArgs, f.Limit, f.Offset)
@@ -1026,7 +1026,7 @@ func scanCheck(row scannable) (models.Check, error) {
 	var teamID sql.NullInt64
 	var created string
 	if err := row.Scan(
-		&c.ID, &c.Name, &c.Type, &c.ConfigJSON, &c.IntervalSec, &c.TimeoutMs, &c.Retries, &c.FailThreshold,
+		&c.ID, &c.Name, &c.Type, &c.ConfigJSON, &c.IntervalSec, &c.TimeoutMs, &c.Retries, &c.FailThreshold, &c.IncidentLoggingEnabled,
 		&mute, &c.State, &teamID, &created,
 	); err != nil {
 		return c, err
@@ -1104,7 +1104,7 @@ func (s *Store) checkAgentIDsByCheckIDs(ctx context.Context, checkIDs []int64) (
 // GetCheck returns a check by id.
 func (s *Store) GetCheck(ctx context.Context, id int64) (*models.Check, error) {
 	row := s.DB.QueryRowContext(ctx, `
-		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold,
+		SELECT id, name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold, incident_logging_enabled,
 		       mute_until, state, team_id, created_at
 		FROM checks WHERE id = ?
 	`, id)
@@ -1125,15 +1125,16 @@ func (s *Store) GetCheck(ctx context.Context, id int64) (*models.Check, error) {
 
 // CreateCheckInput is used to create a check.
 type CreateCheckInput struct {
-	Name          string
-	Type          string
-	Config        json.RawMessage
-	IntervalSec   int
-	TimeoutMs     int
-	Retries       int
-	FailThreshold int
-	AgentIDs      []int64
-	TeamID        *int64
+	Name                   string
+	Type                   string
+	Config                 json.RawMessage
+	IntervalSec            int
+	TimeoutMs              int
+	Retries                int
+	FailThreshold          int
+	IncidentLoggingEnabled *bool
+	AgentIDs               []int64
+	TeamID                 *int64
 }
 
 // CreateCheck inserts a check and assignments.
@@ -1160,9 +1161,9 @@ func (s *Store) CreateCheck(ctx context.Context, in CreateCheckInput) (*models.C
 		team = *in.TeamID
 	}
 	id, err := tx.ExecInsertID(ctx, `
-		INSERT INTO checks (name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold, state, team_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, in.Name, in.Type, cfg, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, models.StateUnknown, team)
+		INSERT INTO checks (name, type, config_json, interval_sec, timeout_ms, retries, fail_threshold, state, team_id, incident_logging_enabled)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, 1))
+	`, in.Name, in.Type, cfg, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, models.StateUnknown, team, optionalFlag(in.IncidentLoggingEnabled))
 	if err != nil {
 		return nil, err
 	}
@@ -1180,16 +1181,17 @@ func (s *Store) CreateCheck(ctx context.Context, in CreateCheckInput) (*models.C
 
 // UpdateCheckInput updates a check.
 type UpdateCheckInput struct {
-	Name          string
-	Type          string
-	Config        json.RawMessage
-	IntervalSec   int
-	TimeoutMs     int
-	Retries       int
-	FailThreshold int
-	AgentIDs      []int64
-	TeamID        *int64
-	ClearTeam     bool
+	Name                   string
+	Type                   string
+	Config                 json.RawMessage
+	IntervalSec            int
+	TimeoutMs              int
+	Retries                int
+	FailThreshold          int
+	IncidentLoggingEnabled *bool
+	AgentIDs               []int64
+	TeamID                 *int64
+	ClearTeam              bool
 }
 
 // UpdateCheck replaces check fields and assignments.
@@ -1227,9 +1229,10 @@ func (s *Store) UpdateCheck(ctx context.Context, id int64, in UpdateCheckInput) 
 	}
 	res, err := tx.ExecContext(ctx, `
 		UPDATE checks SET name = ?, type = ?, config_json = ?, interval_sec = ?, timeout_ms = ?,
-		                 retries = ?, fail_threshold = ?, team_id = ?
+		                 retries = ?, fail_threshold = ?, team_id = ?,
+		                 incident_logging_enabled = COALESCE(?, incident_logging_enabled)
 		WHERE id = ?
-	`, in.Name, in.Type, cfg, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, team, id)
+	`, in.Name, in.Type, cfg, in.IntervalSec, in.TimeoutMs, in.Retries, in.FailThreshold, team, optionalFlag(in.IncidentLoggingEnabled), id)
 	if err != nil {
 		return nil, err
 	}
@@ -1251,6 +1254,16 @@ func (s *Store) UpdateCheck(ctx context.Context, id int64, in UpdateCheckInput) 
 		return nil, err
 	}
 	return s.GetCheck(ctx, id)
+}
+
+func optionalFlag(value *bool) any {
+	if value == nil {
+		return nil
+	}
+	if *value {
+		return 1
+	}
+	return 0
 }
 
 // DeleteCheck removes a check.
@@ -1685,7 +1698,7 @@ func (s *Store) IsCheckAssignedToAgent(ctx context.Context, checkID, agentID int
 // ListAssignedChecksForAgent returns checks assigned to an agent.
 func (s *Store) ListAssignedChecksForAgent(ctx context.Context, agentID int64) ([]models.Check, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT c.id, c.name, c.type, c.config_json, c.interval_sec, c.timeout_ms, c.retries, c.fail_threshold,
+		SELECT c.id, c.name, c.type, c.config_json, c.interval_sec, c.timeout_ms, c.retries, c.fail_threshold, c.incident_logging_enabled,
 		       c.mute_until, c.state, c.team_id, c.created_at
 		FROM checks c
 		INNER JOIN check_assignments a ON a.check_id = c.id
