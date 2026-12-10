@@ -388,7 +388,7 @@ Agent requirements:
 - Persistent volume/dir for the **minimal local DB** (`DATA_DIR`, multi-hour replay)
 - For agent→main: outbound HTTPS/WSS to main
 - For main→agent: control listen port reachable from main (prefer loopback + TLS reverse proxy; set admin `control_address` to `https://…`)
-- Optional published port **only if** the agent-local status page is enabled (off by default; configure under `/admin/agents/:id/status-page`)
+- Publish the status port if the agent vhost should serve local status or redirect public visitors to main.
 - ICMP may need `CAP_NET_RAW` / `setcap` (see below)
 
 ### `docker run` agent (preferred)
@@ -437,7 +437,7 @@ docker run -d --restart unless-stopped \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
 
-The UI install snippet already publishes `-p 127.0.0.1:8090:8090`. When enabling the page, set listen to **`0.0.0.0:8090`** inside the container (Docker `-p` cannot reach a process bound only to `127.0.0.1`). Host publish stays loopback; [`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) proxies `/` to that port on the same vhost as control.
+The UI install snippet already publishes `-p 127.0.0.1:8090:8090`. Keep the status listener on **`0.0.0.0:8090`** inside the container (Docker `-p` cannot reach a process bound only to `127.0.0.1`). Host publish stays loopback; [`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) proxies `/` to that port on the same vhost as control.
 
 ### Docker Compose agent (optional)
 
@@ -478,7 +478,8 @@ Re-run `setcap` after replacing the binary.
 - Disabled by default; enable under **Admin → Agents → (agent) → Status page**.
 - Config (listen address, title, visible checks) is pushed in the agent config snapshot.
 - When enabled, the agent serves a **read-only** HTML page at `/` and JSON at `/api/status` from its local DB only — no enrollment tokens or control APIs.
-- Same host as control: listen **`0.0.0.0:8090`** in agent config, host publish `127.0.0.1:8090:8090`, and use [`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) (`/` → status page, `/control/*` → control). Without the page enabled, `/` will 502 until you enable it or switch that location back to `return 404`.
+- When disabled, the agent uses the same listener to temporarily redirect visitors to the main public status page. It caches the public URL from main's config snapshot (Settings → Public URL, defaulting to main's `PUBLIC_URL`). An outbound agent falls back to `STATUS_URL` before it receives a public URL. An inbound agent with no cached URL starts redirecting after its first sync.
+- Same host as control: listen **`0.0.0.0:8090`** in agent config, host publish `127.0.0.1:8090:8090`, and use [`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) (`/` → agent status listener, `/control/*` → control). The proxy needs no redirect URL.
 - Not a substitute for the main public page at `/` on the control plane.
 
 ## Local development

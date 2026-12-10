@@ -59,7 +59,7 @@ func main() {
 	}
 	defer st.Close()
 
-	sp := statuspage.New(st)
+	sp := statuspage.New(st, baseURL)
 	defer sp.Stop()
 
 	// Apply cached status page settings before connecting (offline-friendly).

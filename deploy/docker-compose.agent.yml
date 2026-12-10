@@ -33,7 +33,7 @@ services:
     # Inside the container still use STATUS_CONTROL_LISTEN=0.0.0.0:8091 for publish.
     # ports:
     #   - "127.0.0.1:${CONTROL_PORT:-8091}:8091"
-    # Uncomment when the agent status page is enabled. Listen must be 0.0.0.0:8090
+    # Publish for local status or redirects to main. Listen must be 0.0.0.0:8090
     # inside the container (127.0.0.1 inside Docker is unreachable via -p).
     # ports:
     #   - "127.0.0.1:${STATUS_PAGE_PORT:-8090}:8090"

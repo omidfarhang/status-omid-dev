@@ -731,7 +731,7 @@ type AgentConfigSnapshot struct {
 // Agent-reachability checks are enriched with the target's probe_address so agents
 // can execute icmp/tcp/http without looking up other agents.
 // Status-page branding blanks are resolved from instance settings and media URLs
-// are absolutized against public_url so agent-local pages can load assets from main.
+// are absolutized against public_url, which also provides the fallback page URL.
 func (s *Store) AgentConfigSnapshot(ctx context.Context, agentID int64) (*AgentConfigSnapshot, error) {
 	a, err := s.GetAgent(ctx, agentID)
 	if err != nil {
@@ -755,7 +755,7 @@ func (s *Store) AgentConfigSnapshot(ctx context.Context, agentID int64) (*AgentC
 	if err != nil {
 		return nil, err
 	}
-	resolved := s.ResolveAgentStatusPageBranding(ctx, *sp)
+	resolved := s.resolveAgentStatusPage(ctx, *sp)
 	return &AgentConfigSnapshot{
 		ConfigVersion: a.ConfigVersion,
 		Checks:        checks,

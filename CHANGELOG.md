@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Agents redirect visitors to the configured main public status page when the local page is disabled.
+
 ## [1.5.12] - 2026-12-09
 
 ### Added

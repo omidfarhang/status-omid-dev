@@ -265,11 +265,12 @@ type Agent struct {
 }
 
 // AgentStatusPageConfig controls the optional read-only status page served by a remote agent.
-// Disabled by default; when enabled the agent listens on ListenAddr and exposes only status.
+// The listener redirects to MainPublicURL when the local page is disabled.
 // BrandName/LogoURL/FaviconURL are optional overrides; blank inherits instance Settings.
 type AgentStatusPageConfig struct {
 	Enabled            bool     `json:"enabled"`
 	ListenAddr         string   `json:"listen_addr"`
+	MainPublicURL      string   `json:"main_public_url,omitempty"`
 	Title              string   `json:"title"`
 	Blurb              string   `json:"blurb"`
 	BrandName          string   `json:"brand_name,omitempty"`

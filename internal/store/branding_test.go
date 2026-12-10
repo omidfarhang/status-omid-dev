@@ -68,6 +68,9 @@ func TestResolveAgentStatusPageBrandingAndBump(t *testing.T) {
 	if snap.StatusPage.FaviconURL != "https://status.example.com/media/favicon.ico" {
 		t.Fatalf("favicon=%q", snap.StatusPage.FaviconURL)
 	}
+	if snap.StatusPage.MainPublicURL != "https://status.example.com" {
+		t.Fatalf("main public URL=%q", snap.StatusPage.MainPublicURL)
+	}
 
 	// Override one field; others still inherit.
 	_, err = st.UpdateAgentStatusPageConfig(ctx, localID, models.AgentStatusPageConfig{
@@ -93,6 +96,16 @@ func TestResolveAgentStatusPageBrandingAndBump(t *testing.T) {
 	}
 	if snap.StatusPage.FaviconURL != "https://status.example.com/media/favicon.ico" {
 		t.Fatalf("inherited favicon=%q", snap.StatusPage.FaviconURL)
+	}
+	if _, err := sqlDB.ExecContext(ctx, "DELETE FROM settings WHERE key = 'public_url'"); err != nil {
+		t.Fatal(err)
+	}
+	snap, err = st.AgentConfigSnapshot(ctx, localID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.StatusPage.MainPublicURL != st.PublicURL {
+		t.Fatalf("fallback main public URL=%q", snap.StatusPage.MainPublicURL)
 	}
 
 	mid, err := st.GetAgent(ctx, localID)

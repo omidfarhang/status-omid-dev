@@ -129,6 +129,38 @@ func TestHandleWSConfigAndAck(t *testing.T) {
 	}
 }
 
+func TestHTTPConfigRefreshesCachedPublicURL(t *testing.T) {
+	ctx := context.Background()
+	st := openAgentStore(t)
+	page := models.DefaultAgentStatusPageConfig()
+	if err := st.ApplySnapshot(ctx, 1, nil, page); err != nil {
+		t.Fatal(err)
+	}
+	page.MainPublicURL = "https://public.example"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("since") == "1" {
+			_ = json.NewEncoder(w).Encode(configResponse{Unchanged: true, ConfigVersion: 1})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(configResponse{ConfigVersion: 1, StatusPage: page})
+	}))
+	t.Cleanup(srv.Close)
+	client, err := New(srv.URL, "test-token", "test", st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.httpPollConfig(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cached, err := st.StatusPageConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cached.MainPublicURL != page.MainPublicURL {
+		t.Fatalf("cached public URL = %q, want %q", cached.MainPublicURL, page.MainPublicURL)
+	}
+}
+
 func TestHTTPFlushReplayAfterFailure(t *testing.T) {
 	ctx := context.Background()
 	st := openAgentStore(t)

@@ -58,9 +58,8 @@ func (s *Store) GetSetting(ctx context.Context, key string) string {
 	return strings.TrimSpace(v)
 }
 
-// ResolveAgentStatusPageBranding fills blank brand fields from instance settings and
-// rewrites relative /media/... URLs to absolute URLs using public_url.
-func (s *Store) ResolveAgentStatusPageBranding(ctx context.Context, cfg models.AgentStatusPageConfig) models.AgentStatusPageConfig {
+// resolveAgentStatusPage fills in the public URL and inherited branding for snapshots.
+func (s *Store) resolveAgentStatusPage(ctx context.Context, cfg models.AgentStatusPageConfig) models.AgentStatusPageConfig {
 	brand := s.GetInstanceBranding(ctx)
 	if strings.TrimSpace(cfg.BrandName) == "" {
 		cfg.BrandName = brand.BrandName
@@ -75,6 +74,7 @@ func (s *Store) ResolveAgentStatusPageBranding(ctx context.Context, cfg models.A
 	if base == "" {
 		base = strings.TrimSpace(s.PublicURL)
 	}
+	cfg.MainPublicURL = base
 	cfg.LogoURL = absolutizeMediaURL(base, cfg.LogoURL)
 	cfg.FaviconURL = absolutizeMediaURL(base, cfg.FaviconURL)
 	return cfg

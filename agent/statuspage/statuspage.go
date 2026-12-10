@@ -7,29 +7,34 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/agent/store"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
-// Server serves an optional read-only agent-local status page.
+// Server serves an optional read-only agent-local status page or redirects to main.
 // It never exposes enrollment tokens or admin/control endpoints.
 type Server struct {
 	Store *store.Store
 
-	mu       sync.Mutex
-	cfg      models.AgentStatusPageConfig
-	httpSrv  *http.Server
-	listener net.Listener
-	cancel   context.CancelFunc
+	fallbackURL string
+	redirect    atomic.Pointer[string]
+	mu          sync.Mutex
+	listenAddr  string
+	httpSrv     *http.Server
+	listener    net.Listener
+	cancel      context.CancelFunc
 }
 
-// New creates a status-page controller (listener off until Apply enables it).
-func New(st *store.Store) *Server {
-	return &Server{Store: st}
+// New creates a status-page controller. fallbackURL is the outbound STATUS_URL, if set.
+func New(st *store.Store, fallbackURL string) *Server {
+	return &Server{Store: st, fallbackURL: publicPageURL(fallbackURL)}
 }
 
 // Apply starts, restarts, or stops the listener based on config.
@@ -37,23 +42,40 @@ func (s *Server) Apply(cfg models.AgentStatusPageConfig) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	prev := s.cfg
-	s.cfg = cfg
-
+	var redirect *string
 	if !cfg.Enabled {
-		s.stopLocked()
-		return nil
+		target := publicPageURL(cfg.MainPublicURL)
+		if target == "" {
+			target = s.fallbackURL
+		}
+		if target == "" {
+			s.stopLocked()
+			return nil
+		}
+		redirect = &target
 	}
+	s.redirect.Store(redirect)
 	addr := cfg.ListenAddr
 	if addr == "" {
-		addr = "0.0.0.0:8090"
+		addr = models.DefaultAgentStatusPageConfig().ListenAddr
 	}
-	// Same bind already running — keep listener.
-	if s.httpSrv != nil && prev.Enabled && prev.ListenAddr == addr {
+	if s.httpSrv != nil && s.listenAddr == addr {
 		return nil
 	}
 	s.stopLocked()
 	return s.startLocked(addr)
+}
+
+func publicPageURL(raw string) string {
+	target, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (target.Scheme != "http" && target.Scheme != "https") || target.Hostname() == "" || target.User != nil {
+		return ""
+	}
+	if target.Path == "" {
+		target.Path = "/"
+	}
+	target.RawQuery, target.Fragment, target.RawFragment, target.ForceQuery = "", "", "", false
+	return target.String()
 }
 
 // Stop shuts down the listener if running.
@@ -92,11 +114,19 @@ func (s *Server) startLocked(addr string) error {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	srv := &http.Server{
-		Handler:           mux,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if target := s.redirect.Load(); target != nil {
+				w.Header().Set("Cache-Control", "no-store")
+				http.Redirect(w, r, *target, http.StatusFound)
+				return
+			}
+			mux.ServeHTTP(w, r)
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 	s.listener = ln
+	s.listenAddr = addr
 	s.httpSrv = srv
 	s.cancel = cancel
 
@@ -121,6 +151,7 @@ func (s *Server) stopLocked() {
 		s.httpSrv = nil
 	}
 	s.listener = nil
+	s.listenAddr = ""
 }
 
 func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {

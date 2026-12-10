@@ -20,7 +20,7 @@ func TestStatusPageDisabledByDefault(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 
-	srv := statuspage.New(st)
+	srv := statuspage.New(st, "")
 	t.Cleanup(srv.Stop)
 
 	if srv.Listening() {
@@ -63,7 +63,7 @@ func TestStatusPageServesReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	srv := statuspage.New(st)
+	srv := statuspage.New(st, "https://control.example/")
 	t.Cleanup(srv.Stop)
 	if err := srv.Apply(cfg); err != nil {
 		t.Fatal(err)
@@ -112,12 +112,68 @@ func TestStatusPageServesReadOnly(t *testing.T) {
 		t.Fatalf("want 405, got %d", post.StatusCode)
 	}
 
-	// Disable stops listener.
-	off := models.DefaultAgentStatusPageConfig()
-	if err := srv.Apply(off); err != nil {
+	cfg.Enabled = false
+	if err := srv.Apply(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if srv.Listening() {
-		t.Fatal("expected stopped after disable")
+	checkRedirect(t, base+"/api/status?window=7d", "https://control.example/")
+	cfg.MainPublicURL = "https://public.example/s/overview"
+	if err := srv.Apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	checkRedirect(t, base+"/", cfg.MainPublicURL)
+
+	cfg.Enabled = true
+	if err := srv.Apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	res, err = http.Get(base + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("after enabling: want 200, got %d", res.StatusCode)
+	}
+}
+
+func TestDisabledStatusPageStartsFromCachedPublicURL(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	cfg := models.DefaultAgentStatusPageConfig()
+	cfg.ListenAddr = "127.0.0.1:0"
+	cfg.MainPublicURL = "https://main.example"
+	if err := st.ApplySnapshot(ctx, 1, nil, cfg); err != nil {
+		t.Fatal(err)
+	}
+	cached, err := st.StatusPageConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := statuspage.New(st, "")
+	t.Cleanup(srv.Stop)
+	if err := srv.Apply(cached); err != nil {
+		t.Fatal(err)
+	}
+	checkRedirect(t, "http://"+srv.Addr()+"/", "https://main.example/")
+}
+
+func checkRedirect(t *testing.T, endpoint, want string) {
+	t.Helper()
+	client := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Timeout:       5 * time.Second,
+	}
+	res, err := client.Get(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if location := res.Header.Get("Location"); res.StatusCode != http.StatusFound || location != want {
+		t.Fatalf("redirect = %d %q, want 302 %q", res.StatusCode, location, want)
 	}
 }

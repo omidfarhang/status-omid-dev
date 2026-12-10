@@ -53,13 +53,14 @@ type Client struct {
 	// OnStatusPage is invoked after status page settings are applied from a snapshot.
 	OnStatusPage func(models.AgentStatusPageConfig)
 
-	mu       sync.Mutex
-	ws       *websocket.Conn
-	wsLive   bool
-	wsWake   chan struct{}
-	httpWake chan struct{}
-	baseURL  string
-	wsURL    string
+	mu               sync.Mutex
+	ws               *websocket.Conn
+	wsLive           bool
+	wsWake           chan struct{}
+	httpWake         chan struct{}
+	baseURL          string
+	wsURL            string
+	httpConfigLoaded bool
 }
 
 // New builds a client. baseURL is STATUS_URL (http/https).
@@ -479,7 +480,7 @@ func (c *Client) httpPollConfig(ctx context.Context) error {
 		return err
 	}
 	u := c.baseURL + "/agent/config"
-	if since > 0 {
+	if c.httpConfigLoaded && since > 0 {
 		u += "?since=" + fmt.Sprintf("%d", since)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -517,6 +518,7 @@ func (c *Client) httpPollConfig(ctx context.Context) error {
 	if err := c.Store.ApplySnapshot(ctx, snap.ConfigVersion, checks, sp); err != nil {
 		return err
 	}
+	c.httpConfigLoaded = true
 	if c.OnStatusPage != nil {
 		c.OnStatusPage(sp)
 	}
