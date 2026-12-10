@@ -270,7 +270,6 @@ function setFavicon(url) {
 function apiURL() {
   const q = new URLSearchParams(location.search);
   const out = new URLSearchParams();
-  if (q.get("interval")) out.set("interval", q.get("interval"));
   if (q.get("window")) out.set("window", q.get("window"));
   if (q.get("end")) out.set("end", q.get("end"));
   const qs = out.toString();

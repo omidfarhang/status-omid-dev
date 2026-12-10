@@ -72,7 +72,7 @@ Motion signals presence and hierarchy—not decoration. Prefer the shared `usePr
 ### Public status
 
 - No admin chrome. Branding from settings (logo/favicon/title).
-- Quiet toolbar: group filter, interval/window, seek, locale/theme.
+- Quiet toolbar: group filter, history window with automatic aggregation, seek, locale/theme.
 - Order: overall summary → component strips → locations (agents) → incidents.
 - History strips full-width; no horizontal scroll gimmicks.
 

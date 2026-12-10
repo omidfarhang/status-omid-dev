@@ -98,7 +98,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 | Route | Purpose |
 |-------|---------|
 | `/admin/status-page` | List pages (paginated); create new page (slug/title) |
-| `/admin/status-page/:id` | Per-page: slug, default flag, custom host, logo/favicon, title, blurb, published checks + order; refresh/history allowlists; optional filter groups; preview `/` or `/s/{slug}` |
+| `/admin/status-page/:id` | Per-page: slug, default flag, custom host, logo/favicon, title, blurb, published checks + order; refresh rate, allowed and default history windows; optional filter groups; preview `/` or `/s/{slug}` |
 
 Not a second top-level “agent status” nav item—agent page config stays under the agent.
 
@@ -137,7 +137,7 @@ Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state,
 
 1. **Header** — optional logo + product/title from config  
  
-2. **Quiet toolbar** — group filter when multiple groups; interval/window selects from allowlist (windows filtered by active interval max); earlier/later/live seek pages by one window within retention; URL query sync (`interval`, `window`, `end`, `group`)  
+2. **Quiet toolbar** — group filter when multiple groups; history window from the allowlist with automatic aggregation; earlier/later/live seek pages by one window within retention; URL query sync (`window`, `end`, `group`)
 3. **Current overall status** — single summary (e.g. all operational / degraded / major outage style wording mapped to our states) plus subtle “as of” timestamp  
 4. **Scheduled maintenance** — active and upcoming windows that affect published checks (when any exist)  
 5. **Components** — aggregated check rows (name, rolled-up status, combined history strip). Multi-agent rollup: all online locations down → major outage; some locations down → degraded (yellow).  
@@ -149,7 +149,7 @@ No admin chrome. No login. Charts here are status-history strips + incident narr
 
 ### Agent-local public page
 
-Same general idea, **scaled down**: overall summary, a single local location wrapping that agent’s published checks, history from the agent DB with admin-configured refresh/interval/window. Enablement and content configured under `/admin/agents/:id/status-page`.
+Same general idea, **scaled down**: overall summary, a single local location wrapping that agent’s published checks, history from the agent DB with admin-configured refresh and window and automatic aggregation. Enablement and content configured under `/admin/agents/:id/status-page`.
 
 ---
 

@@ -207,7 +207,7 @@ func TestStatusPageSettingsIntervalAndLocations(t *testing.T) {
 			"default_interval":"1h",
 			"allowed_intervals":["1h","1d"],
 			"default_window":"24h",
-			"allowed_windows":["24h","7d"],
+			"allowed_windows":["12h","24h","7d"],
 			"groups":[{"id":"edge","name":"Edge","check_ids":[` + itoa(check.ID) + `]}]
 		}
 	}`)
@@ -272,6 +272,33 @@ func TestStatusPageSettingsIntervalAndLocations(t *testing.T) {
 		if len(loc.Checks[0].DayStrip) < 20 {
 			t.Fatalf("location strip too short: %d", len(loc.Checks[0].DayStrip))
 		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/public/status?window=12h", nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &pub); err != nil {
+		t.Fatal(err)
+	}
+	if pub.Interval != models.StatusInterval10m || pub.Window != models.StatusWindow12h {
+		t.Fatalf("resolved iv=%s win=%s", pub.Interval, pub.Window)
+	}
+	strip := pub.Components[0].DayStrip
+	if len(strip) < 72 || len(strip) > 73 {
+		t.Fatalf("10-minute strip len=%d", len(strip))
+	}
+	found := false
+	for _, cell := range strip {
+		if cell.Status != models.DayNoData {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("expected probe data in 10-minute strip")
 	}
 
 	// Disallowed interval falls back to default.

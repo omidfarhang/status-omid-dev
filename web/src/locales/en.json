@@ -283,6 +283,13 @@
       "perLocationOutcomes": "Per-location outcomes"
     }
   },
+  "statusPageEditor": {
+    "history": "Refresh & history",
+    "historyHint": "Visitors can choose from the allowed windows. The default window opens first, and the page picks an interval automatically.",
+    "refresh": "Refresh interval (seconds)",
+    "allowedWindows": "Allowed windows",
+    "defaultWindow": "Default window"
+  },
   "public": {
     "operational": "Operational",
     "degraded": "Degraded",

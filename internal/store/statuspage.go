@@ -1048,10 +1048,14 @@ func historyBucketDuration(interval string) time.Duration {
 		return time.Minute
 	case models.StatusInterval5m:
 		return 5 * time.Minute
+	case models.StatusInterval10m:
+		return 10 * time.Minute
 	case models.StatusInterval15m:
 		return 15 * time.Minute
 	case models.StatusInterval1h:
 		return time.Hour
+	case models.StatusInterval3h:
+		return 3 * time.Hour
 	case models.StatusInterval6h:
 		return 6 * time.Hour
 	default:
@@ -1060,24 +1064,7 @@ func historyBucketDuration(interval string) time.Duration {
 }
 
 func truncateBucket(t time.Time, interval string) time.Time {
-	t = t.UTC()
-	switch interval {
-	case models.StatusInterval1m, models.StatusIntervalRealtime:
-		return t.Truncate(time.Minute)
-	case models.StatusInterval5m:
-		t = t.Truncate(time.Minute)
-		return t.Add(-time.Duration(t.Minute()%5) * time.Minute)
-	case models.StatusInterval15m:
-		t = t.Truncate(time.Minute)
-		return t.Add(-time.Duration(t.Minute()%15) * time.Minute)
-	case models.StatusInterval1h:
-		return t.Truncate(time.Hour)
-	case models.StatusInterval6h:
-		t = t.Truncate(time.Hour)
-		return t.Add(-time.Duration(t.Hour()%6) * time.Hour)
-	default:
-		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-	}
+	return t.UTC().Truncate(historyBucketDuration(interval))
 }
 
 func bucketKey(t time.Time, interval string) string {
@@ -1157,11 +1144,11 @@ func (s *Store) buildHistoryStrips(
 
 	var bucketExpr string
 	switch interval {
-	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval5m, models.StatusInterval15m:
-		// YYYY-MM-DDTHH:MM → rebuild as RFC3339 minute/5m/15m key in Go after scan.
+	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval5m, models.StatusInterval10m, models.StatusInterval15m:
+		// YYYY-MM-DDTHH:MM → rebuild as RFC3339 bucket key in Go after scan.
 		bucketExpr = "substr(checked_at, 1, 16)"
-	case models.StatusInterval1h, models.StatusInterval6h:
-		// Hourly SQL groups; 6h rolls up in normalizeBucketKey.
+	case models.StatusInterval1h, models.StatusInterval3h, models.StatusInterval6h:
+		// Hourly SQL groups roll up in normalizeBucketKey.
 		bucketExpr = "substr(checked_at, 1, 13)"
 	default:
 		bucketExpr = "substr(checked_at, 1, 10)"
@@ -1198,7 +1185,7 @@ func (s *Store) buildHistoryStrips(
 		if a.agents == nil {
 			a.agents = map[int64]*agentHistAgg{}
 		}
-		// 5m/15m roll up multiple minute SQL buckets into one cell.
+		// Roll up finer SQL buckets into one cell.
 		a.total += total
 		a.ok += ok
 		ag := a.agents[agentIDRow]
@@ -1314,15 +1301,15 @@ func normalizeBucketKey(raw, interval string) string {
 			return raw[:10]
 		}
 		return raw
-	case models.StatusInterval1h, models.StatusInterval6h:
-		// substr gives "2006-01-02T15" → RFC3339 hour (or 6h-aligned for 6h).
+	case models.StatusInterval1h, models.StatusInterval3h, models.StatusInterval6h:
+		// substr gives "2006-01-02T15" → RFC3339 bucket key.
 		if len(raw) >= 13 {
 			t, err := time.Parse("2006-01-02T15", raw[:13])
 			if err == nil {
 				return bucketKey(t.UTC(), interval)
 			}
 		}
-	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval5m, models.StatusInterval15m:
+	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval5m, models.StatusInterval10m, models.StatusInterval15m:
 		if len(raw) >= 16 {
 			t, err := time.Parse("2006-01-02T15:04", raw[:16])
 			if err == nil {

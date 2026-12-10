@@ -58,6 +58,15 @@ var (
 		models.StatusWindow30d,
 		models.StatusWindow90d,
 	}
+	publicIntervalByWindow = map[string]string{
+		models.StatusWindow1h:  models.StatusInterval1m,
+		models.StatusWindow6h:  models.StatusInterval5m,
+		models.StatusWindow12h: models.StatusInterval10m,
+		models.StatusWindow24h: models.StatusInterval15m,
+		models.StatusWindow7d:  models.StatusInterval3h,
+		models.StatusWindow30d: models.StatusInterval6h,
+		models.StatusWindow90d: models.StatusInterval1d,
+	}
 )
 
 // MaxWindowForInterval returns the max lookback allowed for a history interval.
@@ -185,18 +194,6 @@ func ResolvePublicHistory(
 		end = end.UTC()
 	}
 
-	resolvedInterval = strings.TrimSpace(interval)
-	if resolvedInterval == "" {
-		resolvedInterval = settings.DefaultInterval
-	}
-	if !containsString(settings.AllowedIntervals, resolvedInterval) {
-		if _, ok := validStatusIntervals[resolvedInterval]; ok {
-			resolvedInterval = settings.DefaultInterval
-		} else {
-			resolvedInterval = settings.DefaultInterval
-		}
-	}
-
 	resolvedWindow = strings.TrimSpace(window)
 	if resolvedWindow == "" {
 		resolvedWindow = settings.DefaultWindow
@@ -209,9 +206,17 @@ func ResolvePublicHistory(
 	if err != nil {
 		return "", "", time.Time{}, time.Time{}, err
 	}
-	if maxDur, ok := maxWindowForInterval[resolvedInterval]; ok && winDur > maxDur {
-		winDur = maxDur
-		resolvedWindow = nearestWindowLabel(winDur)
+	resolvedInterval = strings.TrimSpace(interval)
+	if resolvedInterval == "" {
+		resolvedInterval = publicIntervalByWindow[resolvedWindow]
+	} else {
+		if !containsString(settings.AllowedIntervals, resolvedInterval) {
+			resolvedInterval = settings.DefaultInterval
+		}
+		if maxDur, ok := maxWindowForInterval[resolvedInterval]; ok && winDur > maxDur {
+			winDur = maxDur
+			resolvedWindow = nearestWindowLabel(winDur)
+		}
 	}
 
 	rangeEnd = end

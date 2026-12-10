@@ -543,8 +543,10 @@ const (
 	StatusIntervalRealtime = "realtime"
 	StatusInterval1m       = "1m"
 	StatusInterval5m       = "5m"
+	StatusInterval10m      = "10m"
 	StatusInterval15m      = "15m"
 	StatusInterval1h       = "1h"
+	StatusInterval3h       = "3h"
 	StatusInterval6h       = "6h" // strip/history rollup (not a public-page setting)
 	StatusInterval1d       = "1d"
 

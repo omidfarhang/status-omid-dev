@@ -6,11 +6,8 @@ import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { ThemeCycleButton } from "@/components/ThemeCycleButton";
 import {
   api,
-  nearestWindowUnderMax,
-  sortStatusIntervals,
-  STATUS_INTERVAL_MAX_WINDOW_MS,
+  sortStatusWindows,
   statusWindowMs,
-  windowsForInterval,
   type PublicComponent,
   type PublicDayCell,
   type PublicIncident,
@@ -328,7 +325,6 @@ export function PublicStatusPage() {
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(() => loadStoredTheme());
 
-  const interval = searchParams.get("interval") ?? undefined;
   const window = searchParams.get("window") ?? undefined;
   const end = searchParams.get("end") ?? undefined;
   const groupFilter = searchParams.get("group") ?? "";
@@ -343,7 +339,7 @@ export function PublicStatusPage() {
 
     const load = () =>
       api
-        .publicStatus({ interval, window, end, slug })
+        .publicStatus({ window, end, slug })
         .then((d) => {
           if (cancelled) return;
           setData(d);
@@ -361,21 +357,15 @@ export function PublicStatusPage() {
       cancelled = true;
       if (timer) globalThis.clearInterval(timer);
     };
-  }, [interval, window, end, slug]);
+  }, [window, end, slug]);
 
   const groups: StatusPageGroup[] = data?.settings?.groups ?? [];
-  const activeInterval = data?.interval ?? interval ?? data?.settings?.default_interval ?? "1d";
   const activeWindow = data?.window ?? window ?? data?.settings?.default_window ?? "90d";
-  const intervalChoices = useMemo(() => {
-    const allowed = data?.settings?.allowed_intervals ?? [];
-    return sortStatusIntervals(allowed.length ? allowed : [activeInterval]);
-  }, [data?.settings?.allowed_intervals, activeInterval]);
   const windowChoices = useMemo(() => {
     const allowed = data?.settings?.allowed_windows ?? [];
-    return windowsForInterval(allowed.length ? allowed : [activeWindow], activeInterval);
-  }, [data?.settings?.allowed_windows, activeInterval, activeWindow]);
+    return sortStatusWindows(allowed.length ? allowed : [activeWindow]);
+  }, [data?.settings?.allowed_windows, activeWindow]);
   const showGroupFilter = groups.length > 1;
-  const showInterval = intervalChoices.length > 1;
   const showWindow = windowChoices.length > 1;
   const retentionDays = data?.settings?.retention_days ?? 30;
   const canSeekBack = useMemo(() => {
@@ -439,11 +429,8 @@ export function PublicStatusPage() {
       if (v == null || v === "") next.delete(k);
       else next.set(k, v);
     }
-    // Drop defaults to keep URLs quiet.
-    if (data?.settings) {
-      if (next.get("interval") === data.settings.default_interval) next.delete("interval");
-      if (next.get("window") === data.settings.default_window) next.delete("window");
-    }
+    next.delete("interval");
+    if (next.get("window") === data?.settings?.default_window) next.delete("window");
     setSearchParams(next, { replace: true });
   };
 
@@ -467,16 +454,6 @@ export function PublicStatusPage() {
       }
     }
     patchParams({ end: next.toISOString() });
-  };
-
-  const onIntervalChange = (nextInterval: string) => {
-    const allowed = data?.settings?.allowed_windows ?? [];
-    const maxMs = STATUS_INTERVAL_MAX_WINDOW_MS[nextInterval] ?? 90 * 24 * 3600_000;
-    const current = window ?? data?.window ?? data?.settings?.default_window ?? "90d";
-    const nextWindow = nearestWindowUnderMax(allowed.length ? allowed : [current], maxMs, current);
-    const patch: Record<string, string | null> = { interval: nextInterval };
-    if (nextWindow !== current) patch.window = nextWindow;
-    patchParams(patch);
   };
 
   return (
@@ -536,26 +513,11 @@ export function PublicStatusPage() {
                 ))}
               </select>
             ) : null}
-            {showInterval ? (
-              <select
-                className={selectClass}
-                style={selectStyle}
-                value={intervalChoices.includes(interval ?? data.interval) ? (interval ?? data.interval) : intervalChoices[0]}
-                aria-label={t("public.interval")}
-                onChange={(e) => onIntervalChange(e.target.value)}
-              >
-                {intervalChoices.map((iv) => (
-                  <option key={iv} value={iv}>
-                    {iv}
-                  </option>
-                ))}
-              </select>
-            ) : null}
             {showWindow ? (
               <select
                 className={selectClass}
                 style={selectStyle}
-                value={windowChoices.includes(window ?? data.window) ? (window ?? data.window) : windowChoices[0]}
+                value={window && windowChoices.includes(window) ? window : activeWindow}
                 aria-label={t("public.window")}
                 onChange={(e) => patchParams({ window: e.target.value })}
               >

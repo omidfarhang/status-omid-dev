@@ -86,10 +86,10 @@ Rules:
 - **GitHub Status–like:** overall summary, history strips, past incidents with updates
 - Public layout: aggregated **component** strips first, then **locations** (each assigned agent) with per-location status and history strips (always, including a single assignee)
 - Multi-agent rollup: failing at every online location → down; failing at some locations → degraded/warn (yellow)
-- Admin controls **refresh interval**, **default + allowed** history intervals (`realtime` / `1m` / `5m` / `15m` / `1h` / `1d`) and windows (`1h` / `6h` / `12h` / `24h` / `7d` / `30d` / `90d`)
-- Interval is primary: fine intervals clamp the max window (e.g. `1m` ≤ 24h, `5m` ≤ 7d, `1h` ≤ 30d, `1d` ≤ 90d); the public toolbar only offers windows that fit the active interval
+- Admin controls **refresh interval** and **default + allowed** history windows. Interval settings still apply to API requests with an explicit `interval` parameter.
+- Public history picks the aggregation interval from the window: `1h` → `1m`, `6h` → `5m`, `12h` → `10m`, `24h` → `15m`, `7d` → `3h`, `30d` → `6h`, `90d` → `1d`.
 - Admin-defined **groups** (optional) act as a visitor filter over which checks appear; they are not the primary visual sections
-- Visitors get a quiet toolbar: filter by group, switch interval/window within the allowlist, seek earlier/later by one window page (including `90d`), sync to URL query; history strips are full-width with no horizontal scroll
+- Visitors get a quiet toolbar: filter by group, switch between allowed windows, seek earlier/later by one window page (including `90d`), sync to URL query; history strips are full-width with no horizontal scroll
 - Defaults remain daily / 90 days / 30s refresh so existing pages stay uncluttered
 - No admin chrome; no login required
 
@@ -97,7 +97,7 @@ Rules:
 
 - Disabled by default; configured under agent settings in admin
 - When enabled, agent serves a read-only status page from its local database (same general pattern, scaled down; one local location wrapping published checks)
-- Supports the same refresh + interval/window defaults/allowlist (no admin groups)
+- Uses the same automatic history intervals, refresh setting, and window defaults/allowlist (no admin groups)
 - Not a substitute for main’s global view; useful when main is unreachable or for site-local visibility
 - Does not accept configuration or control from the network—status read-only only
 - Bind address/port configurable; document exposing it only where intended

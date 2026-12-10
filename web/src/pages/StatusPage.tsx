@@ -7,7 +7,6 @@ import { PageHeader } from "@/components/PageHeader";
 import {
   api,
   defaultStatusPageSettings,
-  STATUS_INTERVALS,
   STATUS_WINDOWS,
   type Check,
   type StatusPageConfig,
@@ -391,9 +390,6 @@ export function StatusPageAdmin() {
   };
 
   const buildInput = (): StatusPageInput => {
-    const allowedIntervals = settings.allowed_intervals.includes(settings.default_interval)
-      ? settings.allowed_intervals
-      : [settings.default_interval, ...settings.allowed_intervals];
     const allowedWindows = settings.allowed_windows.includes(settings.default_window)
       ? settings.allowed_windows
       : [settings.default_window, ...settings.allowed_windows];
@@ -408,7 +404,6 @@ export function StatusPageAdmin() {
       check_ids: selected,
       settings: {
         ...settings,
-        allowed_intervals: allowedIntervals,
         allowed_windows: allowedWindows,
         groups: settings.groups.map((g) => ({
           ...g,
@@ -609,14 +604,14 @@ export function StatusPageAdmin() {
             style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
           >
             <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-              Refresh & history
+              {t("statusPageEditor.history")}
             </h2>
             <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
-              Visitors can only choose intervals and windows you allow. Defaults apply on first load.
+              {t("statusPageEditor.historyHint")}
             </p>
 
             <label className="block text-sm max-w-xs">
-              <span style={{ color: "var(--fg-muted)" }}>Refresh interval (seconds)</span>
+              <span style={{ color: "var(--fg-muted)" }}>{t("statusPageEditor.refresh")}</span>
               <input
                 type="number"
                 min={10}
@@ -631,56 +626,10 @@ export function StatusPageAdmin() {
               />
             </label>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div>
               <div>
                 <div className="text-sm" style={{ color: "var(--fg-muted)" }}>
-                  Allowed data intervals
-                </div>
-                <div className="mt-2 flex flex-wrap gap-3">
-                  {STATUS_INTERVALS.map((iv) => (
-                    <label key={iv} className="flex items-center gap-1.5 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={settings.allowed_intervals.includes(iv)}
-                        disabled={!isAdmin}
-                        onChange={(e) =>
-                          patchSettings({
-                            allowed_intervals: toggleInList(
-                              settings.allowed_intervals,
-                              iv,
-                              e.target.checked,
-                            ),
-                          })
-                        }
-                      />
-                      {iv}
-                    </label>
-                  ))}
-                </div>
-                <label className="mt-3 block text-sm">
-                  <span style={{ color: "var(--fg-muted)" }}>Default interval</span>
-                  <select
-                    className={field}
-                    style={fieldStyle}
-                    value={settings.default_interval}
-                    disabled={!isAdmin}
-                    onChange={(e) => patchSettings({ default_interval: e.target.value })}
-                  >
-                    {(settings.allowed_intervals.length
-                      ? settings.allowed_intervals
-                      : [...STATUS_INTERVALS]
-                    ).map((iv) => (
-                      <option key={iv} value={iv}>
-                        {iv}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <div>
-                <div className="text-sm" style={{ color: "var(--fg-muted)" }}>
-                  Allowed windows
+                  {t("statusPageEditor.allowedWindows")}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-3">
                   {STATUS_WINDOWS.map((w) => (
@@ -703,8 +652,8 @@ export function StatusPageAdmin() {
                     </label>
                   ))}
                 </div>
-                <label className="mt-3 block text-sm">
-                  <span style={{ color: "var(--fg-muted)" }}>Default window</span>
+                <label className="mt-3 block max-w-xs text-sm">
+                  <span style={{ color: "var(--fg-muted)" }}>{t("statusPageEditor.defaultWindow")}</span>
                   <select
                     className={field}
                     style={fieldStyle}
