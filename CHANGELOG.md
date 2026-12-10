@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.15] - 2026-12-11
+
 ### Changed
 
 - Public status pages use a single history window filter and choose the aggregation interval automatically. The page editor only asks for allowed and default windows.

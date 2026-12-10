@@ -1,6 +1,6 @@
 # UI sitemap — Status
 
-Admin and public IA for the Status **1.5.14** web UI (`web/`). Public status is at `/`; admin lives under `/admin`.
+Admin and public IA for the Status **1.5.15** web UI (`web/`). Public status is at `/`; admin lives under `/admin`.
 
 ## Routing model
 
