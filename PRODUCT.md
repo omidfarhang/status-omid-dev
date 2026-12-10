@@ -6,7 +6,7 @@ Durable product intent for coding agents. Spec detail lives in [`docs/prd.md`](d
 
 **Status** is a self-hosted uptime and network monitor. Operators run a **main** control plane on one host and lightweight **agents** on others, define checks on main, assign them to agents, and get live status, history, incidents, and alerts—including optional public status pages.
 
-Production instance: [https://status.omid.dev](https://status.omid.dev). Current line: **1.5.12**.
+Production instance: [https://status.omid.dev](https://status.omid.dev). Current line: **1.5.13**.
 
 ## Who it is for
 
@@ -54,7 +54,7 @@ Calm, precise, infrastructure-native. Teal accent over cool neutrals; display se
 | GitHub Status (public page clarity) | Full APM / Datadog replacement |
 | Prometheus blackbox (probe seriousness) without its ops tax | Browser-script synthetics, log aggregation, auto-remediation |
 
-## In scope (1.5.12)
+## In scope (1.5.13)
 
 HTTP(S) (+ keyword/JSON path), HTTP chains, TCP, ICMP, DNS, SSL expiry, agent reachability; multi-agent assignment; incidents; SMTP + webhook alerts; mute + maintenance calendar; RBAC (admin/viewer), teams, OIDC/SAML, local 2FA; branding; en/fa i18n; optional agent-local status page; optional HA on Postgres.
 
