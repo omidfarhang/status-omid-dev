@@ -156,16 +156,19 @@ function installSnippet(
 ): string {
   const base = (publicURL || window.location.origin).replace(/\/$/, "");
   const image = `${AGENT_IMAGE}:${imageTag}`;
-  const replacePrefix = replaceExisting
+  const startPrefix = replaceExisting
     ? `docker stop status-agent
 docker rm status-agent
 `
-    : "";
+    : `docker run --rm --user root --entrypoint chown \\
+  -v status-agent-data:/data \\
+  ${image} 65534:65534 /data && \\
+`;
   if (direction === "main_to_agent") {
     // Host publish defaults to loopback (tunnel / local TLS proxy). Inside Docker the
     // process must still listen on 0.0.0.0 for published ports to work (control +
     // optional status page). Publish 8090 now so enabling the page later just works.
-    return `${replacePrefix}docker run -d --restart unless-stopped \\
+    return `${startPrefix}docker run -d --restart unless-stopped \\
   --name status-agent \\
   -e STATUS_CONTROL_LISTEN=${controlListen} \\
   -e STATUS_TOKEN=${token} \\
@@ -176,7 +179,7 @@ docker rm status-agent
   --cap-add=NET_RAW \\
   ${image}`;
   }
-  return `${replacePrefix}docker run -d --restart unless-stopped \\
+  return `${startPrefix}docker run -d --restart unless-stopped \\
   --name status-agent \\
   -e STATUS_URL=${base} \\
   -e STATUS_TOKEN=${token} \\

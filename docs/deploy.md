@@ -396,7 +396,10 @@ Agent requirements:
 Main → agent (matches UI default). Host publish defaults to **loopback** (SSH tunnel, same-host main, or a local TLS proxy). Inside the container the process still listens on `0.0.0.0` so Docker port mapping works. Prefer terminating TLS on the host with [`nginx-agent-control.conf.example`](nginx-agent-control.conf.example) and setting the agent’s admin **control address** to `https://agent.example.com` (not the main `nginx-reverse-proxy.conf.example` / `status.omid.dev` vhost).
 
 ```bash
-docker pull ghcr.io/omidfarhang/status-omid-dev/agent:latest
+docker pull ghcr.io/omidfarhang/status-omid-dev/agent:latest && \
+docker run --rm --user root --entrypoint chown \
+  -v status-agent-data:/data \
+  ghcr.io/omidfarhang/status-omid-dev/agent:latest 65534:65534 /data && \
 docker run -d --restart unless-stopped \
   --name status-agent \
   -e STATUS_CONTROL_LISTEN=0.0.0.0:8091 \
@@ -410,13 +413,12 @@ docker run -d --restart unless-stopped \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
 
-Fresh named volumes are often root-owned while the image runs as `nobody` (uid `65534`). If the agent crash-loops on `/data/agent.db: permission denied`, fix once:
+The first `docker run` prepares the volume for `nobody` (UID and GID `65534`); the agent starts only if that step succeeds. If an existing agent already crash-loops on `/data/agent.db: permission denied`, repair its volume and restart it with the same token:
 
 ```bash
-docker run --rm --user root --entrypoint sh \
+docker run --rm --user root --entrypoint chown \
   -v status-agent-data:/data \
-  ghcr.io/omidfarhang/status-omid-dev/agent:latest \
-  -c 'chown -R 65534:65534 /data'
+  ghcr.io/omidfarhang/status-omid-dev/agent:latest -R 65534:65534 /data && \
 docker restart status-agent
 ```
 
@@ -425,6 +427,9 @@ To expose the control port on a reachable interface (firewall to main only), cha
 Agent → main (NAT-friendly):
 
 ```bash
+docker run --rm --user root --entrypoint chown \
+  -v status-agent-data:/data \
+  ghcr.io/omidfarhang/status-omid-dev/agent:latest 65534:65534 /data && \
 docker run -d --restart unless-stopped \
   --name status-agent \
   -e STATUS_URL=https://status.omid.dev \

@@ -16,6 +16,7 @@ COPY --from=build /out/status-agent /usr/local/bin/status-agent
 # Optional ICMP: grant CAP_NET_RAW on the binary (image may still need --cap-add=NET_RAW at runtime).
 RUN setcap cap_net_raw+ep /usr/local/bin/status-agent || true
 ENV DATA_DIR=/data
+RUN mkdir -p /data && chown 65534:65534 /data
 VOLUME ["/data"]
 # Optional agent-local status page (off by default; publish only when enabled via main config).
 EXPOSE 8090

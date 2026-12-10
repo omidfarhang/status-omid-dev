@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fresh Docker agent installs initialize the data volume before starting the agent, preventing SQLite permission errors.
+
 ## [1.5.13] - 2026-12-10
 
 ### Fixed
