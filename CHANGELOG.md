@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Public status pages separate active incidents from resolved history and show completed maintenance, including recurring windows, for the selected period and group.
+
 ## [1.5.15] - 2026-12-11
 
 ### Changed

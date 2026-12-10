@@ -23,6 +23,7 @@ func parsePublicStatusOpts(r *http.Request) (store.PublicStatusOpts, error) {
 	opts := store.PublicStatusOpts{
 		Interval: r.URL.Query().Get("interval"),
 		Window:   r.URL.Query().Get("window"),
+		Group:    r.URL.Query().Get("group"),
 		Slug:     r.URL.Query().Get("slug"),
 		Host:     requestHost(r),
 	}

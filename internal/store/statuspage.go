@@ -26,6 +26,7 @@ var (
 type PublicStatusOpts struct {
 	Interval string
 	Window   string
+	Group    string
 	End      time.Time // zero = now
 	Slug     string    // when set, load that page (takes precedence over Host)
 	Host     string    // optional Host / X-Forwarded-Host; used when Slug empty
@@ -672,17 +673,33 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 	out.Locations = buildPublicLocations(out.Components, agentViewsByCheck)
 	out.Overall, out.OverallLabel, out.Message = rollupOverall(out.Components)
 
-	incs, err := s.publicIncidents(ctx, cfg.CheckIDs, 50)
+	eventChecks := checks
+	for _, group := range cfg.Settings.Groups {
+		if opts.Group != group.ID {
+			continue
+		}
+		eventChecks = make([]models.Check, 0, len(group.CheckIDs))
+		for _, check := range checks {
+			for _, id := range group.CheckIDs {
+				if check.ID == id {
+					eventChecks = append(eventChecks, check)
+					break
+				}
+			}
+		}
+		break
+	}
+	eventCheckIDs := make([]int64, 0, len(eventChecks))
+	for _, check := range eventChecks {
+		eventCheckIDs = append(eventCheckIDs, check.ID)
+	}
+	incs, err := s.publicIncidents(ctx, eventCheckIDs, rangeStart, rangeEnd)
 	if err != nil {
 		return nil, err
 	}
 	out.Incidents = incs
 
-	sched, err := s.ListPublicScheduledMaintenance(ctx, cfg.CheckIDs, now, 14*24*time.Hour)
-	if err != nil {
-		return nil, err
-	}
-	out.ScheduledMaintenance = sched
+	out.ScheduledMaintenance, out.PastMaintenance = publicMaintenance(maintWindows, eventChecks, now, rangeStart, rangeEnd)
 	return out, nil
 }
 
@@ -1327,28 +1344,31 @@ func normalizeBucketKey(raw, interval string) string {
 	return raw
 }
 
-func (s *Store) publicIncidents(ctx context.Context, checkIDs []int64, limit int) ([]models.PublicIncident, error) {
+func (s *Store) publicIncidents(ctx context.Context, checkIDs []int64, rangeStart, rangeEnd time.Time) ([]models.PublicIncident, error) {
 	if len(checkIDs) == 0 {
 		return []models.PublicIncident{}, nil
 	}
-	if limit <= 0 {
-		limit = 50
-	}
 	placeholders := make([]string, len(checkIDs))
-	args := make([]any, 0, len(checkIDs)+1)
+	args := make([]any, 0, len(checkIDs)+2)
 	for i, id := range checkIDs {
 		placeholders[i] = "?"
 		args = append(args, id)
 	}
-	args = append(args, limit)
+	args = append(args, formatTime(rangeEnd), formatTime(rangeStart))
 
 	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
+		WITH visible AS (
+			SELECT i.*, ROW_NUMBER() OVER (
+				PARTITION BY i.status ORDER BY COALESCE(i.resolved_at, i.opened_at) DESC, i.id DESC
+			) AS position
+			FROM incidents i
+			WHERE i.check_id IN (%s)
+			  AND (i.status = 'open' OR (i.opened_at < ? AND i.resolved_at >= ?))
+		)
 		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
-		FROM incidents i
-		LEFT JOIN checks c ON c.id = i.check_id
-		WHERE i.check_id IN (%s)
-		ORDER BY i.opened_at DESC
-		LIMIT ?
+		FROM visible i JOIN checks c ON c.id = i.check_id
+		WHERE i.position <= 50
+		ORDER BY COALESCE(i.resolved_at, i.opened_at) DESC, i.id DESC
 	`, strings.Join(placeholders, ",")), args...)
 	if err != nil {
 		return nil, err

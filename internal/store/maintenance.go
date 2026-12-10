@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -759,93 +760,66 @@ func (s *Store) ListCheckIDsForMaintenanceReeval(ctx context.Context, now time.T
 	return out, nil
 }
 
-// ListPublicScheduledMaintenance returns active and upcoming windows that affect
-// the given check IDs (status page selection). Empty statusCheckIDs yields nothing.
-func (s *Store) ListPublicScheduledMaintenance(ctx context.Context, statusCheckIDs []int64, now time.Time, ahead time.Duration) ([]models.PublicMaintenanceWindow, error) {
-	if len(statusCheckIDs) == 0 {
+func publicMaintenance(windows []models.MaintenanceWindow, checks []models.Check, now, rangeStart, rangeEnd time.Time) (scheduled, past []models.PublicMaintenanceWindow) {
+	if len(checks) == 0 {
 		return nil, nil
 	}
-	statusSet := map[int64]struct{}{}
-	for _, id := range statusCheckIDs {
-		statusSet[id] = struct{}{}
+	checkIDs := make([]int64, 0, len(checks))
+	checkSet := make(map[int64]struct{}, len(checks))
+	checkNames := make(map[int64]string, len(checks))
+	for _, check := range checks {
+		checkIDs = append(checkIDs, check.ID)
+		checkSet[check.ID] = struct{}{}
+		checkNames[check.ID] = check.Name
 	}
-	nameByID := map[int64]string{}
-	{
-		placeholders := make([]string, len(statusCheckIDs))
-		args := make([]any, len(statusCheckIDs))
-		for i, id := range statusCheckIDs {
-			placeholders[i] = "?"
-			args[i] = id
-		}
-		rows, err := s.DB.QueryContext(ctx, `
-			SELECT id, name FROM checks WHERE id IN (`+strings.Join(placeholders, ",")+`)
-		`, args...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id int64
-			var name string
-			if err := rows.Scan(&id, &name); err != nil {
-				return nil, err
-			}
-			nameByID[id] = name
-		}
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-	}
-
-	windows, err := s.listEnabledMaintenanceWindows(ctx)
-	if err != nil {
-		return nil, err
-	}
-	now = now.UTC()
-	horizon := now.Add(ahead)
-	var out []models.PublicMaintenanceWindow
-	for _, w := range windows {
-		affected := intersectCheckIDs(w.CheckIDs, statusSet, statusCheckIDs)
-		if affected == nil {
+	horizon := now.Add(14 * 24 * time.Hour)
+	for _, window := range windows {
+		affected := intersectCheckIDs(window.CheckIDs, checkSet, checkIDs)
+		if len(affected) == 0 {
 			continue
 		}
-		occStart, occEnd, ok := NextOccurrence(w, now)
-		if !ok {
-			continue
-		}
-		if occStart.After(horizon) && !WindowIsActive(w, now) {
-			continue
-		}
-		active := WindowIsActive(w, now)
-		if active {
-			if s, e, ok := windowOccurrenceContaining(w, now); ok {
-				occStart, occEnd = s, e
-			}
-		}
-		names := make([]string, 0, len(affected))
-		for _, id := range affected {
-			if n, ok := nameByID[id]; ok {
-				names = append(names, n)
-			}
-		}
-		out = append(out, models.PublicMaintenanceWindow{
-			ID:          w.ID,
-			Title:       w.Title,
-			Description: w.Description,
-			StartsAt:    occStart,
-			EndsAt:      occEnd,
-			Timezone:    w.Timezone,
-			Recurrence:  w.Recurrence,
-			Active:      active,
+		entry := models.PublicMaintenanceWindow{
+			ID:          window.ID,
+			Title:       window.Title,
+			Description: window.Description,
+			Timezone:    window.Timezone,
+			Recurrence:  window.Recurrence,
 			CheckIDs:    affected,
-			CheckNames:  names,
-		})
+		}
+		for _, id := range affected {
+			entry.CheckNames = append(entry.CheckNames, checkNames[id])
+		}
+
+		if start, end, ok := NextOccurrence(window, now); ok && !start.After(horizon) {
+			upcoming := entry
+			upcoming.StartsAt, upcoming.EndsAt = start, end
+			upcoming.Active = !start.After(now)
+			scheduled = append(scheduled, upcoming)
+		}
+		for cursor := rangeStart; cursor.Before(rangeEnd); {
+			start, end, ok := NextOccurrence(window, cursor)
+			if !ok || !start.Before(rangeEnd) || end.After(now) || !end.After(cursor) {
+				break
+			}
+			completed := entry
+			completed.StartsAt, completed.EndsAt = start, end
+			past = append(past, completed)
+			cursor = end
+		}
 	}
-	return out, nil
+	sort.SliceStable(scheduled, func(left, right int) bool {
+		return scheduled[left].StartsAt.Before(scheduled[right].StartsAt)
+	})
+	sort.SliceStable(past, func(left, right int) bool {
+		return past[left].EndsAt.After(past[right].EndsAt)
+	})
+	if len(past) > 50 {
+		past = past[:50]
+	}
+	return scheduled, past
 }
 
 // intersectCheckIDs returns status-page checks affected by the window.
-// nil means no overlap; empty slice with non-nil means all status checks (global window).
 func intersectCheckIDs(windowChecks []int64, statusSet map[int64]struct{}, statusCheckIDs []int64) []int64 {
 	if len(windowChecks) == 0 {
 		out := make([]int64, len(statusCheckIDs))

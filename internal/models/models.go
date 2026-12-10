@@ -697,6 +697,7 @@ type PublicStatus struct {
 	Locations            []PublicLocation          `json:"locations,omitempty"`
 	Incidents            []PublicIncident          `json:"incidents"`
 	ScheduledMaintenance []PublicMaintenanceWindow `json:"scheduled_maintenance,omitempty"`
+	PastMaintenance      []PublicMaintenanceWindow `json:"past_maintenance,omitempty"`
 	SetupNeeded          bool                      `json:"setup_needed,omitempty"`
 	Message              string                    `json:"message,omitempty"`
 	Settings             PublicStatusViewSettings  `json:"settings"`

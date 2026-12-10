@@ -198,6 +198,7 @@ export type PublicStatus = {
   locations?: PublicLocation[];
   incidents: PublicIncident[];
   scheduled_maintenance?: PublicMaintenanceWindow[];
+  past_maintenance?: PublicMaintenanceWindow[];
   setup_needed?: boolean;
   message?: string;
   settings: PublicStatusViewSettings;
@@ -746,11 +747,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ password }),
     }),
-  publicStatus: (params?: { interval?: string; window?: string; end?: string; slug?: string }) => {
+  publicStatus: (params?: { interval?: string; window?: string; end?: string; slug?: string; group?: string }) => {
     const q = new URLSearchParams();
     if (params?.interval) q.set("interval", params.interval);
     if (params?.window) q.set("window", params.window);
     if (params?.end) q.set("end", params.end);
+    if (params?.group) q.set("group", params.group);
     const qs = q.toString();
     const slug = params?.slug?.trim();
     const path = slug
