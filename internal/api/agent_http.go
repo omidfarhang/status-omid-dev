@@ -90,9 +90,10 @@ func (s *Server) HandleAgentConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 type agentHeartbeatRequest struct {
-	Version      string            `json:"version"`
-	Labels       map[string]string `json:"labels,omitempty"`
-	Capabilities []string          `json:"capabilities,omitempty"`
+	Version      string                    `json:"version"`
+	Labels       map[string]string         `json:"labels,omitempty"`
+	Capabilities []string                  `json:"capabilities,omitempty"`
+	Health       *models.AgentHealthSample `json:"health,omitempty"`
 }
 
 // HandleAgentHeartbeat marks the agent online and updates version/last_seen.
@@ -110,7 +111,7 @@ func (s *Server) HandleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.Store.ApplyAgentHello(r.Context(), agent.ID, req.Version, req.Labels, req.Capabilities); err != nil {
+	if err := s.Store.ApplyAgentReport(r.Context(), agent.ID, req.Version, req.Labels, req.Capabilities, req.Health); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to record heartbeat")
 		return
 	}

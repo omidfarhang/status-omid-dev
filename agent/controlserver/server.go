@@ -39,6 +39,7 @@ type Server struct {
 	Retention    time.Duration
 	Labels       map[string]string
 	Capabilities []string
+	Health       func() *models.AgentHealthSample
 
 	OnConfig     func()
 	OnStatusPage func(models.AgentStatusPageConfig)
@@ -243,6 +244,11 @@ func (s *Server) helloPayload() map[string]any {
 	if len(s.Labels) > 0 {
 		out["labels"] = s.Labels
 	}
+	if s.Health != nil {
+		if sample := s.Health(); sample != nil {
+			out["health"] = sample
+		}
+	}
 	return out
 }
 
@@ -386,6 +392,9 @@ func (s *Server) wsHello(typ string) agentws.Message {
 		Type:         typ,
 		Version:      s.Version,
 		Capabilities: s.capabilities(),
+	}
+	if s.Health != nil {
+		msg.Health = s.Health()
 	}
 	if len(s.Labels) > 0 {
 		msg.Labels = s.Labels

@@ -75,6 +75,10 @@ func TestMainToAgentHTTPConfigAndResultPull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	httpsHealthy := true
+	ctrl.Health = func() *models.AgentHealthSample {
+		return &models.AgentHealthSample{SampledAt: time.Now(), HTTPS: &httpsHealthy}
+	}
 	ctrlCtx, ctrlCancel := context.WithCancel(ctx)
 	defer ctrlCancel()
 	go ctrl.Start(ctrlCtx)
@@ -134,6 +138,10 @@ func TestMainToAgentHTTPConfigAndResultPull(t *testing.T) {
 
 	if err := w.httpPullResults(wctx); err != nil {
 		t.Fatalf("pull results: %v", err)
+	}
+	targets, err := mainStore.AgentHealthTargets(ctx, time.Now().Add(-time.Minute))
+	if err != nil || len(targets) != 1 || targets[0].ID != agent.ID || targets[0].Sample.HTTPS == nil || !*targets[0].Sample.HTTPS {
+		t.Fatalf("HTTP fallback did not record agent health: %#v, %v", targets, err)
 	}
 	pending, err := agentLocal.ListPending(ctx, 10)
 	if err != nil || len(pending) != 0 {

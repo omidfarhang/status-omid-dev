@@ -18,6 +18,9 @@ const (
 // table has no valid retention_days. Blocks until ctx is cancelled.
 func StartRetentionPruner(ctx context.Context, st *store.Store, defaultDays int) {
 	run := func() {
+		if err := st.PruneAgentHealthHistory(ctx, time.Now().Add(-time.Hour)); err != nil {
+			log.Printf("retention pruner: agent health history: %v", err)
+		}
 		days := st.RetentionDays(ctx, defaultDays)
 		cutoff := time.Now().UTC().AddDate(0, 0, -days)
 

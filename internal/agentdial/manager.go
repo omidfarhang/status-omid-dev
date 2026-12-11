@@ -369,7 +369,7 @@ func (w *worker) handleWSMessage(ctx context.Context, conn *websocket.Conn, data
 	}
 	switch msg.Type {
 	case agentws.TypeHello, agentws.TypeHeartbeat:
-		return w.mgr.Store.ApplyAgentHello(ctx, w.agentID, msg.Version, msg.Labels, msg.Capabilities)
+		return w.mgr.Store.ApplyAgentReport(ctx, w.agentID, msg.Version, msg.Labels, msg.Capabilities, msg.Health)
 	case agentws.TypeResult:
 		acked, err := ingestResult(ctx, w.mgr.Scheduler, w.agentID, msg)
 		if err != nil {
@@ -513,9 +513,10 @@ func (w *worker) httpPullResults(ctx context.Context) error {
 		return fmt.Errorf("results status %d", res.StatusCode)
 	}
 	var body struct {
-		Version      string            `json:"version"`
-		Labels       map[string]string `json:"labels"`
-		Capabilities []string          `json:"capabilities"`
+		Version      string                    `json:"version"`
+		Labels       map[string]string         `json:"labels"`
+		Capabilities []string                  `json:"capabilities"`
+		Health       *models.AgentHealthSample `json:"health"`
 		Results      []struct {
 			ID        string     `json:"id"`
 			CheckID   int64      `json:"check_id"`
@@ -528,7 +529,7 @@ func (w *worker) httpPullResults(ctx context.Context) error {
 	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
 		return err
 	}
-	if err := w.mgr.Store.ApplyAgentHello(ctx, w.agentID, body.Version, body.Labels, body.Capabilities); err != nil {
+	if err := w.mgr.Store.ApplyAgentReport(ctx, w.agentID, body.Version, body.Labels, body.Capabilities, body.Health); err != nil {
 		return err
 	}
 	if w.mgr.Scheduler == nil {

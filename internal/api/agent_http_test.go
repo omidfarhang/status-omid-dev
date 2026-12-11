@@ -71,11 +71,11 @@ func TestAgentHTTPConfigHeartbeatResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	check, err := st.CreateCheck(ctx, store.CreateCheckInput{
-		Name:          "http-probe",
-		Type:          models.CheckTypeHTTP,
-		Config:        []byte(`{"url":"http://127.0.0.1:9"}`),
-		IntervalSec:   60,
-		TimeoutMs:     1000,
+		Name:        "http-probe",
+		Type:        models.CheckTypeHTTP,
+		Config:      []byte(`{"url":"http://127.0.0.1:9"}`),
+		IntervalSec: 60,
+		TimeoutMs:   1000,
 		// Threshold 2: a second *counted* failure would flip to down; a duplicate must not.
 		FailThreshold: 2,
 		AgentIDs:      []int64{agent.ID, localID},
@@ -94,7 +94,14 @@ func TestAgentHTTPConfigHeartbeatResults(t *testing.T) {
 
 	// Heartbeat → online + version.
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/agent/heartbeat", bytes.NewBufferString(`{"version":"0.1.0"}`))
+	dnsHealthy := true
+	heartbeat, err := json.Marshal(map[string]any{"version": "0.1.0", "health": models.AgentHealthSample{
+		SampledAt: time.Now(), DNS: &dnsHealthy,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/agent/heartbeat", bytes.NewReader(heartbeat))
 	req.Header.Set("Authorization", "Bearer "+token)
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -107,6 +114,7 @@ func TestAgentHTTPConfigHeartbeatResults(t *testing.T) {
 	if !got.Online || got.Version == nil || *got.Version != "0.1.0" {
 		t.Fatalf("agent after heartbeat: %#v", got)
 	}
+	assertAgentDNSHealthy(t, ctx, st, agent.ID)
 
 	// Config returns assigned checks.
 	rec = httptest.NewRecorder()
@@ -275,7 +283,10 @@ func TestAgentWSHelloSnapshot(t *testing.T) {
 	}
 	defer conn.CloseNow()
 
-	if err := wsjson.Write(dialCtx, conn, agentws.Message{Type: agentws.TypeHello, Version: "ws-1"}); err != nil {
+	dnsHealthy := true
+	if err := wsjson.Write(dialCtx, conn, agentws.Message{Type: agentws.TypeHello, Version: "ws-1",
+		Health: &models.AgentHealthSample{SampledAt: time.Now(), DNS: &dnsHealthy},
+	}); err != nil {
 		t.Fatalf("hello: %v", err)
 	}
 
@@ -300,4 +311,19 @@ func TestAgentWSHelloSnapshot(t *testing.T) {
 	if !got.Online || got.Version == nil || *got.Version != "ws-1" {
 		t.Fatalf("agent after hello: %#v", got)
 	}
+	assertAgentDNSHealthy(t, ctx, st, agent.ID)
+}
+
+func assertAgentDNSHealthy(t *testing.T, ctx context.Context, st *store.Store, agentID int64) {
+	t.Helper()
+	targets, err := st.AgentHealthTargets(ctx, time.Now().Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range targets {
+		if target.ID == agentID && target.Sample.DNS != nil && *target.Sample.DNS {
+			return
+		}
+	}
+	t.Fatal("health sample was not recorded")
 }

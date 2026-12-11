@@ -90,13 +90,13 @@ func (h *Handler) pingLoop(ctx context.Context, c *Conn) {
 func (h *Handler) handleMessage(ctx context.Context, c *Conn, agent *models.Agent, msg Message) error {
 	switch msg.Type {
 	case TypeHello:
-		if err := h.Store.ApplyAgentHello(ctx, agent.ID, msg.Version, msg.Labels, msg.Capabilities); err != nil {
+		if err := h.Store.ApplyAgentReport(ctx, agent.ID, msg.Version, msg.Labels, msg.Capabilities, msg.Health); err != nil {
 			return err
 		}
 		return c.sendSnapshot(ctx, true)
 
 	case TypeHeartbeat:
-		return h.Store.ApplyAgentHello(ctx, agent.ID, msg.Version, msg.Labels, msg.Capabilities)
+		return h.Store.ApplyAgentReport(ctx, agent.ID, msg.Version, msg.Labels, msg.Capabilities, msg.Health)
 
 	case TypeResult:
 		acked, err := ingestOneResult(ctx, h.Scheduler, agent.ID, msg)

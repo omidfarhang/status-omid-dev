@@ -47,6 +47,7 @@ type Client struct {
 	Labels map[string]string
 	// Capabilities defaults to DefaultCapabilities when empty.
 	Capabilities []string
+	Health       func() *models.AgentHealthSample
 
 	// OnConfig is invoked after a config snapshot is applied locally.
 	OnConfig func()
@@ -173,6 +174,9 @@ func (c *Client) helloMessage(typ string) agentws.Message {
 		Type:         typ,
 		Version:      c.Version,
 		Capabilities: c.capabilities(),
+	}
+	if c.Health != nil {
+		msg.Health = c.Health()
 	}
 	if len(c.Labels) > 0 {
 		msg.Labels = c.Labels
@@ -529,12 +533,13 @@ func (c *Client) httpPollConfig(ctx context.Context) error {
 }
 
 func (c *Client) httpHeartbeat(ctx context.Context) error {
-	body := map[string]any{
-		"version":      c.Version,
-		"capabilities": c.capabilities(),
+	hello := c.helloMessage(agentws.TypeHeartbeat)
+	body := map[string]any{"version": hello.Version, "capabilities": hello.Capabilities}
+	if len(hello.Labels) > 0 {
+		body["labels"] = hello.Labels
 	}
-	if len(c.Labels) > 0 {
-		body["labels"] = c.Labels
+	if hello.Health != nil {
+		body["health"] = hello.Health
 	}
 	payload, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/agent/heartbeat", bytes.NewReader(payload))

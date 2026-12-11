@@ -15,6 +15,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/agent/runner"
 	"github.com/omidfarhang/status-omid-dev/agent/statuspage"
 	"github.com/omidfarhang/status-omid-dev/agent/store"
+	"github.com/omidfarhang/status-omid-dev/internal/agenthealth"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/version"
 )
@@ -42,6 +43,10 @@ func main() {
 	}
 	retention := store.ParseRetention(os.Getenv("STATUS_RETENTION"))
 	labels := parseLabelsEnv(os.Getenv("STATUS_LABELS"))
+	health, err := agenthealth.FromEnv(os.Getenv)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	if token == "" {
 		log.Fatal("STATUS_TOKEN is required")
@@ -80,6 +85,7 @@ func main() {
 	defer cancel()
 
 	go rn.Start(ctx)
+	go health.Run(ctx, nil)
 
 	if controlListen != "" {
 		srv, err := controlserver.New(controlListen, token, version.Version, st)
@@ -87,6 +93,7 @@ func main() {
 			log.Fatalf("agent control: %v", err)
 		}
 		srv.Retention = retention
+		srv.Health = health.Latest
 		if len(labels) > 0 {
 			srv.Labels = labels
 		}
@@ -101,6 +108,7 @@ func main() {
 			log.Fatalf("agent client: %v", err)
 		}
 		cl.Retention = retention
+		cl.Health = health.Latest
 		if len(labels) > 0 {
 			cl.Labels = labels
 		}

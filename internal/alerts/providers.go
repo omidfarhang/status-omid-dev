@@ -177,7 +177,9 @@ func sendPagerDuty(ctx context.Context, configJSON string, msg Message) error {
 		return fmt.Errorf("pagerduty routing key is required")
 	}
 	dedupKey := fmt.Sprintf("status-check-%d", msg.CheckID)
-	if msg.Trigger == "test" || msg.CheckID == 0 {
+	if msg.CorrelationKey != "" {
+		dedupKey = msg.CorrelationKey
+	} else if msg.Trigger == "test" || msg.CheckID == 0 {
 		dedupKey = fmt.Sprintf("status-test-%d", time.Now().UnixNano())
 	}
 	payload := map[string]any{
@@ -244,7 +246,9 @@ func sendOpsgenie(ctx context.Context, configJSON string, msg Message) error {
 	}
 	headers := map[string]string{"Authorization": "GenieKey " + cfg.APIKey}
 	alias := fmt.Sprintf("status-check-%d", msg.CheckID)
-	if msg.Trigger == "test" || msg.CheckID == 0 {
+	if msg.CorrelationKey != "" {
+		alias = msg.CorrelationKey
+	} else if msg.Trigger == "test" || msg.CheckID == 0 {
 		alias = fmt.Sprintf("status-test-%d", time.Now().UnixNano())
 	}
 	if msg.Trigger == models.TriggerRecovery {

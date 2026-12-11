@@ -467,6 +467,26 @@ sudo setcap cap_net_raw+ep /usr/local/bin/status-agent   # optional, for ICMP
 
 Environment: `STATUS_TOKEN`, plus either `STATUS_CONTROL_LISTEN` (main→agent; **prefer `127.0.0.1:8091`** behind a TLS reverse proxy, and set `control_address` to `https://…`) or `STATUS_URL` (agent→main); optional `DATA_DIR` (default `./agent-data`), optional `STATUS_RETENTION` (Go duration for local acked/unacked results, default/min `24h`, e.g. `48h`), optional `STATUS_LABELS` (JSON object reported on hello/heartbeat, e.g. `{"region":"eu"}`). Use `0.0.0.0:8091` only when intentionally exposing the control listener.
 
+### Private agent health alerts
+
+On main, set `STATUS_AGENT_HEALTH_CHANNEL_IDS` to the comma-separated IDs of existing alert channels (see the authenticated `GET /api/alerts/channels` endpoint). Leave it unset to disable these notifications. Use the same IDs on every HA replica. Each destination should be private. Agent health alerts appear in Alerts → History and do not affect public status or check incidents.
+
+Main sends a stopped-reporting alert after 60 seconds without contact, evaluated every 15 seconds. It sends a recovery when contact resumes. Agents that have never connected do not alert, and main cannot detect its own outage. The built-in local agent can send the optional health samples below by setting the same sample variables on main.
+
+Upgrade main before enabling the following options on remote agents. Configure them in `.env.agent` for Compose or pass them to the agent process directly. The agent samples every 30 seconds from the same environment as its regular probes:
+
+| Setting | What it measures |
+|---------|------------------|
+| `STATUS_HEALTH_DNS_NAME` | Resolves a known hostname using the default resolver. Use a stable DNS record outside local hosts-file overrides. |
+| `STATUS_HEALTH_HTTPS_URL` | Sends an HTTPS GET to a known endpoint, requiring a 2xx response and valid TLS. Redirects are not followed. Use a stable endpoint without credentials. A hostname-based URL can also fail when DNS is down. |
+| `STATUS_HEALTH_GATEWAY` | Optional IPv4 gateway to ping. Its result is included with DNS or HTTPS failures for diagnosis; it never opens its own alert. |
+| `STATUS_HEALTH_SCOPE` | Set to `host` for a native Linux process or `container` for a Linux container. Memory and CPU use the corresponding Linux pressure stall information (PSI); container pressure requires readable cgroup v2 metrics. Memory alerts at 10% stall time and CPU at 20%, using the one-minute average for five consecutive samples. |
+| `STATUS_HEALTH_FILESYSTEMS` | With a scope set, list up to 16 absolute paths separated by commas (e.g. `/data,/`). Each monitored path alerts with less than 10% space available to an unprivileged process. Container paths refer to mounts visible inside the container. |
+
+Main sends one failure and one recovery per agent condition and channel for each episode. Missing, unsupported, or stale metrics leave the previous episode open until a healthy sample arrives. Check alert rules and check mute windows apply to checks only; agent health destinations are set separately.
+
+Health sampling also feeds the authenticated Agents pages, even when no alert channels are selected. The inventory highlights conditions that need attention. Each agent detail shows the last probe results and one hour of CPU, RAM, swap, and selected filesystem trends. Host CPU is shown as a share of total CPU capacity. Container CPU is shown relative to one core and may exceed 100%; container RAM and swap use readable cgroup v2 counters. Older agents may report only probe and alert states until upgraded.
+
 ### ICMP / `setcap`
 
 ICMP checks often need raw sockets. Without capability, the probe returns a clear error in the result message; **HTTP, TCP, DNS, and SSL checks keep working**.

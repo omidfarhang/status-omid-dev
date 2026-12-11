@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Private agent health alerts for missed heartbeats, DNS and outbound HTTPS failures, low filesystem space, and sustained memory and CPU pressure, with deduplicated recovery notifications through existing alert channels.
+- Health summaries in the agent inventory and one hour of CPU, RAM, swap, and filesystem trends on each agent detail page.
+
 ## [1.5.17] - 2026-12-11
 
 ### Changed

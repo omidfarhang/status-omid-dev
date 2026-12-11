@@ -106,13 +106,16 @@ func (d *Dispatcher) dispatchOne(ctx context.Context, rule models.AlertRule, cha
 		return // deduped
 	}
 
+	d.deliver(ctx, channelID, dedupeKey, formatMessage(ev))
+}
+
+func (d *Dispatcher) deliver(ctx context.Context, channelID int64, dedupeKey string, body Message) {
 	ch, err := d.Store.GetAlertChannel(ctx, channelID)
 	if err != nil {
 		_ = d.Store.UpdateAlertEventStatus(ctx, dedupeKey, "error", "channel not found")
 		return
 	}
 
-	body := formatMessage(ev)
 	sendErr := Send(ctx, ch.Type, ch.ConfigJSON, body)
 	if sendErr != nil {
 		log.Printf("alerts: send %s channel %d: %s", ch.Type, ch.ID, logutil.Scrub(sendErr.Error()))
@@ -131,14 +134,15 @@ func buildDedupeKey(rule models.AlertRule, channelID int64, ev Event) string {
 
 // Message is the notification content shared by all channel types.
 type Message struct {
-	Subject    string
-	Text       string
-	Trigger    string
-	CheckID    int64
-	CheckName  string
-	Summary    string
-	IncidentID int64
-	Payload    map[string]any
+	Subject        string
+	Text           string
+	Trigger        string
+	CheckID        int64
+	CheckName      string
+	Summary        string
+	IncidentID     int64
+	Payload        map[string]any
+	CorrelationKey string
 }
 
 func formatMessage(ev Event) Message {

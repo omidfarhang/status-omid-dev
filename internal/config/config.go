@@ -14,15 +14,16 @@ import (
 
 // Config holds process configuration loaded from the environment.
 type Config struct {
-	ListenAddr     string
-	DatabaseURL    string // sqlite://path or postgres:// DSN
-	DataDir        string
-	PublicURL      string
-	SessionTTL     time.Duration
-	CookieSecure   bool
-	CookieName     string
-	RetentionDays  int
-	DevCORSOrigins []string
+	ListenAddr            string
+	DatabaseURL           string // sqlite://path or postgres:// DSN
+	DataDir               string
+	PublicURL             string
+	SessionTTL            time.Duration
+	CookieSecure          bool
+	CookieName            string
+	RetentionDays         int
+	DevCORSOrigins        []string
+	AgentHealthChannelIDs []int64
 
 	// SetupToken, when non-empty, must be supplied on POST /api/setup (first-admin bootstrap).
 	SetupToken string
@@ -108,6 +109,16 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("TRUSTED_PROXIES: %w", err)
 	}
 	cfg.TrustedProxies = proxies
+
+	if raw := strings.TrimSpace(os.Getenv("STATUS_AGENT_HEALTH_CHANNEL_IDS")); raw != "" {
+		for _, item := range strings.Split(raw, ",") {
+			id, err := strconv.ParseInt(strings.TrimSpace(item), 10, 64)
+			if err != nil || id <= 0 {
+				return Config{}, fmt.Errorf("STATUS_AGENT_HEALTH_CHANNEL_IDS must contain comma-separated positive channel IDs")
+			}
+			cfg.AgentHealthChannelIDs = append(cfg.AgentHealthChannelIDs, id)
+		}
+	}
 
 	return cfg, nil
 }

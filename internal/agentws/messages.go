@@ -8,13 +8,13 @@ import (
 
 // Wire message types (JSON `type` field).
 const (
-	TypeHello           = "hello"
-	TypeHeartbeat       = "heartbeat"
-	TypeResult          = "result"
-	TypeAck             = "ack"
-	TypeConfigSnapshot  = "config_snapshot"
-	TypeConfigUpdated   = "config_updated"
-	TypePing            = "ping"
+	TypeHello          = "hello"
+	TypeHeartbeat      = "heartbeat"
+	TypeResult         = "result"
+	TypeAck            = "ack"
+	TypeConfigSnapshot = "config_snapshot"
+	TypeConfigUpdated  = "config_updated"
+	TypePing           = "ping"
 )
 
 // Message is a bidirectional agent WebSocket envelope.
@@ -22,9 +22,10 @@ type Message struct {
 	Type string `json:"type"`
 
 	// hello / heartbeat
-	Version      string            `json:"version,omitempty"`
-	Labels       map[string]string `json:"labels,omitempty"`
-	Capabilities []string          `json:"capabilities,omitempty"`
+	Version      string                    `json:"version,omitempty"`
+	Labels       map[string]string         `json:"labels,omitempty"`
+	Capabilities []string                  `json:"capabilities,omitempty"`
+	Health       *models.AgentHealthSample `json:"health,omitempty"`
 
 	// config_snapshot
 	ConfigVersion int64                         `json:"config_version,omitempty"`

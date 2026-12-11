@@ -672,6 +672,19 @@ func (s *Store) TryInsertAlertEvent(ctx context.Context, dedupeKey string, ruleI
 	return n > 0, nil
 }
 
+func (s *Store) TryInsertAgentHealthDelivery(ctx context.Context, dedupeKey string, channelID int64) (bool, error) {
+	res, err := s.DB.ExecContext(ctx, `
+		INSERT INTO alert_events (dedupe_key, channel_id, status)
+		SELECT ?, id, 'pending' FROM alert_channels WHERE id = ?
+		ON CONFLICT (dedupe_key) DO NOTHING
+	`, dedupeKey, channelID)
+	if err != nil {
+		return false, err
+	}
+	count, err := res.RowsAffected()
+	return count > 0, err
+}
+
 // InsertAlertEvent inserts a delivery row (used for manual test sends; ruleID may be nil).
 func (s *Store) InsertAlertEvent(ctx context.Context, dedupeKey string, ruleID, channelID *int64, status, detail string) error {
 	var ruleArg any

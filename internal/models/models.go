@@ -240,20 +240,23 @@ const (
 const DefaultControlDirection = ControlDirectionMainToAgent
 
 type Agent struct {
-	ID               int64      `json:"id"`
-	Name             string     `json:"name"`
-	Slug             *string    `json:"slug,omitempty"`
-	LabelsJSON       string     `json:"labels_json"`
-	Version          *string    `json:"version,omitempty"`
-	LastSeen         *time.Time `json:"last_seen,omitempty"`
-	Online           bool       `json:"online"`
-	ProbeAddress     *string    `json:"probe_address,omitempty"`
-	ControlDirection string     `json:"control_direction"`
-	ControlAddress   *string    `json:"control_address,omitempty"`
-	ConfigVersion    int64      `json:"config_version"`
-	TeamID           *int64     `json:"team_id,omitempty"`
-	CreatedAt        time.Time  `json:"created_at"`
-	AssignedCheckIDs []int64    `json:"assigned_check_ids,omitempty"`
+	ID               int64               `json:"id"`
+	Name             string              `json:"name"`
+	Slug             *string             `json:"slug,omitempty"`
+	LabelsJSON       string              `json:"labels_json"`
+	Version          *string             `json:"version,omitempty"`
+	LastSeen         *time.Time          `json:"last_seen,omitempty"`
+	Online           bool                `json:"online"`
+	ProbeAddress     *string             `json:"probe_address,omitempty"`
+	ControlDirection string              `json:"control_direction"`
+	ControlAddress   *string             `json:"control_address,omitempty"`
+	ConfigVersion    int64               `json:"config_version"`
+	TeamID           *int64              `json:"team_id,omitempty"`
+	CreatedAt        time.Time           `json:"created_at"`
+	AssignedCheckIDs []int64             `json:"assigned_check_ids,omitempty"`
+	Health           *AgentHealthSample  `json:"health,omitempty"`
+	HealthStale      bool                `json:"health_stale,omitempty"`
+	HealthHistory    []AgentHealthSample `json:"health_history,omitempty"`
 	// StatusPage is the optional agent-local public status page config (pushed in snapshots).
 	StatusPage *AgentStatusPageConfig `json:"status_page,omitempty"`
 	// Token is the plaintext enrollment token; set only on create/rotate responses.

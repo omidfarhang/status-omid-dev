@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/agentdial"
+	"github.com/omidfarhang/status-omid-dev/internal/agenthealth"
 	"github.com/omidfarhang/status-omid-dev/internal/agentws"
 	"github.com/omidfarhang/status-omid-dev/internal/alerts"
 	"github.com/omidfarhang/status-omid-dev/internal/api"
@@ -19,6 +20,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/ha"
 	"github.com/omidfarhang/status-omid-dev/internal/localagent"
 	"github.com/omidfarhang/status-omid-dev/internal/media"
+	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/scheduler"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 	"github.com/omidfarhang/status-omid-dev/internal/ui"
@@ -28,6 +30,10 @@ func main() {
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("config: %v", err)
+	}
+	health, err := agenthealth.FromEnv(os.Getenv)
+	if err != nil {
+		log.Fatal(err)
 	}
 
 	sqlDB, err := db.Open(cfg.DatabaseURL)
@@ -104,8 +110,23 @@ func main() {
 	// All replicas serve HTTP + agent WebSocket/HTTP (agent→main inbound).
 	go ha.RunLeader(ctx, sqlDB, haOpts, tracker, func(leadCtx context.Context) {
 		go local.Start(leadCtx)
+		if health != nil {
+			go func() {
+				id, err := dataStore.LocalAgentID(leadCtx)
+				if err != nil {
+					log.Printf("local agent health: %v", err)
+					return
+				}
+				health.Run(leadCtx, func(sample *models.AgentHealthSample) {
+					if err := dataStore.ApplyAgentReport(leadCtx, id, "builtin", nil, nil, sample); err != nil && leadCtx.Err() == nil {
+						log.Printf("local agent health: %v", err)
+					}
+				})
+			}()
+		}
 		go dialer.Start(leadCtx)
 		go scheduler.StartOfflineSweeper(leadCtx, dataStore, eng)
+		go scheduler.StartAgentHealth(leadCtx, dispatcher, cfg.AgentHealthChannelIDs)
 		go scheduler.StartRetentionPruner(leadCtx, dataStore, cfg.RetentionDays)
 		go auth.StartSessionCleanup(leadCtx, authStore)
 		<-leadCtx.Done()

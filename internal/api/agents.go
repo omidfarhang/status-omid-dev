@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
@@ -48,6 +49,12 @@ func (s *Server) HandleListAgents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	decorateAgentVersions(list)
+	if r.URL.Query().Get("health") == "1" {
+		if err := s.Store.LoadAgentHealth(r.Context(), list, time.Now()); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to load agent health")
+			return
+		}
+	}
 	writePage(w, list, total, limit, offset)
 }
 
@@ -71,6 +78,22 @@ func (s *Server) HandleGetAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	decorateAgentVersion(a)
+	if r.URL.Query().Get("health") == "1" {
+		now := time.Now()
+		list := []models.Agent{*a}
+		if err := s.Store.LoadAgentHealth(r.Context(), list, now); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to load agent health")
+			return
+		}
+		a = &list[0]
+		if a.Health != nil {
+			a.HealthHistory, err = s.Store.AgentHealthHistory(r.Context(), id, now.Add(-time.Hour))
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "failed to load agent health history")
+				return
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, a)
 }
 

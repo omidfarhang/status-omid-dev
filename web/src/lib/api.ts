@@ -387,6 +387,26 @@ export type Overview = {
 
 export type AgentControlDirection = "main_to_agent" | "agent_to_main";
 
+export type AgentHealthUsage = { used_bytes: number; total_bytes?: number };
+export type AgentHealthSample = {
+  sampled_at: string;
+  dns?: boolean;
+  dns_name?: string;
+  https?: boolean;
+  https_host?: string;
+  gateway?: boolean;
+  gateway_address?: string;
+  scope?: "host" | "container";
+  cpu?: boolean;
+  cpu_percent?: number;
+  cpu_pressure?: number;
+  memory?: boolean;
+  memory_pressure?: number;
+  ram?: AgentHealthUsage;
+  swap?: AgentHealthUsage;
+  disks?: { path: string; low: boolean; usage?: AgentHealthUsage; available_bytes?: number }[];
+};
+
 export type Agent = {
   id: number;
   name: string;
@@ -402,6 +422,9 @@ export type Agent = {
   team_id?: number | null;
   created_at: string;
   assigned_check_ids?: number[];
+  health?: AgentHealthSample;
+  health_stale?: boolean;
+  health_history?: AgentHealthSample[];
   /** Plaintext enrollment token; present only on create/rotate responses. */
   token?: string;
   /** Main build version used for outdated detection. */
@@ -851,14 +874,15 @@ export const api = {
     }),
   unmuteCheck: (id: number) =>
     request<CheckDetail>(`/api/checks/${id}/mute`, { method: "DELETE" }),
-  listAgents: (params?: { limit?: number; offset?: number }) => {
+  listAgents: (params?: { limit?: number; offset?: number; health?: boolean }) => {
     const q = new URLSearchParams();
     if (params?.limit != null) q.set("limit", String(params.limit));
     if (params?.offset != null) q.set("offset", String(params.offset));
+    if (params?.health) q.set("health", "1");
     const qs = q.toString();
     return request<Page<Agent>>(`/api/agents${qs ? `?${qs}` : ""}`);
   },
-  getAgent: (id: number) => request<Agent>(`/api/agents/${id}`),
+  getAgent: (id: number, health = false) => request<Agent>(`/api/agents/${id}${health ? "?health=1" : ""}`),
   createAgent: (body: AgentInput) =>
     request<Agent>("/api/agents", { method: "POST", body: JSON.stringify(body) }),
   updateAgent: (id: number, body: AgentInput) =>

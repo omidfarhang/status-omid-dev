@@ -6,6 +6,7 @@ import { BrandAssetField } from "@/components/BrandAssetField";
 import { LiveBadge } from "@/components/LiveBadge";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
+import { AgentHealthDetails, AgentHealthSummary } from "./AgentHealth";
 import {
   api,
   STATUS_INTERVALS,
@@ -718,7 +719,7 @@ export function AgentsListPage() {
     let cancelled = false;
     const load = () =>
       api
-        .listAgents({ limit: ADMIN_PAGE_SIZE, offset })
+        .listAgents({ limit: ADMIN_PAGE_SIZE, offset, health: true })
         .then((page) => {
           if (!cancelled) {
             setAgents(page.items);
@@ -759,7 +760,7 @@ export function AgentsListPage() {
         op: bulkMode,
       });
       const [agentPage, checkPage] = await Promise.all([
-        api.listAgents({ limit: ADMIN_PAGE_SIZE, offset }),
+        api.listAgents({ limit: ADMIN_PAGE_SIZE, offset, health: true }),
         api.listChecks(),
       ]);
       setAgents(agentPage.items);
@@ -902,6 +903,7 @@ export function AgentsListPage() {
                 ) : null}
                 <th className="px-4 py-3 font-medium">{t("agents.cols.name")}</th>
                 <th className="px-4 py-3 font-medium">{t("agents.cols.status")}</th>
+                <th className="px-4 py-3 font-medium">{t("agents.health.title")}</th>
                 <th className="px-4 py-3 font-medium">{t("agents.cols.version")}</th>
                 <th className="px-4 py-3 font-medium">{t("agents.cols.checks")}</th>
                 <th className="px-4 py-3 font-medium">{t("agents.cols.lastSeen")}</th>
@@ -947,6 +949,7 @@ export function AgentsListPage() {
                     <td className="px-4 py-3">
                       <OnlinePill online={a.online} />
                     </td>
+                    <td className="px-4 py-3"><AgentHealthSummary agent={a} /></td>
                     <td className="px-4 py-3">
                       <span className="inline-flex flex-wrap items-center gap-1.5">
                         <span>{a.version || "—"}</span>
@@ -1176,7 +1179,7 @@ export function AgentDetailPage() {
       });
     const loadAgent = () =>
       api
-        .getAgent(id)
+        .getAgent(id, true)
         .then((a) => {
           if (!cancelled) {
             setAgent(a);
@@ -1392,6 +1395,8 @@ export function AgentDetailPage() {
           <div className="mt-0.5 text-sm font-semibold sm:text-base">{controlLabel}</div>
         </div>
       </div>
+
+      <AgentHealthDetails agent={agent} />
 
       <section
         className="rounded-2xl border p-4"
