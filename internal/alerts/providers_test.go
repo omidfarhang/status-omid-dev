@@ -63,7 +63,22 @@ func TestSendTelegram(t *testing.T) {
 	if body["chat_id"] != "-100" || body["message_thread_id"] != float64(9) || body["disable_notification"] != true {
 		t.Fatalf("body=%v", body)
 	}
-	if !strings.Contains(body["text"].(string), "API") {
+	if body["text"] != "🚨 [DOWN] API — timeout\n"+downMessage().Text {
+		t.Fatalf("text=%v", body["text"])
+	}
+
+	recovery := Message{
+		Subject: "[RECOVERY] Agent edge — Outbound HTTPS recovered",
+		Text:    "Agent: edge (id=7)\nOutbound HTTPS recovered\n",
+		Trigger: models.TriggerRecovery,
+	}
+	if err := Send(context.Background(), models.AlertChannelTelegram, cfg, recovery); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(got.body), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["text"] != "✅ "+recovery.Subject+"\n"+recovery.Text {
 		t.Fatalf("text=%v", body["text"])
 	}
 }

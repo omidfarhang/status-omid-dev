@@ -54,6 +54,23 @@ func Send(ctx context.Context, typ, configJSON string, msg Message) error {
 	}
 }
 
+func notificationTitle(msg Message) string {
+	var icon string
+	switch msg.Trigger {
+	case models.TriggerDown, models.TriggerSSLCrit:
+		icon = "🚨"
+	case models.TriggerMinor, models.TriggerSSLWarn:
+		icon = "⚠️"
+	case models.TriggerRecovery:
+		icon = "✅"
+	case "test":
+		icon = "🧪"
+	default:
+		return msg.Subject
+	}
+	return icon + " " + msg.Subject
+}
+
 type TelegramConfig struct {
 	BotToken            string `json:"bot_token"`
 	ChatID              string `json:"chat_id"`
@@ -76,7 +93,7 @@ func sendTelegram(ctx context.Context, configJSON string, msg Message) error {
 	}
 	payload := map[string]any{
 		"chat_id":                  cfg.ChatID,
-		"text":                     truncateRunes(msg.Text, 4096),
+		"text":                     truncateRunes(notificationTitle(msg)+"\n"+msg.Text, 4096),
 		"disable_web_page_preview": true,
 		"disable_notification":     cfg.DisableNotification,
 	}
@@ -104,7 +121,7 @@ func sendSlack(ctx context.Context, configJSON string, msg Message) error {
 	if cfg.WebhookURL == "" {
 		return fmt.Errorf("slack webhook url is required")
 	}
-	payload := map[string]any{"text": truncateRunes(msg.Subject+"\n"+msg.Text, 3900)}
+	payload := map[string]any{"text": truncateRunes(notificationTitle(msg)+"\n"+msg.Text, 3900)}
 	if channel := strings.TrimSpace(cfg.Channel); channel != "" {
 		payload["channel"] = channel
 	}
@@ -121,7 +138,7 @@ func sendDiscord(ctx context.Context, configJSON string, msg Message) error {
 	if cfg.WebhookURL == "" {
 		return fmt.Errorf("discord webhook url is required")
 	}
-	payload := map[string]any{"content": truncateRunes(msg.Subject+"\n"+msg.Text, 1900)}
+	payload := map[string]any{"content": truncateRunes(notificationTitle(msg)+"\n"+msg.Text, 1900)}
 	_, err := doJSON(ctx, "discord", cfg.WebhookURL, nil, payload)
 	return err
 }
@@ -142,7 +159,7 @@ func sendTeams(ctx context.Context, configJSON string, msg Message) error {
 		"body": []any{
 			map[string]any{
 				"type": "TextBlock",
-				"text": truncateRunes("**"+msg.Subject+"**\n\n"+msg.Text, 24000),
+				"text": truncateRunes("**"+notificationTitle(msg)+"**\n\n"+msg.Text, 24000),
 				"wrap": true,
 			},
 		},
@@ -317,7 +334,7 @@ func sendPushover(ctx context.Context, configJSON string, msg Message) error {
 	form := url.Values{
 		"token":    {cfg.Token},
 		"user":     {cfg.User},
-		"title":    {truncateRunes(msg.Subject, 250)},
+		"title":    {truncateRunes(notificationTitle(msg), 250)},
 		"message":  {truncateRunes(msg.Text, 1024)},
 		"priority": {strconv.Itoa(priority)},
 	}
@@ -382,7 +399,7 @@ func sendNtfy(ctx context.Context, configJSON string, msg Message) error {
 	}
 	payload := map[string]any{
 		"topic":    cfg.Topic,
-		"title":    truncateRunes(msg.Subject, 250),
+		"title":    truncateRunes(notificationTitle(msg), 250),
 		"message":  truncateRunes(msg.Text, 4000),
 		"priority": priority,
 	}

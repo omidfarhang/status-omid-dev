@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Add status emoji to Telegram, Slack, Discord, Teams, Pushover, and ntfy notifications.
+
 ## [1.6.2] - 2026-12-12
 
 ### Added
