@@ -1,0 +1,2 @@
+ALTER TABLE agents ADD COLUMN health_dns_failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE agents ADD COLUMN health_https_failures INTEGER NOT NULL DEFAULT 0;

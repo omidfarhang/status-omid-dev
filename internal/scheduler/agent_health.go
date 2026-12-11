@@ -77,6 +77,15 @@ func sweepAgentHealth(ctx context.Context, dispatcher *alerts.Dispatcher, channe
 			}
 		}
 		sample := target.Sample
+		dnsThreshold, httpsThreshold := models.AgentHealthDefaultFailThreshold, models.AgentHealthDefaultFailThreshold
+		if target.Settings != nil {
+			if target.Settings.DNSFailThreshold > 0 {
+				dnsThreshold = target.Settings.DNSFailThreshold
+			}
+			if target.Settings.HTTPSFailThreshold > 0 {
+				httpsThreshold = target.Settings.HTTPSFailThreshold
+			}
+		}
 		diagnostic := ""
 		if sample.Gateway != nil {
 			diagnostic = " (gateway ping failed or unavailable)"
@@ -84,12 +93,12 @@ func sweepAgentHealth(ctx context.Context, dispatcher *alerts.Dispatcher, channe
 				diagnostic = " (gateway ping succeeded)"
 			}
 		}
-		if sample.DNS != nil {
-			if err := observe("dns", !*sample.DNS, "Default resolver lookup failed"+diagnostic, "Default resolver lookup recovered"); err != nil {
+		if sample.DNS != nil && (*sample.DNS || target.DNSFailures >= dnsThreshold) {
+			if err := observe("dns", !*sample.DNS, "DNS lookup failed"+diagnostic, "DNS lookup recovered"); err != nil {
 				return err
 			}
 		}
-		if sample.HTTPS != nil {
+		if sample.HTTPS != nil && (*sample.HTTPS || target.HTTPSFailures >= httpsThreshold) {
 			if err := observe("https", !*sample.HTTPS, "Outbound HTTPS failed"+diagnostic, "Outbound HTTPS recovered"); err != nil {
 				return err
 			}

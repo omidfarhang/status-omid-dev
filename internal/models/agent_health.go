@@ -4,6 +4,9 @@ import "time"
 
 const AgentHealthFreshness = 2 * time.Minute
 const AgentHealthMaxDisks = 16
+const AgentHealthSampleInterval = 30 * time.Second
+const AgentHealthDefaultFailThreshold = 3
+const AgentHealthMaxFailThreshold = 30
 
 type AgentHealthConfig struct {
 	DNSName         string   `json:"dns_name"`
@@ -18,6 +21,8 @@ type AgentHealthConfig struct {
 
 type AgentHealthSettings struct {
 	AgentHealthConfig
+	DNSFailThreshold   int `json:"dns_fail_threshold,omitempty"`
+	HTTPSFailThreshold int `json:"https_fail_threshold,omitempty"`
 }
 
 type AgentHealthSample struct {

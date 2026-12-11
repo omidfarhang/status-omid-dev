@@ -1187,9 +1187,9 @@ export function AgentEditPage() {
             {healthError ? <p role="alert" className="text-sm" style={{ color: "var(--danger)" }}>{t("agents.health.settingsError")}</p> : null}
             {([
               ["dns_name", "dnsTarget", "www.google.com", "text", undefined, undefined],
-              ["dns_resolver", "dnsFallback", "192.0.2.53", "text", "dnsFallbackHint", healthSample?.dns_resolvers?.join(", ")],
+              ["dns_resolver", "dnsResolver", "192.0.2.53", "text", "dnsResolverHint", healthSample?.dns_resolvers?.join(", ")],
               ["https_url", "https", isLocal ? "https://www.google.com/" : "https://", "url", isLocal ? "httpsLocalHint" : "httpsRemoteHint", healthSample?.https_host],
-              ["gateway", "gatewayFallback", "192.0.2.1", "text", "gatewayFallbackHint", healthSample?.gateway_address],
+              ["gateway", "gatewayAddress", "192.0.2.1", "text", "gatewayAddressHint", healthSample?.gateway_address],
             ] as const).map(([key, label, placeholder, type, hint, reported]) => (
               <label key={key} className="block text-sm">
                 {t(`agents.health.${label}`)}
@@ -1199,6 +1199,23 @@ export function AgentEditPage() {
                 {reported && <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>{t("agents.health.reportedTarget")} <bdi>{reported}</bdi></span>}
               </label>
             ))}
+            <fieldset>
+              <legend className="text-sm font-medium">{t("agents.health.failThresholds")}</legend>
+              <p className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>{t("agents.health.failThresholdHint")}</p>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                {([
+                  ["dns_fail_threshold", "dns"],
+                  ["https_fail_threshold", "https"],
+                ] as const).map(([key, label]) => (
+                  <label key={key} className="block text-sm">
+                    {t(`agents.health.${label}`)}
+                    <input className={field} style={fieldStyle} type="number" min={1} max={30} step={1}
+                      placeholder="3" value={health[key] || ""}
+                      onChange={(event) => setHealth({ ...health, [key]: event.target.value === "" ? undefined : Number(event.target.value) })} />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <label className="block text-sm">
               {t("agents.health.resourceScope")}
               <select className={field} style={fieldStyle} value={health.scope} onChange={(event) =>

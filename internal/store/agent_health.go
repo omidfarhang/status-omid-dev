@@ -55,11 +55,23 @@ func (s *Store) ApplyAgentReport(ctx context.Context, id int64, version string, 
 		return err
 	}
 	defer tx.Rollback()
+	previousSampleCutoff := sampledAt - (2 * models.AgentHealthSampleInterval).Milliseconds()
 	result, err := tx.ExecContext(ctx, `
-		UPDATE agents SET health_sampled_at = ?, health_json = ?
+		UPDATE agents SET health_sampled_at = ?, health_json = ?,
+			health_dns_failures = CASE WHEN ? THEN
+				CASE WHEN health_sampled_at >= ? AND health_dns_failures >= ? THEN health_dns_failures
+				     WHEN health_sampled_at >= ? THEN health_dns_failures + 1 ELSE 1 END
+				ELSE 0 END,
+			health_https_failures = CASE WHEN ? THEN
+				CASE WHEN health_sampled_at >= ? AND health_https_failures >= ? THEN health_https_failures
+				     WHEN health_sampled_at >= ? THEN health_https_failures + 1 ELSE 1 END
+				ELSE 0 END
 		WHERE id = ? AND (health_sampled_at IS NULL OR health_sampled_at < ?)
 		  AND COALESCE(health_config_revision, '') = ?
-	`, sampledAt, string(payload), id, sampledAt, sample.ConfigRevision)
+	`, sampledAt, string(payload),
+		sample.DNS != nil && !*sample.DNS, previousSampleCutoff, models.AgentHealthMaxFailThreshold, previousSampleCutoff,
+		sample.HTTPS != nil && !*sample.HTTPS, previousSampleCutoff, models.AgentHealthMaxFailThreshold, previousSampleCutoff,
+		id, sampledAt, sample.ConfigRevision)
 	if err != nil {
 		return err
 	}
@@ -81,7 +93,7 @@ func (s *Store) ApplyAgentReport(ctx context.Context, id int64, version string, 
 }
 
 func healthBucket(at time.Time) int64 {
-	return at.Unix() / 30
+	return at.Unix() / int64(models.AgentHealthSampleInterval/time.Second)
 }
 
 func (s *Store) LoadAgentHealth(ctx context.Context, agents []models.Agent, now time.Time) error {
@@ -156,17 +168,20 @@ func (s *Store) PruneAgentHealthHistory(ctx context.Context, before time.Time) e
 }
 
 type AgentHealthTarget struct {
-	ID       int64
-	Name     string
-	Local    bool
-	LastSeen *time.Time
-	Sample   models.AgentHealthSample
-	Settings *models.AgentHealthSettings
+	DNSFailures   int
+	HTTPSFailures int
+	ID            int64
+	Name          string
+	Local         bool
+	LastSeen      *time.Time
+	Sample        models.AgentHealthSample
+	Settings      *models.AgentHealthSettings
 }
 
 func (s *Store) AgentHealthTargets(ctx context.Context, since time.Time) ([]AgentHealthTarget, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, name, slug, last_seen, CASE WHEN health_sampled_at >= ? THEN health_json END, health_settings_json
+		SELECT id, name, slug, last_seen, CASE WHEN health_sampled_at >= ? THEN health_json END, health_settings_json,
+			health_dns_failures, health_https_failures
 		FROM agents WHERE last_seen IS NOT NULL
 	`, since.UnixMilli())
 	if err != nil {
@@ -177,7 +192,7 @@ func (s *Store) AgentHealthTargets(ctx context.Context, since time.Time) ([]Agen
 	for rows.Next() {
 		var target AgentHealthTarget
 		var slug, lastSeen, payload, settings sql.NullString
-		if err := rows.Scan(&target.ID, &target.Name, &slug, &lastSeen, &payload, &settings); err != nil {
+		if err := rows.Scan(&target.ID, &target.Name, &slug, &lastSeen, &payload, &settings, &target.DNSFailures, &target.HTTPSFailures); err != nil {
 			return nil, err
 		}
 		target.Local = slug.String == "local"

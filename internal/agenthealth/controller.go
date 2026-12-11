@@ -52,7 +52,6 @@ func (controller *Controller) Apply(config *models.AgentHealthConfig) error {
 		}
 		sampler = NewSampler(normalized)
 		sampler.discover = true
-		sampler.dnsFallback = normalized.DNSResolver
 	}
 	if controller.cancel != nil {
 		controller.cancel()

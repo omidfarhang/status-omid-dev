@@ -391,6 +391,8 @@ export type AgentHealthUsage = { used_bytes: number; total_bytes?: number };
 export type AgentHealthSettings = {
   dns_name: string;
   dns_resolver?: string;
+  dns_fail_threshold?: number;
+  https_fail_threshold?: number;
   https_url: string;
   gateway: string;
   scope: "" | "host" | "container";

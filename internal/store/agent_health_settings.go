@@ -36,6 +36,11 @@ func (s *Store) GetAgentHealthSettings(ctx context.Context, id int64) (*models.A
 }
 
 func (s *Store) UpdateAgentHealthSettings(ctx context.Context, id int64, settings models.AgentHealthSettings) (*models.AgentHealthSettings, error) {
+	for _, threshold := range []int{settings.DNSFailThreshold, settings.HTTPSFailThreshold} {
+		if threshold < 0 || threshold > models.AgentHealthMaxFailThreshold {
+			return nil, fmt.Errorf("health failure thresholds must be between 1 and %d, or omitted for the default", models.AgentHealthMaxFailThreshold)
+		}
+	}
 	config, err := agenthealth.NormalizeConfig(settings.AgentHealthConfig)
 	if err != nil {
 		return nil, err
@@ -49,7 +54,8 @@ func (s *Store) UpdateAgentHealthSettings(ctx context.Context, id int64, setting
 	settings.Revision = uuid.NewString()
 	if old != nil {
 		config.Revision = old.Revision
-		if reflect.DeepEqual(config, old.AgentHealthConfig) {
+		if reflect.DeepEqual(config, old.AgentHealthConfig) && settings.DNSFailThreshold == old.DNSFailThreshold &&
+			settings.HTTPSFailThreshold == old.HTTPSFailThreshold {
 			return old, nil
 		}
 	}

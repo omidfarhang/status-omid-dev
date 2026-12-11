@@ -21,6 +21,10 @@ func TestAgentHealthEpisodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	settings, err := st.UpdateAgentHealthSettings(ctx, agent.ID, models.AgentHealthSettings{DNSFailThreshold: 1, HTTPSFailThreshold: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var received []map[string]any
 	inbox := make(chan map[string]any, 32)
 	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +63,9 @@ func TestAgentHealthEpisodes(t *testing.T) {
 	failed, healthy := false, true
 	report := func(sample *models.AgentHealthSample) {
 		t.Helper()
+		if sample != nil {
+			sample.ConfigRevision = settings.Revision
+		}
 		if err := st.ApplyAgentReport(ctx, agent.ID, "test", nil, nil, sample); err != nil {
 			t.Fatal(err)
 		}
@@ -116,5 +123,33 @@ func TestAgentHealthEpisodes(t *testing.T) {
 	sweep(now.Add(OfflineGrace + time.Second))
 	if len(received) != 7 || received[6]["episode"] == failures["heartbeat"] {
 		t.Fatalf("a new outage should open a separate episode: %v", received)
+	}
+
+	probe := func(offset time.Duration, result *bool) {
+		t.Helper()
+		at := now.Add(offset)
+		report(&models.AgentHealthSample{SampledAt: at, HTTPS: result})
+		sweep(at)
+	}
+	probe(4*time.Second, &failed)
+	probe(4*time.Second, &failed)
+	if len(received) != 8 || received[7]["condition"] != "heartbeat" {
+		t.Fatalf("duplicate HTTPS sample should not alert; expected heartbeat recovery only: %v", received)
+	}
+	probe(5*time.Second, &healthy)
+	probe(6*time.Second, &failed)
+	probe(7*time.Second, nil)
+	probe(8*time.Second, &failed)
+	if len(received) != 8 {
+		t.Fatalf("healthy and unavailable samples should reset the streak: %v", received)
+	}
+	probe(9*time.Second, &failed)
+	sweep(now.Add(10 * time.Second))
+	if len(received) != 9 || received[8]["condition"] != "https" || received[8]["trigger"] != models.TriggerDown {
+		t.Fatalf("expected one HTTPS alert after two distinct failures: %v", received)
+	}
+	probe(11*time.Second, &healthy)
+	if len(received) != 10 || received[9]["trigger"] != models.TriggerRecovery || received[9]["episode"] != received[8]["episode"] {
+		t.Fatalf("expected a matching HTTPS recovery: %v", received)
 	}
 }

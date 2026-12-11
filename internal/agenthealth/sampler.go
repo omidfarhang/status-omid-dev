@@ -18,13 +18,13 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/probes"
 )
 
-const interval = 30 * time.Second
+const interval = models.AgentHealthSampleInterval
 const probeTimeout = 5 * time.Second
 const sustainedSamples = 5
 
 type Sampler struct {
 	dnsName      string
-	dnsFallback  string
+	dnsResolver  string
 	discover     bool
 	endpoint     string
 	endpointHost string
@@ -57,7 +57,7 @@ func NewSampler(cfg models.AgentHealthConfig) *Sampler {
 		return nil
 	}
 	sampler := &Sampler{
-		dnsName: cfg.DNSName, endpoint: cfg.HTTPSURL, gateway: cfg.Gateway, scope: cfg.Scope,
+		dnsName: cfg.DNSName, dnsResolver: cfg.DNSResolver, endpoint: cfg.HTTPSURL, gateway: cfg.Gateway, scope: cfg.Scope,
 		filesystems: cfg.Filesystems, revision: cfg.Revision,
 	}
 	if sampler.endpoint != "" {
@@ -164,14 +164,14 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 	resolver := net.DefaultResolver
 	if s.discover {
 		servers, gateway := systemNetwork()
-		if len(servers) == 0 && s.dnsFallback != "" {
-			servers = []string{s.dnsFallback}
+		if s.dnsResolver != "" {
+			servers = []string{s.dnsResolver}
 			resolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-				return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(s.dnsFallback, "53"))
+				return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(s.dnsResolver, "53"))
 			}}
 		}
 		sample.DNSResolvers = servers
-		if gateway != "" {
+		if sample.GatewayAddress == "" {
 			sample.GatewayAddress = gateway
 		}
 	}

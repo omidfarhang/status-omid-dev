@@ -477,9 +477,10 @@ Upgrade main and the agents to a build that supports managed health settings. On
 
 | Setting | What it measures |
 |---------|------------------|
-| Default DNS resolver | Uses the same system lookup path as ICMP hostname probes and reports the resolver addresses detected in the agent's environment. The test hostname defaults to `www.google.com`. If resolver discovery fails, enter a fallback resolver IP. |
+| DNS resolver | Leave blank to use the same system lookup path as ICMP hostname probes. Enter an IPv4 or IPv6 address to use a specific resolver instead. The test hostname defaults to `www.google.com`. |
 | Outbound HTTPS | Defaults to the agent's HTTPS address for Main (or Main's public URL for main→agent) and `https://www.google.com/` for Local. Supply an HTTPS URL if Main has no HTTPS address or you want a different target. Requires a 2xx response and valid TLS; does not follow redirects. |
-| Gateway ping | Pings the detected IPv4 default gateway on Linux, or the configured fallback when discovery fails. Its result is included with DNS or HTTPS failures for diagnosis; it never opens its own alert. |
+| Gateway ping | Pings the configured IPv4 address, or detects the default gateway on Linux when blank. Its result is included with DNS or HTTPS failures for diagnosis; it never opens its own alert. |
+| Alert failure thresholds | Set DNS and outbound HTTPS separately to 1–30 consecutive failed samples. Each defaults to 3. A successful or unavailable result breaks the failure streak; a successful result also recovers an open alert. |
 | Resource scope | Select Host for a native Linux process or Container for a Linux container. Memory and CPU use Linux pressure stall information (PSI); container pressure requires readable cgroup v2 metrics. Memory alerts at 10% stall time and CPU at 20%, using the one-minute average for five consecutive samples. |
 | Filesystems | With a scope selected, list up to 16 absolute paths separated by commas (e.g. `/data,/`). Each monitored path alerts with less than 10% space available to an unprivileged process. Container paths refer to mounts visible inside the container. |
 
