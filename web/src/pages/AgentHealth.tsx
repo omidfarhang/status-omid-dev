@@ -113,7 +113,7 @@ export function AgentHealthDetails({ agent }: { agent: Agent }) {
   };
   const pressure = (value?: number) => value == null ? "" : t("agents.health.pressure", { value: formatPercent(value) });
   const probes = [
-    { label: t("agents.health.dns"), target: sample?.dns_name, result: sample?.dns },
+    { label: t("agents.health.dns"), target: sample?.dns_name, result: sample?.dns, resolvers: sample?.dns_resolvers },
     { label: t("agents.health.https"), target: sample?.https_host, result: sample?.https },
     { label: t("agents.health.gateway"), target: sample?.gateway_address, result: sample?.gateway },
   ];
@@ -132,13 +132,14 @@ export function AgentHealthDetails({ agent }: { agent: Agent }) {
       {sample && (
         <>
           <dl className="grid gap-3 sm:grid-cols-3">
-            {probes.map(({ label, target, result }) => (
+            {probes.map(({ label, target, result, resolvers }) => (
               <div key={label} className="min-w-0">
                 <dt className="text-sm font-medium">{label}</dt>
                 <dd className="text-sm" style={{ color: result == null || agent.health_stale ? "var(--fg-muted)" : result ? "var(--ok)" : "var(--danger)" }}>
                   {result == null ? missing : t(result ? "agents.health.passed" : "agents.health.failed")}
                 </dd>
                 {target && <dd className="break-all text-xs" style={muted}><bdi>{target}</bdi></dd>}
+                {resolvers?.length ? <dd className="break-all text-xs" style={muted}>{t("agents.health.resolvers")}: <bdi>{resolvers.join(", ")}</bdi></dd> : null}
               </div>
             ))}
           </dl>

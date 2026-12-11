@@ -80,3 +80,63 @@ func TestAgentHealthInventoryAndHistory(t *testing.T) {
 	}
 	t.Fatal("agent missing from inventory")
 }
+
+func TestAgentHealthSettingsSync(t *testing.T) {
+	router, dataStore, _ := newAgentProtocolServer(t)
+	ctx := context.Background()
+	agent, err := dataStore.CreateAgent(ctx, store.CreateAgentInput{Name: "edge", ControlDirection: models.ControlDirectionAgentToMain})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/setup",
+		strings.NewReader(`{"username":"admin","password":"health-test-password1"}`)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("setup: %d", rec.Code)
+	}
+	session := firstCookie(rec, "status_session")
+	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/api/agents/%d/health-settings", agent.ID),
+		strings.NewReader(`{"scope":"container","filesystems":["/data/"],"dns_name":"example.test","dns_resolver":"192.0.2.53","gateway":"192.0.2.1"}`))
+	addSession(req, session)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body)
+	}
+	var settings models.AgentHealthSettings
+	if err := json.Unmarshal(rec.Body.Bytes(), &settings); err != nil || settings.Revision == "" {
+		t.Fatalf("settings: %#v, %v", settings, err)
+	}
+	dataStore.PublicURL = "https://main.example.test"
+	req = httptest.NewRequest(http.MethodGet, "/agent/config", nil)
+	req.Header.Set("Authorization", "Bearer "+agent.Token)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	var snapshot store.AgentConfigSnapshot
+	if err := json.Unmarshal(rec.Body.Bytes(), &snapshot); err != nil || rec.Code != http.StatusOK ||
+		snapshot.ConfigVersion <= agent.ConfigVersion || snapshot.HealthConfig == nil ||
+		snapshot.HealthConfig.Revision != settings.Revision || len(snapshot.HealthConfig.Filesystems) != 1 ||
+		snapshot.HealthConfig.Filesystems[0] != "/data" || snapshot.HealthConfig.DNSResolver != "192.0.2.53" ||
+		snapshot.HealthConfig.Gateway != "192.0.2.1" || snapshot.HealthConfig.DefaultHTTPSURL != dataStore.PublicURL {
+		t.Fatalf("snapshot: %s, %v", rec.Body, err)
+	}
+	healthy := true
+	now := time.Now().UTC()
+	for _, report := range []models.AgentHealthSample{
+		{SampledAt: now, ConfigRevision: settings.Revision, DNS: &healthy},
+		{SampledAt: now.Add(time.Second), ConfigRevision: "old-config"},
+	} {
+		payload, err := json.Marshal(map[string]any{"health": report})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req = httptest.NewRequest(http.MethodPost, "/agent/heartbeat", strings.NewReader(string(payload)))
+		req.Header.Set("Authorization", "Bearer "+agent.Token)
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("heartbeat: %d %s", rec.Code, rec.Body)
+		}
+	}
+	assertAgentDNSHealthy(t, ctx, dataStore, agent.ID)
+}

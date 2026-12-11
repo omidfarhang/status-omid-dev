@@ -14,6 +14,8 @@ import {
   type Agent,
   type AgentControlDirection,
   type AgentInput,
+  type AgentHealthSettings,
+  type AgentHealthSample,
   type AgentStatusPageConfig,
   type Check,
 } from "@/lib/api";
@@ -1099,14 +1101,25 @@ export function AgentEditPage() {
   const id = Number(idParam);
   const [initial, setInitial] = useState<FormState | null>(null);
   const [agentName, setAgentName] = useState<string | null>(null);
+  const [isLocal, setIsLocal] = useState(false);
+  const [health, setHealth] = useState<AgentHealthSettings | null>(null);
+  const [filesystems, setFilesystems] = useState("");
+  const [healthSample, setHealthSample] = useState<AgentHealthSample>();
+  const [savingHealth, setSavingHealth] = useState(false);
+  const [healthError, setHealthError] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    api
-      .getAgent(id)
-      .then((a) => {
+    let cancelled = false;
+    Promise.all([api.getAgent(id, true), api.getAgentHealthSettings(id)])
+      .then(([a, settings]) => {
+        if (cancelled) return;
         setAgentName(a.name);
+        setIsLocal(a.slug === "local");
+        setHealthSample(a.health_stale ? undefined : a.health);
+        setHealth(settings ?? { dns_name: "", https_url: "", gateway: "", scope: "", filesystems: [] });
+        setFilesystems(settings?.filesystems.join(", ") ?? "");
         setInitial({
           name: a.name,
           labels_json: a.labels_json || "{}",
@@ -1115,8 +1128,27 @@ export function AgentEditPage() {
           control_address: a.control_address ?? "",
         });
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => { if (!cancelled) setError(e.message); });
+    return () => { cancelled = true; };
   }, [id]);
+
+  async function saveHealth(event: FormEvent) {
+    event.preventDefault();
+    if (!health) return;
+    setSavingHealth(true);
+    setHealthError(false);
+    try {
+      await api.updateAgentHealthSettings(id, {
+        ...health,
+        filesystems: health.scope ? filesystems.split(",").map((path) => path.trim()).filter(Boolean) : [],
+      });
+      navigate(`/admin/agents/${id}`);
+    } catch {
+      setHealthError(true);
+    } finally {
+      setSavingHealth(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -1133,9 +1165,9 @@ export function AgentEditPage() {
         ]}
       />
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-      {!initial ? (
+      {!initial && !error ? (
         <p style={{ color: "var(--fg-muted)" }}>{t("agents.loading")}</p>
-      ) : (
+      ) : initial && !isLocal ? (
         <AgentForm
           initial={initial}
           submitLabel={t("agents.form.save")}
@@ -1144,7 +1176,61 @@ export function AgentEditPage() {
             navigate(`/admin/agents/${id}`);
           }}
         />
-      )}
+      ) : null}
+      {health ? (
+        <form className="max-w-2xl space-y-4" onSubmit={saveHealth}>
+          <section className="space-y-4 rounded-2xl border p-6" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
+            <div>
+              <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>{t("agents.health.settings")}</h2>
+              <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>{t("agents.health.settingsHint")}</p>
+            </div>
+            {healthError ? <p role="alert" className="text-sm" style={{ color: "var(--danger)" }}>{t("agents.health.settingsError")}</p> : null}
+            {([
+              ["dns_name", "dnsTarget", "www.google.com", "text", undefined, undefined],
+              ["dns_resolver", "dnsFallback", "192.0.2.53", "text", "dnsFallbackHint", healthSample?.dns_resolvers?.join(", ")],
+              ["https_url", "https", isLocal ? "https://www.google.com/" : "https://", "url", isLocal ? "httpsLocalHint" : "httpsRemoteHint", healthSample?.https_host],
+              ["gateway", "gatewayFallback", "192.0.2.1", "text", "gatewayFallbackHint", healthSample?.gateway_address],
+            ] as const).map(([key, label, placeholder, type, hint, reported]) => (
+              <label key={key} className="block text-sm">
+                {t(`agents.health.${label}`)}
+                <input className={field} style={fieldStyle} type={type} dir="ltr" placeholder={placeholder}
+                  value={health[key] ?? ""} onChange={(event) => setHealth({ ...health, [key]: event.target.value })} />
+                {hint && <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>{t(`agents.health.${hint}`)}</span>}
+                {reported && <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>{t("agents.health.reportedTarget")} <bdi>{reported}</bdi></span>}
+              </label>
+            ))}
+            <label className="block text-sm">
+              {t("agents.health.resourceScope")}
+              <select className={field} style={fieldStyle} value={health.scope} onChange={(event) =>
+                setHealth({ ...health, scope: event.target.value as AgentHealthSettings["scope"] })}
+              >
+                <option value="">{t("agents.health.resourcesOff")}</option>
+                <option value="container">{t("agents.health.container")}</option>
+                <option value="host">{t("agents.health.host")}</option>
+              </select>
+            </label>
+            {health.scope ? (
+              <label className="block text-sm">
+                {t("agents.health.filesystems")}
+                <input className={field} style={fieldStyle} dir="ltr" placeholder={health.scope === "container" ? "/data" : "/"}
+                  value={filesystems} onChange={(event) => setFilesystems(event.target.value)} />
+                <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>{t("agents.health.filesystemsHint")}</span>
+              </label>
+            ) : null}
+            <div className="space-y-2 text-sm">
+              <p className="font-medium">{t("agents.health.alertChannels")}</p>
+              <p style={{ color: "var(--fg-muted)" }}>{t("agents.health.alertChannelsHint")}</p>
+              <Link to={`/admin/alerts/rules?agent_id=${id}`} className="underline-offset-2 hover:underline" style={{ color: "var(--accent)" }}>
+                {t("agents.health.manageAlertRules")}
+              </Link>
+            </div>
+          </section>
+          <button type="submit" disabled={savingHealth} className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
+            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}>
+            {savingHealth ? t("agents.form.saving") : t("agents.health.save")}
+          </button>
+        </form>
+      ) : null}
     </div>
   );
 }
@@ -1285,14 +1371,14 @@ export function AgentDetailPage() {
               >
                 {t("agents.detail.statusPage")}
               </Link>
-              {!isLocal ? (
+              {isAdmin ? (
                 <>
                   <Link
                     to={`/admin/agents/${agent.id}/edit`}
                     className="rounded-md border px-3 py-2 text-sm"
                     style={{ borderColor: "var(--border)" }}
                   >
-                    {t("agents.detail.edit")}
+                    {isLocal ? t("agents.health.settings") : t("agents.detail.edit")}
                   </Link>
                   {agent.outdated ? (
                     <button

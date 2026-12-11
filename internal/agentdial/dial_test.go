@@ -76,8 +76,18 @@ func TestMainToAgentHTTPConfigAndResultPull(t *testing.T) {
 		t.Fatal(err)
 	}
 	httpsHealthy := true
+	healthSettings, err := mainStore.UpdateAgentHealthSettings(ctx, agent.ID, models.AgentHealthSettings{
+		AgentHealthConfig: models.AgentHealthConfig{HTTPSURL: "https://example.test/"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctrl.Health = func() *models.AgentHealthSample {
-		return &models.AgentHealthSample{SampledAt: time.Now(), HTTPS: &httpsHealthy}
+		config, err := agentLocal.HealthConfig(ctx)
+		if err != nil || config == nil {
+			return nil
+		}
+		return &models.AgentHealthSample{ConfigRevision: config.Revision, SampledAt: time.Now(), HTTPS: &httpsHealthy}
 	}
 	ctrlCtx, ctrlCancel := context.WithCancel(ctx)
 	defer ctrlCancel()
@@ -126,6 +136,10 @@ func TestMainToAgentHTTPConfigAndResultPull(t *testing.T) {
 
 	if err := w.httpPushConfig(wctx); err != nil {
 		t.Fatalf("push config: %v", err)
+	}
+	health, err := agentLocal.HealthConfig(ctx)
+	if err != nil || health == nil || health.Revision != healthSettings.Revision || health.HTTPSURL != "https://example.test/" {
+		t.Fatalf("health settings did not reach the agent: %#v, %v", health, err)
 	}
 	ver, err := agentLocal.ConfigVersion(ctx)
 	if err != nil || ver < 1 {

@@ -73,7 +73,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 | `/admin/agents` | Inventory (paginated, live ~5s): online/offline, last seen, health summary, version (+ outdated badge); empty CTA “Add agent”; **multi-select + Assign/Detach checks** toolbar for bulk assignment (current page) |
 | `/admin/agents/new` | Name/labels, **control direction** (default main→agent) + control address, enrollment token + direction-aware install snippet |
 | `/admin/agents/:id` | Health: DNS, HTTPS, gateway, and one-hour CPU, RAM, swap, and filesystem trends. Control direction/address, probe address, labels, **editable assigned checks**, **Update** (outdated agents → copy-paste Docker recreate), link to agent status-page settings |
-| `/admin/agents/:id/edit` | Edit metadata / control direction & address / probe address / rotate token |
+| `/admin/agents/:id/edit` | Edit metadata, connectivity, and private health sampling. Health settings link to the applicable rules in Alerts → Rules. The built-in Local agent has health settings only. |
 | `/admin/agents/:id/status-page` | Optional agent-local status page: enable (default off), bind, title, refresh/history allowlist, which of this agent’s checks to show |
 
 ### Incidents

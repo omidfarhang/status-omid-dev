@@ -24,6 +24,8 @@ const sustainedSamples = 5
 
 type Sampler struct {
 	dnsName      string
+	dnsFallback  string
+	discover     bool
 	endpoint     string
 	endpointHost string
 	gateway      string
@@ -31,20 +33,35 @@ type Sampler struct {
 	filesystems  []string
 	client       *http.Client
 	latest       atomic.Pointer[models.AgentHealthSample]
+	revision     string
 }
 
 func FromEnv(getenv func(string) string) (*Sampler, error) {
+	rawPaths := strings.TrimSpace(getenv("STATUS_HEALTH_FILESYSTEMS"))
+	var paths []string
+	if rawPaths != "" {
+		paths = strings.Split(rawPaths, ",")
+	}
+	cfg, err := NormalizeConfig(models.AgentHealthConfig{
+		DNSName: getenv("STATUS_HEALTH_DNS_NAME"), HTTPSURL: getenv("STATUS_HEALTH_HTTPS_URL"),
+		Gateway: getenv("STATUS_HEALTH_GATEWAY"), Scope: getenv("STATUS_HEALTH_SCOPE"), Filesystems: paths,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return NewSampler(cfg), nil
+}
+
+func NewSampler(cfg models.AgentHealthConfig) *Sampler {
+	if cfg.DNSName == "" && cfg.HTTPSURL == "" && cfg.Scope == "" {
+		return nil
+	}
 	sampler := &Sampler{
-		dnsName:  strings.TrimSpace(getenv("STATUS_HEALTH_DNS_NAME")),
-		endpoint: strings.TrimSpace(getenv("STATUS_HEALTH_HTTPS_URL")),
-		gateway:  strings.TrimSpace(getenv("STATUS_HEALTH_GATEWAY")),
-		scope:    strings.TrimSpace(getenv("STATUS_HEALTH_SCOPE")),
+		dnsName: cfg.DNSName, endpoint: cfg.HTTPSURL, gateway: cfg.Gateway, scope: cfg.Scope,
+		filesystems: cfg.Filesystems, revision: cfg.Revision,
 	}
 	if sampler.endpoint != "" {
-		endpoint, err := url.Parse(sampler.endpoint)
-		if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil {
-			return nil, fmt.Errorf("STATUS_HEALTH_HTTPS_URL must be an HTTPS URL without user info")
-		}
+		endpoint, _ := url.Parse(sampler.endpoint)
 		transport := http.DefaultTransport.(*http.Transport).Clone()
 		sampler.endpointHost = endpoint.Host
 		transport.DisableKeepAlives = true
@@ -53,42 +70,57 @@ func FromEnv(getenv func(string) string) (*Sampler, error) {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}
 	}
-	if sampler.dnsName != "" && (net.ParseIP(sampler.dnsName) != nil || strings.Trim(sampler.dnsName, ".") == "" || strings.ContainsAny(sampler.dnsName, " /:")) {
-		return nil, fmt.Errorf("STATUS_HEALTH_DNS_NAME must be a hostname")
+	return sampler
+}
+
+func NormalizeConfig(cfg models.AgentHealthConfig) (models.AgentHealthConfig, error) {
+	cfg.DNSName = strings.TrimSpace(cfg.DNSName)
+	cfg.DNSResolver = strings.TrimSpace(cfg.DNSResolver)
+	if cfg.DNSResolver != "" {
+		if _, err := netip.ParseAddr(cfg.DNSResolver); err != nil {
+			return cfg, fmt.Errorf("health DNS resolver must be an IP address")
+		}
 	}
-	if sampler.gateway != "" {
-		addr, err := netip.ParseAddr(sampler.gateway)
+	cfg.HTTPSURL = strings.TrimSpace(cfg.HTTPSURL)
+	cfg.Gateway = strings.TrimSpace(cfg.Gateway)
+	cfg.Scope = strings.TrimSpace(cfg.Scope)
+	if cfg.HTTPSURL != "" {
+		endpoint, err := url.Parse(cfg.HTTPSURL)
+		if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil ||
+			len(endpoint.Host) > 256 || len(cfg.HTTPSURL) > 2048 {
+			return cfg, fmt.Errorf("health endpoint must be an HTTPS URL without user info")
+		}
+	}
+	if cfg.DNSName != "" && (len(cfg.DNSName) > 253 || net.ParseIP(cfg.DNSName) != nil || strings.Trim(cfg.DNSName, ".") == "" ||
+		strings.ContainsAny(cfg.DNSName, " /:") || strings.ContainsFunc(cfg.DNSName, unicode.IsControl)) {
+		return cfg, fmt.Errorf("health DNS target must be a hostname")
+	}
+	if cfg.Gateway != "" {
+		addr, err := netip.ParseAddr(cfg.Gateway)
 		if err != nil || !addr.Is4() {
-			return nil, fmt.Errorf("STATUS_HEALTH_GATEWAY must be an IPv4 address")
-		}
-		if sampler.dnsName == "" && sampler.endpoint == "" {
-			return nil, fmt.Errorf("STATUS_HEALTH_GATEWAY requires a DNS or HTTPS health check")
+			return cfg, fmt.Errorf("health gateway must be an IPv4 address")
 		}
 	}
-	if sampler.scope != "" && sampler.scope != "host" && sampler.scope != "container" {
-		return nil, fmt.Errorf("STATUS_HEALTH_SCOPE must be host or container")
+	if cfg.Scope != "" && cfg.Scope != "host" && cfg.Scope != "container" {
+		return cfg, fmt.Errorf("health resource scope must be host or container")
 	}
-	if raw := strings.TrimSpace(getenv("STATUS_HEALTH_FILESYSTEMS")); raw != "" {
-		paths := strings.Split(raw, ",")
-		if sampler.scope == "" || len(paths) > models.AgentHealthMaxDisks {
-			return nil, fmt.Errorf("STATUS_HEALTH_FILESYSTEMS requires a scope and at most %d paths", models.AgentHealthMaxDisks)
+	if len(cfg.Filesystems) > 0 && (cfg.Scope == "" || len(cfg.Filesystems) > models.AgentHealthMaxDisks) {
+		return cfg, fmt.Errorf("health filesystems require a resource scope and at most %d paths", models.AgentHealthMaxDisks)
+	}
+	paths := make([]string, 0, len(cfg.Filesystems))
+	seen := make(map[string]bool)
+	for _, entry := range cfg.Filesystems {
+		dir := path.Clean(strings.TrimSpace(entry))
+		if !strings.HasPrefix(dir, "/") || len(dir) > 256 || strings.ContainsFunc(dir, unicode.IsControl) {
+			return cfg, fmt.Errorf("health filesystems must use absolute paths")
 		}
-		seen := make(map[string]bool)
-		for _, entry := range paths {
-			dir := path.Clean(strings.TrimSpace(entry))
-			if !strings.HasPrefix(dir, "/") || len(dir) > 256 || strings.ContainsFunc(dir, unicode.IsControl) {
-				return nil, fmt.Errorf("STATUS_HEALTH_FILESYSTEMS must list absolute paths")
-			}
-			if !seen[dir] {
-				sampler.filesystems = append(sampler.filesystems, dir)
-				seen[dir] = true
-			}
+		if !seen[dir] {
+			paths = append(paths, dir)
+			seen[dir] = true
 		}
 	}
-	if sampler.dnsName == "" && sampler.endpoint == "" && sampler.scope == "" {
-		return nil, nil
-	}
-	return sampler, nil
+	cfg.Filesystems = paths
+	return cfg, nil
 }
 
 func (s *Sampler) Latest() *models.AgentHealthSample {
@@ -127,6 +159,21 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 	sample := &models.AgentHealthSample{
 		SampledAt: now.UTC(), Scope: s.scope, DNSName: s.dnsName,
 		HTTPSHost: s.endpointHost, GatewayAddress: s.gateway,
+		ConfigRevision: s.revision,
+	}
+	resolver := net.DefaultResolver
+	if s.discover {
+		servers, gateway := systemNetwork()
+		if len(servers) == 0 && s.dnsFallback != "" {
+			servers = []string{s.dnsFallback}
+			resolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(s.dnsFallback, "53"))
+			}}
+		}
+		sample.DNSResolvers = servers
+		if gateway != "" {
+			sample.GatewayAddress = gateway
+		}
 	}
 	for _, dir := range s.filesystems {
 		if disk, ok := filesystemUsage(dir); ok {
@@ -151,9 +198,9 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 		sample.CPU = cpuState.observe(now, cpu >= 20, cpuOK)
 		sample.CPUPercent, sample.RAM, sample.Swap = resourceUsage(s.scope, group, now, cpuUsage)
 	}
-	if s.dnsName != "" {
+	if s.dnsName != "" && (!s.discover || len(sample.DNSResolvers) > 0) {
 		probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
-		addresses, err := net.DefaultResolver.LookupIPAddr(probeCtx, s.dnsName)
+		addresses, err := resolver.LookupIP(probeCtx, "ip4", s.dnsName)
 		cancel()
 		result := err == nil && len(addresses) > 0
 		sample.DNS = &result
@@ -162,8 +209,8 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 		result := s.httpsOK(ctx)
 		sample.HTTPS = &result
 	}
-	if s.gateway != "" {
-		cfg, _ := json.Marshal(probes.ICMPConfig{Host: s.gateway, Count: 1})
+	if sample.GatewayAddress != "" {
+		cfg, _ := json.Marshal(probes.ICMPConfig{Host: sample.GatewayAddress, Count: 1})
 		probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 		result := (probes.ICMPRunner{}).Run(probeCtx, string(cfg), probeTimeout).OK
 		cancel()

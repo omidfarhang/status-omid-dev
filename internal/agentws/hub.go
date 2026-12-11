@@ -125,6 +125,7 @@ func (c *Conn) sendSnapshot(ctx context.Context, force bool) error {
 		ConfigVersion: snap.ConfigVersion,
 		Checks:        snap.Checks,
 		StatusPage:    &sp,
+		HealthConfig:  snap.HealthConfig,
 	}
 	if err := c.writeLocked(ctx, msg); err != nil {
 		return err

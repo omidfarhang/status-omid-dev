@@ -27,7 +27,7 @@ func TestPendingAckPrune(t *testing.T) {
 		TimeoutMs:   1000,
 		CreatedAt:   time.Now().UTC(),
 	}}
-	if err := st.ApplySnapshot(ctx, 3, checks, models.DefaultAgentStatusPageConfig()); err != nil {
+	if err := st.ApplySnapshot(ctx, 3, checks, models.DefaultAgentStatusPageConfig(), nil); err != nil {
 		t.Fatal(err)
 	}
 	ver, err := st.ConfigVersion(ctx)

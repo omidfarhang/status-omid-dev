@@ -28,7 +28,7 @@ func TestTickPersistsResultAndReschedules(t *testing.T) {
 		Retries:     0,
 		CreatedAt:   time.Now().UTC(),
 	}
-	if err := st.ApplySnapshot(ctx, 1, []models.Check{check}, models.DefaultAgentStatusPageConfig()); err != nil {
+	if err := st.ApplySnapshot(ctx, 1, []models.Check{check}, models.DefaultAgentStatusPageConfig(), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -84,7 +84,7 @@ func TestReloadDropsRemovedChecks(t *testing.T) {
 		{ID: 1, Name: "a", Type: models.CheckTypeTCP, ConfigJSON: `{"host":"127.0.0.1","port":9}`, IntervalSec: 30, TimeoutMs: 200},
 		{ID: 2, Name: "b", Type: models.CheckTypeTCP, ConfigJSON: `{"host":"127.0.0.1","port":9}`, IntervalSec: 30, TimeoutMs: 200},
 	}
-	if err := st.ApplySnapshot(ctx, 1, checks, models.DefaultAgentStatusPageConfig()); err != nil {
+	if err := st.ApplySnapshot(ctx, 1, checks, models.DefaultAgentStatusPageConfig(), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -96,7 +96,7 @@ func TestReloadDropsRemovedChecks(t *testing.T) {
 	}
 	r.mu.Unlock()
 
-	if err := st.ApplySnapshot(ctx, 2, checks[:1], models.DefaultAgentStatusPageConfig()); err != nil {
+	if err := st.ApplySnapshot(ctx, 2, checks[:1], models.DefaultAgentStatusPageConfig(), nil); err != nil {
 		t.Fatal(err)
 	}
 	r.reload(ctx)
@@ -134,7 +134,7 @@ func TestWakeReloadsAssignments(t *testing.T) {
 	if err := st.ApplySnapshot(ctx, 1, []models.Check{{
 		ID: 5, Name: "late", Type: models.CheckTypeTCP,
 		ConfigJSON: `{"host":"127.0.0.1","port":9}`, IntervalSec: 60, TimeoutMs: 200,
-	}}, models.DefaultAgentStatusPageConfig()); err != nil {
+	}}, models.DefaultAgentStatusPageConfig(), nil); err != nil {
 		t.Fatal(err)
 	}
 	r.Wake()

@@ -146,6 +146,8 @@ func (s *Server) NewRouter() http.Handler {
 				r.Put("/agents/{id}/assignments", s.HandlePutAgentAssignments)
 				r.Post("/agents/{id}/rotate-token", s.HandleRotateAgentToken)
 				r.Put("/agents/{id}/status-page", s.HandlePutAgentStatusPage)
+				r.Get("/agents/{id}/health-settings", s.HandleGetAgentHealthSettings)
+				r.Put("/agents/{id}/health-settings", s.HandlePutAgentHealthSettings)
 				r.Delete("/agents/{id}", s.HandleDeleteAgent)
 
 				r.Post("/assignments", s.HandleBulkAssignments)

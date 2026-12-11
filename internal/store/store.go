@@ -725,6 +725,7 @@ type AgentConfigSnapshot struct {
 	ConfigVersion int64                        `json:"config_version"`
 	Checks        []models.Check               `json:"checks"`
 	StatusPage    models.AgentStatusPageConfig `json:"status_page"`
+	HealthConfig  *models.AgentHealthConfig    `json:"health_config,omitempty"`
 }
 
 // AgentConfigSnapshot returns config_version plus assigned checks for an agent.
@@ -756,10 +757,20 @@ func (s *Store) AgentConfigSnapshot(ctx context.Context, agentID int64) (*AgentC
 		return nil, err
 	}
 	resolved := s.resolveAgentStatusPage(ctx, *sp)
+	settings, err := s.GetAgentHealthSettings(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	var health *models.AgentHealthConfig
+	if settings != nil {
+		health = &settings.AgentHealthConfig
+		health.DefaultHTTPSURL = resolved.MainPublicURL
+	}
 	return &AgentConfigSnapshot{
 		ConfigVersion: a.ConfigVersion,
 		Checks:        checks,
 		StatusPage:    resolved,
+		HealthConfig:  health,
 	}, nil
 }
 

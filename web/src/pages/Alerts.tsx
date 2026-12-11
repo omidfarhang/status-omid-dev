@@ -1,14 +1,14 @@
 import { FormEvent, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, Navigate, NavLink, Route, Routes, useOutletContext } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useOutletContext, useSearchParams } from "react-router-dom";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
-import { api, type AlertChannel, type AlertEvent, type AlertRule } from "@/lib/api";
+import { api, type Agent, type AlertChannel, type AlertEvent, type AlertRule } from "@/lib/api";
 
 const field = "mt-1 w-full rounded-md border px-3 py-2";
 const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
-const TRIGGER_IDS = ["down", "minor", "recovery", "ssl_warn", "ssl_crit"] as const;
+const TRIGGER_IDS = ["down", "minor", "recovery", "ssl_warn", "ssl_crit", "agent_health"] as const;
 
 type HeaderRow = { key: string; value: string };
 
@@ -26,6 +26,8 @@ function triggerLabelKey(id: string): string {
       return "alerts.triggers.sslWarn";
     case "ssl_crit":
       return "alerts.triggers.sslCrit";
+    case "agent_health":
+      return "alerts.triggers.agentHealth";
     case "test":
       return "alerts.triggers.test";
     default:
@@ -876,17 +878,21 @@ function ChannelForm({
 function RulesPage() {
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<AdminCtx>();
+  const [params] = useSearchParams();
+  const agentParam = Number(params.get("agent_id"));
+  const agentId = Number.isSafeInteger(agentParam) && agentParam > 0 ? agentParam : undefined;
   const [rules, setRules] = useState<AlertRule[] | null>(null);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [channels, setChannels] = useState<AlertChannel[]>([]);
+  const [agents, setAgents] = useState<Agent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<AlertRule | "new" | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const reload = useCallback(() => {
     Promise.all([
-      api.listAlertRules({ limit: ADMIN_PAGE_SIZE, offset }),
+      api.listAlertRules({ limit: ADMIN_PAGE_SIZE, offset, agent_id: agentId }),
       api.listAlertChannels(),
     ])
       .then(([r, c]) => {
@@ -896,19 +902,25 @@ function RulesPage() {
         setError(null);
       })
       .catch((e: Error) => setError(e.message));
-  }, [offset]);
+  }, [offset, agentId]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
+  useEffect(() => {
+    api.listAgents().then((page) => setAgents(page.items)).catch((err: Error) => setError(err.message));
+  }, []);
+
   const channelById = new Map(channels.map((c) => [c.id, c]));
+  const agentName = (id: number) => agents.find((agent) => agent.id === id)?.name ?? `#${id}`;
 
   async function toggleEnabled(rule: AlertRule) {
     if (!isAdmin) return;
     setTogglingId(rule.id);
     try {
       await api.updateAlertRule(rule.id, {
+        agent_id: rule.agent_id,
         name: rule.name,
         triggers: rule.triggers ?? [],
         channel_ids: rule.channel_ids ?? [],
@@ -942,11 +954,21 @@ function RulesPage() {
         }
       />
       <AlertsNav />
+      {agentId && (
+        <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
+          {t("alerts.agentRulesFilter", { name: agentName(agentId) })}{" "}
+          <Link to="/admin/alerts/rules" onClick={() => { setOffset(0); setEditing(null); }} className="underline-offset-2 hover:underline">
+            {t("alerts.allRules")}
+          </Link>
+        </p>
+      )}
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       {isAdmin && editing === "new" ? (
         <RuleForm
-          key="new"
+          key={agentId ?? "new"}
           channels={channels}
+          agents={agents}
+          defaultAgentId={agentId}
           onSaved={async () => {
             setEditing(null);
             reload();
@@ -958,6 +980,7 @@ function RulesPage() {
         <RuleForm
           key={editing.id}
           channels={channels}
+          agents={agents}
           initial={editing}
           onSaved={async () => {
             setEditing(null);
@@ -1024,7 +1047,9 @@ function RulesPage() {
                     ))}
                   </div>
                   <div className="text-xs" style={{ color: "var(--fg-muted)" }}>
-                    {t("alerts.cooldownLabel", { value: formatCooldown(rule.cooldown_sec) })} ·{" "}
+                    {rule.triggers?.includes("agent_health")
+                      ? rule.agent_id ? agentName(rule.agent_id) : t("alerts.allAgents")
+                      : t("alerts.cooldownLabel", { value: formatCooldown(rule.cooldown_sec) })} ·{" "}
                     {channelLabels.length
                       ? channelLabels.join(", ")
                       : t("alerts.noChannelsSelected")}
@@ -1080,11 +1105,15 @@ function RulesPage() {
 
 function RuleForm({
   channels,
+  agents,
+  defaultAgentId,
   initial,
   onSaved,
   onCancel,
 }: {
   channels: AlertChannel[];
+  agents: Agent[];
+  defaultAgentId?: number;
   initial?: AlertRule;
   onSaved: () => Promise<void>;
   onCancel: () => void;
@@ -1092,15 +1121,21 @@ function RuleForm({
   const { t } = useTranslation();
   const editing = Boolean(initial);
   const [name, setName] = useState(initial?.name ?? "");
-  const [triggers, setTriggers] = useState<string[]>(initial?.triggers ?? ["down", "recovery"]);
+  const [triggers, setTriggers] = useState<string[]>(initial?.triggers ?? (defaultAgentId ? ["agent_health"] : ["down", "recovery"]));
+  const [agentId, setAgentId] = useState(initial?.agent_id ?? defaultAgentId);
   const [channelIds, setChannelIds] = useState<number[]>(initial?.channel_ids ?? []);
   const [cooldown, setCooldown] = useState(initial?.cooldown_sec ?? 300);
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const healthRule = triggers.includes("agent_health");
 
   function toggleTrigger(id: string) {
-    setTriggers((prev) => (prev.includes(id) ? prev.filter((tr) => tr !== id) : [...prev, id]));
+    setTriggers((prev) => {
+      if (prev.includes(id)) return prev.filter((trigger) => trigger !== id);
+      if (id === "agent_health") return [id];
+      return [...prev.filter((trigger) => trigger !== "agent_health"), id];
+    });
   }
   function toggleChannel(id: number) {
     setChannelIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -1122,6 +1157,7 @@ function RuleForm({
         return;
       }
       const body = {
+        agent_id: healthRule ? agentId : undefined,
         name,
         triggers,
         channel_ids: channelIds,
@@ -1168,6 +1204,17 @@ function RuleForm({
           ))}
         </div>
       </fieldset>
+      {healthRule && (
+        <label className="block text-sm">
+          {t("alerts.agentScope")}
+          <select className={field} style={fieldStyle} value={agentId ?? ""} onChange={(event) => setAgentId(Number(event.target.value) || undefined)}>
+            <option value="">{t("alerts.allAgents")}</option>
+            {agentId && !agents.some((agent) => agent.id === agentId) && <option value={agentId}>#{agentId}</option>}
+            {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+          </select>
+          <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>{t("alerts.agentRuleHint")}</span>
+        </label>
+      )}
       <fieldset>
         <legend className="text-sm font-medium">{t("alerts.channelsLabel")}</legend>
         {channels.length === 0 ? (
@@ -1192,7 +1239,7 @@ function RuleForm({
           </div>
         )}
       </fieldset>
-      <label className="block text-sm">
+      {!healthRule && <label className="block text-sm">
         {t("alerts.cooldownSecondsLabel")}
         <input
           type="number"
@@ -1202,7 +1249,7 @@ function RuleForm({
           value={cooldown}
           onChange={(e) => setCooldown(Number(e.target.value))}
         />
-      </label>
+      </label>}
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         {t("alerts.enabled")}

@@ -110,20 +110,7 @@ func main() {
 	// All replicas serve HTTP + agent WebSocket/HTTP (agent→main inbound).
 	go ha.RunLeader(ctx, sqlDB, haOpts, tracker, func(leadCtx context.Context) {
 		go local.Start(leadCtx)
-		if health != nil {
-			go func() {
-				id, err := dataStore.LocalAgentID(leadCtx)
-				if err != nil {
-					log.Printf("local agent health: %v", err)
-					return
-				}
-				health.Run(leadCtx, func(sample *models.AgentHealthSample) {
-					if err := dataStore.ApplyAgentReport(leadCtx, id, "builtin", nil, nil, sample); err != nil && leadCtx.Err() == nil {
-						log.Printf("local agent health: %v", err)
-					}
-				})
-			}()
-		}
+		go runLocalHealth(leadCtx, dataStore, health)
 		go dialer.Start(leadCtx)
 		go scheduler.StartOfflineSweeper(leadCtx, dataStore, eng)
 		go scheduler.StartAgentHealth(leadCtx, dispatcher, cfg.AgentHealthChannelIDs)
@@ -174,5 +161,41 @@ func main() {
 	defer shutdownCancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("shutdown: %v", err)
+	}
+}
+
+func runLocalHealth(ctx context.Context, dataStore *store.Store, fallback *agenthealth.Sampler) {
+	id, err := dataStore.LocalAgentID(ctx)
+	if err != nil {
+		log.Printf("local agent health: %v", err)
+		return
+	}
+	controller := agenthealth.Controller{
+		Context: ctx, Fallback: fallback, DefaultHTTPSURL: "https://www.google.com/",
+		Publish: func(sampleCtx context.Context, sample *models.AgentHealthSample) {
+			if err := dataStore.ApplyAgentReport(sampleCtx, id, "builtin", nil, nil, sample); err != nil && sampleCtx.Err() == nil {
+				log.Printf("local agent health: %v", err)
+			}
+		},
+	}
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		settings, err := dataStore.GetAgentHealthSettings(ctx, id)
+		if err == nil {
+			var config *models.AgentHealthConfig
+			if settings != nil {
+				config = &settings.AgentHealthConfig
+			}
+			err = controller.Apply(config)
+		}
+		if err != nil && ctx.Err() == nil {
+			log.Printf("local agent health settings: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }

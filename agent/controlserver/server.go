@@ -41,8 +41,9 @@ type Server struct {
 	Capabilities []string
 	Health       func() *models.AgentHealthSample
 
-	OnConfig     func()
-	OnStatusPage func(models.AgentStatusPageConfig)
+	OnConfig       func()
+	OnStatusPage   func(models.AgentStatusPageConfig)
+	OnHealthConfig func(*models.AgentHealthConfig)
 
 	// RateLimit and RateWindow override the default per-IP control HTTP limits when > 0.
 	RateLimit  int
@@ -265,7 +266,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
 		return
 	}
-	if err := s.applySnapshot(r.Context(), snap.ConfigVersion, snap.Checks, snap.StatusPage); err != nil {
+	if err := s.applySnapshot(r.Context(), snap.ConfigVersion, snap.Checks, snap.StatusPage, snap.HealthConfig); err != nil {
 		http.Error(w, `{"error":"apply failed"}`, http.StatusInternalServerError)
 		return
 	}
@@ -417,7 +418,7 @@ func (s *Server) handleWSMessage(ctx context.Context, data []byte) error {
 		if msg.StatusPage != nil {
 			sp = *msg.StatusPage
 		}
-		return s.applySnapshot(ctx, msg.ConfigVersion, checks, sp)
+		return s.applySnapshot(ctx, msg.ConfigVersion, checks, sp, msg.HealthConfig)
 	case agentws.TypeConfigUpdated, agentws.TypePing:
 		return nil
 	case agentws.TypeAck:
@@ -427,12 +428,15 @@ func (s *Server) handleWSMessage(ctx context.Context, data []byte) error {
 	}
 }
 
-func (s *Server) applySnapshot(ctx context.Context, version int64, checks []models.Check, sp models.AgentStatusPageConfig) error {
+func (s *Server) applySnapshot(ctx context.Context, version int64, checks []models.Check, sp models.AgentStatusPageConfig, healthConfig *models.AgentHealthConfig) error {
 	if checks == nil {
 		checks = []models.Check{}
 	}
-	if err := s.Store.ApplySnapshot(ctx, version, checks, sp); err != nil {
+	if err := s.Store.ApplySnapshot(ctx, version, checks, sp, healthConfig); err != nil {
 		return err
+	}
+	if s.OnHealthConfig != nil {
+		s.OnHealthConfig(healthConfig)
 	}
 	if s.OnStatusPage != nil {
 		s.OnStatusPage(sp)

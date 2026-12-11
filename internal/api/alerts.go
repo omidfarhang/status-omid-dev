@@ -22,6 +22,7 @@ type alertChannelWriteRequest struct {
 }
 
 type alertRuleWriteRequest struct {
+	AgentID     *int64   `json:"agent_id"`
 	Name        string   `json:"name"`
 	Triggers    []string `json:"triggers"`
 	ChannelIDs  []int64  `json:"channel_ids"`
@@ -288,6 +289,9 @@ func parseAlertDedupeKey(key string) (trigger string, checkID *int64) {
 	if trigger == "test" {
 		return trigger, nil
 	}
+	if trigger == models.TriggerAgentHealth {
+		return trigger, nil
+	}
 	if len(parts) < 2 {
 		return trigger, nil
 	}
@@ -302,7 +306,16 @@ func parseAlertDedupeKey(key string) (trigger string, checkID *int64) {
 // Optional limit/offset paginate; omit limit for the full set.
 func (s *Server) HandleListAlertRules(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePageParams(r)
-	list, total, err := s.Store.ListAlertRules(r.Context(), store.ListAlertRulesFilter{Limit: limit, Offset: offset})
+	filter := store.ListAlertRulesFilter{Limit: limit, Offset: offset}
+	if raw := r.URL.Query().Get("agent_id"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			writeError(w, http.StatusBadRequest, "invalid agent id")
+			return
+		}
+		filter.AgentID = &id
+	}
+	list, total, err := s.Store.ListAlertRules(r.Context(), filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list rules")
 		return
@@ -322,6 +335,7 @@ func (s *Server) HandleCreateAlertRule(w http.ResponseWriter, r *http.Request) {
 		enabled = *req.Enabled
 	}
 	rule, err := s.Store.CreateAlertRule(r.Context(), store.CreateAlertRuleInput{
+		AgentID:     req.AgentID,
 		Name:        req.Name,
 		Triggers:    req.Triggers,
 		ChannelIDs:  req.ChannelIDs,
@@ -371,6 +385,7 @@ func (s *Server) HandleUpdateAlertRule(w http.ResponseWriter, r *http.Request) {
 		enabled = *req.Enabled
 	}
 	rule, err := s.Store.UpdateAlertRule(r.Context(), id, store.UpdateAlertRuleInput{
+		AgentID:     req.AgentID,
 		Name:        req.Name,
 		Triggers:    req.Triggers,
 		ChannelIDs:  req.ChannelIDs,

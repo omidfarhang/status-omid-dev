@@ -5,7 +5,23 @@ import "time"
 const AgentHealthFreshness = 2 * time.Minute
 const AgentHealthMaxDisks = 16
 
+type AgentHealthConfig struct {
+	DNSName         string   `json:"dns_name"`
+	DNSResolver     string   `json:"dns_resolver,omitempty"`
+	HTTPSURL        string   `json:"https_url"`
+	Gateway         string   `json:"gateway"`
+	Scope           string   `json:"scope"`
+	Filesystems     []string `json:"filesystems"`
+	Revision        string   `json:"revision,omitempty"`
+	DefaultHTTPSURL string   `json:"default_https_url,omitempty"`
+}
+
+type AgentHealthSettings struct {
+	AgentHealthConfig
+}
+
 type AgentHealthSample struct {
+	ConfigRevision string            `json:"config_revision,omitempty"`
 	SampledAt      time.Time         `json:"sampled_at"`
 	DNS            *bool             `json:"dns,omitempty"`
 	HTTPS          *bool             `json:"https,omitempty"`
@@ -20,6 +36,7 @@ type AgentHealthSample struct {
 	RAM            *AgentHealthUsage `json:"ram,omitempty"`
 	Swap           *AgentHealthUsage `json:"swap,omitempty"`
 	DNSName        string            `json:"dns_name,omitempty"`
+	DNSResolvers   []string          `json:"dns_resolvers,omitempty"`
 	HTTPSHost      string            `json:"https_host,omitempty"`
 	GatewayAddress string            `json:"gateway_address,omitempty"`
 }

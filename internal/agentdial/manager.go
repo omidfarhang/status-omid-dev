@@ -429,6 +429,7 @@ func (w *worker) pushSnapshotWS(ctx context.Context, conn *websocket.Conn) error
 		ConfigVersion: snap.ConfigVersion,
 		Checks:        snap.Checks,
 		StatusPage:    &sp,
+		HealthConfig:  snap.HealthConfig,
 	}
 	return w.writeWS(ctx, conn, msg)
 }

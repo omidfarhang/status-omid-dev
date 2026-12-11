@@ -43,7 +43,7 @@ func main() {
 	}
 	retention := store.ParseRetention(os.Getenv("STATUS_RETENTION"))
 	labels := parseLabelsEnv(os.Getenv("STATUS_LABELS"))
-	health, err := agenthealth.FromEnv(os.Getenv)
+	legacyHealth, err := agenthealth.FromEnv(os.Getenv)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -84,8 +84,18 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	health := &agenthealth.Controller{Context: ctx, Fallback: legacyHealth, DefaultHTTPSURL: baseURL}
+	onHealthConfig := func(config *models.AgentHealthConfig) {
+		if err := health.Apply(config); err != nil {
+			log.Printf("agent health: %v", err)
+		}
+	}
+	cachedHealth, err := st.HealthConfig(ctx)
+	if err != nil {
+		log.Printf("agent health cache: %v", err)
+	}
+	onHealthConfig(cachedHealth)
 	go rn.Start(ctx)
-	go health.Run(ctx, nil)
 
 	if controlListen != "" {
 		srv, err := controlserver.New(controlListen, token, version.Version, st)
@@ -94,6 +104,7 @@ func main() {
 		}
 		srv.Retention = retention
 		srv.Health = health.Latest
+		srv.OnHealthConfig = onHealthConfig
 		if len(labels) > 0 {
 			srv.Labels = labels
 		}
@@ -109,6 +120,7 @@ func main() {
 		}
 		cl.Retention = retention
 		cl.Health = health.Latest
+		cl.OnHealthConfig = onHealthConfig
 		if len(labels) > 0 {
 			cl.Labels = labels
 		}

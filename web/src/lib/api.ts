@@ -388,10 +388,19 @@ export type Overview = {
 export type AgentControlDirection = "main_to_agent" | "agent_to_main";
 
 export type AgentHealthUsage = { used_bytes: number; total_bytes?: number };
+export type AgentHealthSettings = {
+  dns_name: string;
+  dns_resolver?: string;
+  https_url: string;
+  gateway: string;
+  scope: "" | "host" | "container";
+  filesystems: string[];
+};
 export type AgentHealthSample = {
   sampled_at: string;
   dns?: boolean;
   dns_name?: string;
+  dns_resolvers?: string[];
   https?: boolean;
   https_host?: string;
   gateway?: boolean;
@@ -578,6 +587,7 @@ export type AlertChannel = {
 
 export type AlertRule = {
   id: number;
+  agent_id?: number;
   name: string;
   triggers: string[];
   channel_ids: number[];
@@ -883,6 +893,13 @@ export const api = {
     return request<Page<Agent>>(`/api/agents${qs ? `?${qs}` : ""}`);
   },
   getAgent: (id: number, health = false) => request<Agent>(`/api/agents/${id}${health ? "?health=1" : ""}`),
+  getAgentHealthSettings: (id: number) =>
+    request<AgentHealthSettings | null>(`/api/agents/${id}/health-settings`),
+  updateAgentHealthSettings: (id: number, settings: AgentHealthSettings) =>
+    request<AgentHealthSettings>(`/api/agents/${id}/health-settings`, {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    }),
   createAgent: (body: AgentInput) =>
     request<Agent>("/api/agents", { method: "POST", body: JSON.stringify(body) }),
   updateAgent: (id: number, body: AgentInput) =>
@@ -953,14 +970,16 @@ export const api = {
     request<{ status: string; detail?: string }>(`/api/alerts/channels/${id}/test`, {
       method: "POST",
     }),
-  listAlertRules: (params?: { limit?: number; offset?: number }) => {
+  listAlertRules: (params?: { limit?: number; offset?: number; agent_id?: number }) => {
     const q = new URLSearchParams();
+    if (params?.agent_id != null) q.set("agent_id", String(params.agent_id));
     if (params?.limit != null) q.set("limit", String(params.limit));
     if (params?.offset != null) q.set("offset", String(params.offset));
     const qs = q.toString();
     return request<Page<AlertRule>>(`/api/alerts/rules${qs ? `?${qs}` : ""}`);
   },
   createAlertRule: (body: {
+    agent_id?: number;
     name: string;
     triggers: string[];
     channel_ids: number[];
@@ -970,6 +989,7 @@ export const api = {
   updateAlertRule: (
     id: number,
     body: {
+      agent_id?: number;
       name: string;
       triggers: string[];
       channel_ids: number[];

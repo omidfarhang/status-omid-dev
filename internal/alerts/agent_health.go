@@ -10,7 +10,12 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
-func (d *Dispatcher) NotifyAgentHealth(ctx context.Context, event store.AgentHealthEvent, channelIDs []int64) error {
+type AgentHealthDestination struct {
+	ChannelID int64
+	RuleID    *int64
+}
+
+func (d *Dispatcher) NotifyAgentHealth(ctx context.Context, event store.AgentHealthEvent, destinations []AgentHealthDestination) error {
 	trigger := models.TriggerDown
 	if event.Phase == "recovery" {
 		trigger = models.TriggerRecovery
@@ -31,9 +36,10 @@ func (d *Dispatcher) NotifyAgentHealth(ctx context.Context, event store.AgentHea
 			"condition": event.Condition, "episode": event.Episode, "summary": event.Summary, "text": subject,
 		},
 	}
-	for _, channelID := range channelIDs {
+	for _, destination := range destinations {
+		channelID := destination.ChannelID
 		key := fmt.Sprintf("agent_health:%d:%s:%s:%d", event.AgentID, event.Episode, event.Phase, channelID)
-		inserted, err := d.Store.TryInsertAgentHealthDelivery(ctx, key, channelID)
+		inserted, err := d.Store.TryInsertAgentHealthDelivery(ctx, key, channelID, destination.RuleID)
 		if err != nil {
 			return err
 		}

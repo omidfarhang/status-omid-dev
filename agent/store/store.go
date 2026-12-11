@@ -20,6 +20,7 @@ import (
 const (
 	metaConfigVersion = "config_version"
 	metaStatusPage    = "status_page"
+	metaHealthConfig  = "health_config"
 	// DefaultRetention is how long acked results are kept locally.
 	DefaultRetention = 24 * time.Hour
 	// MinRetention is the architecture floor (≥24h for multi-hour main outages).
@@ -135,7 +136,7 @@ func (s *Store) ConfigVersion(ctx context.Context) (int64, error) {
 }
 
 // ApplySnapshot replaces assigned checks, stores config_version, and caches status page settings.
-func (s *Store) ApplySnapshot(ctx context.Context, version int64, checks []models.Check, statusPage models.AgentStatusPageConfig) error {
+func (s *Store) ApplySnapshot(ctx context.Context, version int64, checks []models.Check, statusPage models.AgentStatusPageConfig, healthConfig *models.AgentHealthConfig) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -172,7 +173,33 @@ func (s *Store) ApplySnapshot(ctx context.Context, version int64, checks []model
 	`, metaStatusPage, string(spPayload)); err != nil {
 		return err
 	}
+	payload, err := json.Marshal(healthConfig)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO config_meta (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value
+	`, metaHealthConfig, string(payload)); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+func (s *Store) HealthConfig(ctx context.Context) (*models.AgentHealthConfig, error) {
+	var raw string
+	err := s.DB.QueryRowContext(ctx, `SELECT value FROM config_meta WHERE key = ?`, metaHealthConfig).Scan(&raw)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var config *models.AgentHealthConfig
+	if err := json.Unmarshal([]byte(raw), &config); err != nil {
+		return nil, err
+	}
+	return config, nil
 }
 
 // StatusPageConfig returns the cached agent-local status page settings (disabled default).

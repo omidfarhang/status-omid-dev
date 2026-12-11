@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,6 +30,7 @@ type UpdateAlertChannelInput struct {
 
 // CreateAlertRuleInput creates an alert rule.
 type CreateAlertRuleInput struct {
+	AgentID     *int64
 	Name        string
 	Triggers    []string
 	ChannelIDs  []int64
@@ -38,6 +40,7 @@ type CreateAlertRuleInput struct {
 
 // UpdateAlertRuleInput updates an alert rule.
 type UpdateAlertRuleInput struct {
+	AgentID     *int64
 	Name        string
 	Triggers    []string
 	ChannelIDs  []int64
@@ -386,20 +389,30 @@ func (s *Store) DeleteAlertChannel(ctx context.Context, id int64) error {
 // ListAlertRules returns all rules.
 // ListAlertRulesFilter pages the rules list.
 type ListAlertRulesFilter struct {
-	Limit  int
-	Offset int
+	Limit           int
+	Offset          int
+	AgentID         *int64
+	AgentHealthOnly bool
 }
 
 func (s *Store) ListAlertRules(ctx context.Context, f ListAlertRulesFilter) ([]models.AlertRule, int, error) {
 	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
+	where := ""
+	args := []any{}
+	if f.AgentHealthOnly || f.AgentID != nil {
+		where = ` WHERE triggers_json = '["agent_health"]'`
+		if f.AgentID != nil {
+			where += ` AND (agent_id = ? OR agent_id IS NULL)`
+			args = append(args, *f.AgentID)
+		}
+	}
 	var total int
-	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alert_rules`).Scan(&total); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alert_rules`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	q := `
-		SELECT id, name, triggers_json, channel_ids_json, cooldown_sec, enabled, created_at
-		FROM alert_rules ORDER BY id`
-	args := []any{}
+		SELECT id, name, triggers_json, channel_ids_json, cooldown_sec, enabled, created_at, agent_id
+		FROM alert_rules` + where + ` ORDER BY id`
 	q, args = appendLimitOffset(q, args, f.Limit, f.Offset)
 	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -426,7 +439,7 @@ func (s *Store) ListAlertRules(ctx context.Context, f ListAlertRulesFilter) ([]m
 // GetAlertRule returns a rule by id.
 func (s *Store) GetAlertRule(ctx context.Context, id int64) (*models.AlertRule, error) {
 	row := s.DB.QueryRowContext(ctx, `
-		SELECT id, name, triggers_json, channel_ids_json, cooldown_sec, enabled, created_at
+		SELECT id, name, triggers_json, channel_ids_json, cooldown_sec, enabled, created_at, agent_id
 		FROM alert_rules WHERE id = ?
 	`, id)
 	r, err := scanAlertRule(row)
@@ -443,7 +456,7 @@ func scanAlertRule(row scannable) (models.AlertRule, error) {
 	var r models.AlertRule
 	var enabled int
 	var created string
-	if err := row.Scan(&r.ID, &r.Name, &r.TriggersJSON, &r.ChannelIDsJSON, &r.CooldownSec, &enabled, &created); err != nil {
+	if err := row.Scan(&r.ID, &r.Name, &r.TriggersJSON, &r.ChannelIDsJSON, &r.CooldownSec, &enabled, &created, &r.AgentID); err != nil {
 		return r, err
 	}
 	r.Enabled = enabled == 1
@@ -463,16 +476,19 @@ func scanAlertRule(row scannable) (models.AlertRule, error) {
 	return r, nil
 }
 
-func encodeRuleJSON(triggers []string, channelIDs []int64) (string, string, error) {
+func encodeRuleJSON(triggers []string, channelIDs []int64, agentID *int64) (string, string, error) {
 	if triggers == nil {
 		triggers = []string{}
 	}
 	if channelIDs == nil {
 		channelIDs = []int64{}
 	}
+	if (agentID != nil || slices.Contains(triggers, models.TriggerAgentHealth)) && (len(triggers) != 1 || triggers[0] != models.TriggerAgentHealth) {
+		return "", "", fmt.Errorf("agent health must be the only trigger in an agent health rule")
+	}
 	for _, t := range triggers {
 		switch t {
-		case models.TriggerDown, models.TriggerMinor, models.TriggerRecovery, models.TriggerSSLWarn, models.TriggerSSLCrit:
+		case models.TriggerDown, models.TriggerMinor, models.TriggerRecovery, models.TriggerSSLWarn, models.TriggerSSLCrit, models.TriggerAgentHealth:
 		default:
 			return "", "", fmt.Errorf("unknown trigger %q", t)
 		}
@@ -490,7 +506,7 @@ func encodeRuleJSON(triggers []string, channelIDs []int64) (string, string, erro
 
 // CreateAlertRule inserts a rule.
 func (s *Store) CreateAlertRule(ctx context.Context, in CreateAlertRuleInput) (*models.AlertRule, error) {
-	tj, cj, err := encodeRuleJSON(in.Triggers, in.ChannelIDs)
+	tj, cj, err := encodeRuleJSON(in.Triggers, in.ChannelIDs, in.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -504,9 +520,9 @@ func (s *Store) CreateAlertRule(ctx context.Context, in CreateAlertRuleInput) (*
 	}
 	// Default enabled=true when creating if not explicitly false — callers set Enabled.
 	id, err := s.DB.ExecInsertID(ctx, `
-		INSERT INTO alert_rules (name, triggers_json, channel_ids_json, cooldown_sec, enabled)
-		VALUES (?, ?, ?, ?, ?)
-	`, strings.TrimSpace(in.Name), tj, cj, cooldown, enabled)
+		INSERT INTO alert_rules (name, triggers_json, channel_ids_json, cooldown_sec, enabled, agent_id)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, strings.TrimSpace(in.Name), tj, cj, cooldown, enabled, in.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -518,7 +534,7 @@ func (s *Store) UpdateAlertRule(ctx context.Context, id int64, in UpdateAlertRul
 	if _, err := s.GetAlertRule(ctx, id); err != nil {
 		return nil, err
 	}
-	tj, cj, err := encodeRuleJSON(in.Triggers, in.ChannelIDs)
+	tj, cj, err := encodeRuleJSON(in.Triggers, in.ChannelIDs, in.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -531,9 +547,9 @@ func (s *Store) UpdateAlertRule(ctx context.Context, id int64, in UpdateAlertRul
 		enabled = 1
 	}
 	_, err = s.DB.ExecContext(ctx, `
-		UPDATE alert_rules SET name = ?, triggers_json = ?, channel_ids_json = ?, cooldown_sec = ?, enabled = ?
+		UPDATE alert_rules SET name = ?, triggers_json = ?, channel_ids_json = ?, cooldown_sec = ?, enabled = ?, agent_id = ?
 		WHERE id = ?
-	`, strings.TrimSpace(in.Name), tj, cj, cooldown, enabled, id)
+	`, strings.TrimSpace(in.Name), tj, cj, cooldown, enabled, in.AgentID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -672,12 +688,12 @@ func (s *Store) TryInsertAlertEvent(ctx context.Context, dedupeKey string, ruleI
 	return n > 0, nil
 }
 
-func (s *Store) TryInsertAgentHealthDelivery(ctx context.Context, dedupeKey string, channelID int64) (bool, error) {
+func (s *Store) TryInsertAgentHealthDelivery(ctx context.Context, dedupeKey string, channelID int64, ruleID *int64) (bool, error) {
 	res, err := s.DB.ExecContext(ctx, `
-		INSERT INTO alert_events (dedupe_key, channel_id, status)
-		SELECT ?, id, 'pending' FROM alert_channels WHERE id = ?
+		INSERT INTO alert_events (dedupe_key, channel_id, status, rule_id)
+		SELECT ?, id, 'pending', (SELECT id FROM alert_rules WHERE id = ?) FROM alert_channels WHERE id = ?
 		ON CONFLICT (dedupe_key) DO NOTHING
-	`, dedupeKey, channelID)
+	`, dedupeKey, ruleID, channelID)
 	if err != nil {
 		return false, err
 	}

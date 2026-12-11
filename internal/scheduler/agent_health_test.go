@@ -38,11 +38,18 @@ func TestAgentHealthEpisodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rule, err := st.CreateAlertRule(ctx, store.CreateAlertRuleInput{
+		Name: "Edge health", Triggers: []string{models.TriggerAgentHealth}, AgentID: &agent.ID,
+		ChannelIDs: []int64{channel.ID, channel.ID}, Enabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC()
 	sweep := func(at time.Time) {
 		t.Helper()
 		// Reconstruct the dispatcher to verify deduplication lives in the database.
-		if err := sweepAgentHealth(ctx, &alerts.Dispatcher{Store: st}, []int64{channel.ID, channel.ID}, at); err != nil {
+		if err := sweepAgentHealth(ctx, &alerts.Dispatcher{Store: st}, nil, at); err != nil {
 			t.Fatal(err)
 		}
 		for len(inbox) > 0 {
@@ -102,7 +109,7 @@ func TestAgentHealthEpisodes(t *testing.T) {
 		t.Fatalf("expected six delivery records: %v, %v", events, err)
 	}
 	for _, event := range events {
-		if event.RuleID != nil || event.Status != "sent" {
+		if event.RuleID == nil || *event.RuleID != rule.ID || event.Status != "sent" {
 			t.Fatalf("unexpected delivery record: %#v", event)
 		}
 	}

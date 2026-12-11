@@ -76,8 +76,10 @@ func TestHandleWSConfigAndAck(t *testing.T) {
 	}
 
 	var configHits, statusHits atomic.Int32
+	var healthRevision string
 	c.OnConfig = func() { configHits.Add(1) }
 	c.OnStatusPage = func(models.AgentStatusPageConfig) { statusHits.Add(1) }
+	c.OnHealthConfig = func(config *models.AgentHealthConfig) { healthRevision = config.Revision }
 
 	sp := models.DefaultAgentStatusPageConfig()
 	sp.Enabled = true
@@ -96,7 +98,8 @@ func TestHandleWSConfigAndAck(t *testing.T) {
 			ID: 7, Name: "tcp", Type: models.CheckTypeTCP,
 			ConfigJSON: `{"host":"127.0.0.1","port":9}`, IntervalSec: 30, TimeoutMs: 500,
 		}},
-		StatusPage: &sp,
+		StatusPage:   &sp,
+		HealthConfig: &models.AgentHealthConfig{Scope: "container", Filesystems: []string{"/data"}, Revision: "test-health"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +109,10 @@ func TestHandleWSConfigAndAck(t *testing.T) {
 	}
 	if configHits.Load() != 1 || statusHits.Load() != 1 {
 		t.Fatalf("callbacks config=%d status=%d", configHits.Load(), statusHits.Load())
+	}
+	health, err := st.HealthConfig(ctx)
+	if err != nil || health == nil || health.Revision != healthRevision || health.Scope != "container" {
+		t.Fatalf("health config=%#v callback revision=%q err=%v", health, healthRevision, err)
 	}
 	ver, err := st.ConfigVersion(ctx)
 	if err != nil || ver != 4 {
@@ -133,7 +140,7 @@ func TestHTTPConfigRefreshesCachedPublicURL(t *testing.T) {
 	ctx := context.Background()
 	st := openAgentStore(t)
 	page := models.DefaultAgentStatusPageConfig()
-	if err := st.ApplySnapshot(ctx, 1, nil, page); err != nil {
+	if err := st.ApplySnapshot(ctx, 1, nil, page, nil); err != nil {
 		t.Fatal(err)
 	}
 	page.MainPublicURL = "https://public.example"

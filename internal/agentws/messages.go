@@ -31,6 +31,7 @@ type Message struct {
 	ConfigVersion int64                         `json:"config_version,omitempty"`
 	Checks        []models.Check                `json:"checks,omitempty"`
 	StatusPage    *models.AgentStatusPageConfig `json:"status_page,omitempty"`
+	HealthConfig  *models.AgentHealthConfig     `json:"health_config,omitempty"`
 
 	// single result (agent → main)
 	ID        string     `json:"id,omitempty"`

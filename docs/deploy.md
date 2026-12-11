@@ -469,21 +469,23 @@ Environment: `STATUS_TOKEN`, plus either `STATUS_CONTROL_LISTEN` (main→agent; 
 
 ### Private agent health alerts
 
-On main, set `STATUS_AGENT_HEALTH_CHANNEL_IDS` to the comma-separated IDs of existing alert channels (see the authenticated `GET /api/alerts/channels` endpoint). Leave it unset to disable these notifications. Use the same IDs on every HA replica. Each destination should be private. Agent health alerts appear in Alerts → History and do not affect public status or check incidents.
+In Admin → Agents, open an agent and choose **Edit** (or **Health settings** for Local). Save the settings to enable health sampling. To receive notifications, use the settings shortcut or go to **Alerts → Rules** and create an **Agent health failure and recovery** rule for one agent or all agents. Select the existing channels you want to notify. Agent health alerts appear in Alerts → History and do not affect public status or check incidents.
 
-Main sends a stopped-reporting alert after 60 seconds without contact, evaluated every 15 seconds. It sends a recovery when contact resumes. Agents that have never connected do not alert, and main cannot detect its own outage. The built-in local agent can send the optional health samples below by setting the same sample variables on main.
+Main sends a stopped-reporting alert after 60 seconds without contact, evaluated every 15 seconds. It sends a recovery when contact resumes. Agents that have never connected do not alert, and main cannot detect its own outage.
 
-Upgrade main before enabling the following options on remote agents. Configure them in `.env.agent` for Compose or pass them to the agent process directly. The agent samples every 30 seconds from the same environment as its regular probes:
+Upgrade main and the agents to a build that supports managed health settings. Once saved, settings sync through the normal agent connection; changing them needs no restart. The agent samples every 30 seconds from the same environment as its regular probes:
 
 | Setting | What it measures |
 |---------|------------------|
-| `STATUS_HEALTH_DNS_NAME` | Resolves a known hostname using the default resolver. Use a stable DNS record outside local hosts-file overrides. |
-| `STATUS_HEALTH_HTTPS_URL` | Sends an HTTPS GET to a known endpoint, requiring a 2xx response and valid TLS. Redirects are not followed. Use a stable endpoint without credentials. A hostname-based URL can also fail when DNS is down. |
-| `STATUS_HEALTH_GATEWAY` | Optional IPv4 gateway to ping. Its result is included with DNS or HTTPS failures for diagnosis; it never opens its own alert. |
-| `STATUS_HEALTH_SCOPE` | Set to `host` for a native Linux process or `container` for a Linux container. Memory and CPU use the corresponding Linux pressure stall information (PSI); container pressure requires readable cgroup v2 metrics. Memory alerts at 10% stall time and CPU at 20%, using the one-minute average for five consecutive samples. |
-| `STATUS_HEALTH_FILESYSTEMS` | With a scope set, list up to 16 absolute paths separated by commas (e.g. `/data,/`). Each monitored path alerts with less than 10% space available to an unprivileged process. Container paths refer to mounts visible inside the container. |
+| Default DNS resolver | Uses the same system lookup path as ICMP hostname probes and reports the resolver addresses detected in the agent's environment. The test hostname defaults to `www.google.com`. If resolver discovery fails, enter a fallback resolver IP. |
+| Outbound HTTPS | Defaults to the agent's HTTPS address for Main (or Main's public URL for main→agent) and `https://www.google.com/` for Local. Supply an HTTPS URL if Main has no HTTPS address or you want a different target. Requires a 2xx response and valid TLS; does not follow redirects. |
+| Gateway ping | Pings the detected IPv4 default gateway on Linux, or the configured fallback when discovery fails. Its result is included with DNS or HTTPS failures for diagnosis; it never opens its own alert. |
+| Resource scope | Select Host for a native Linux process or Container for a Linux container. Memory and CPU use Linux pressure stall information (PSI); container pressure requires readable cgroup v2 metrics. Memory alerts at 10% stall time and CPU at 20%, using the one-minute average for five consecutive samples. |
+| Filesystems | With a scope selected, list up to 16 absolute paths separated by commas (e.g. `/data,/`). Each monitored path alerts with less than 10% space available to an unprivileged process. Container paths refer to mounts visible inside the container. |
 
-Main sends one failure and one recovery per agent condition and channel for each episode. Missing, unsupported, or stale metrics leave the previous episode open until a healthy sample arrives. Check alert rules and check mute windows apply to checks only; agent health destinations are set separately.
+If your Compose deployment used health environment variables, copy those settings into the admin UI before recreating the containers with the updated Compose files. You can then remove the old variables from `.env.agent` and `.env`. Previously saved per-agent channel selections in the admin UI are migrated to alert rules.
+
+Main sends one failure and one recovery per agent condition and channel for each episode. Missing, unsupported, or stale metrics leave the previous episode open until a healthy sample arrives. Check alert rules and check mute windows apply to checks only.
 
 Health sampling also feeds the authenticated Agents pages, even when no alert channels are selected. The inventory highlights conditions that need attention. Each agent detail shows the last probe results and one hour of CPU, RAM, swap, and selected filesystem trends. Host CPU is shown as a share of total CPU capacity. Container CPU is shown relative to one core and may exceed 100%; container RAM and swap use readable cgroup v2 counters. Older agents may report only probe and alert states until upgraded.
 

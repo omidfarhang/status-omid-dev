@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"net/netip"
 	"strings"
 	"time"
 	"unicode"
@@ -33,6 +34,17 @@ func (s *Store) ApplyAgentReport(ctx context.Context, id int64, version string, 
 			return nil
 		}
 	}
+	if len(sample.DNSResolvers) > 3 {
+		return nil
+	}
+	for _, resolver := range sample.DNSResolvers {
+		if len(resolver) > 256 {
+			return nil
+		}
+		if _, err := netip.ParseAddr(resolver); err != nil || strings.ContainsFunc(resolver, unicode.IsControl) {
+			return nil
+		}
+	}
 	sampledAt := sample.SampledAt.UnixMilli()
 	payload, err := json.Marshal(sample)
 	if err != nil {
@@ -46,7 +58,8 @@ func (s *Store) ApplyAgentReport(ctx context.Context, id int64, version string, 
 	result, err := tx.ExecContext(ctx, `
 		UPDATE agents SET health_sampled_at = ?, health_json = ?
 		WHERE id = ? AND (health_sampled_at IS NULL OR health_sampled_at < ?)
-	`, sampledAt, string(payload), id, sampledAt)
+		  AND COALESCE(health_config_revision, '') = ?
+	`, sampledAt, string(payload), id, sampledAt, sample.ConfigRevision)
 	if err != nil {
 		return err
 	}
@@ -148,11 +161,12 @@ type AgentHealthTarget struct {
 	Local    bool
 	LastSeen *time.Time
 	Sample   models.AgentHealthSample
+	Settings *models.AgentHealthSettings
 }
 
 func (s *Store) AgentHealthTargets(ctx context.Context, since time.Time) ([]AgentHealthTarget, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, name, slug, last_seen, CASE WHEN health_sampled_at >= ? THEN health_json END
+		SELECT id, name, slug, last_seen, CASE WHEN health_sampled_at >= ? THEN health_json END, health_settings_json
 		FROM agents WHERE last_seen IS NOT NULL
 	`, since.UnixMilli())
 	if err != nil {
@@ -162,11 +176,15 @@ func (s *Store) AgentHealthTargets(ctx context.Context, since time.Time) ([]Agen
 	var targets []AgentHealthTarget
 	for rows.Next() {
 		var target AgentHealthTarget
-		var slug, lastSeen, payload sql.NullString
-		if err := rows.Scan(&target.ID, &target.Name, &slug, &lastSeen, &payload); err != nil {
+		var slug, lastSeen, payload, settings sql.NullString
+		if err := rows.Scan(&target.ID, &target.Name, &slug, &lastSeen, &payload, &settings); err != nil {
 			return nil, err
 		}
 		target.Local = slug.String == "local"
+		target.Settings, err = decodeAgentHealthSettings(settings)
+		if err != nil {
+			return nil, err
+		}
 		target.LastSeen, err = nullTime(lastSeen)
 		if err != nil {
 			return nil, err

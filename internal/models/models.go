@@ -114,11 +114,12 @@ func SensitiveWebhookHeader(name string) bool {
 
 // Alert rule triggers.
 const (
-	TriggerDown     = "down"
-	TriggerMinor    = "minor"
-	TriggerRecovery = "recovery"
-	TriggerSSLWarn  = "ssl_warn"
-	TriggerSSLCrit  = "ssl_crit"
+	TriggerDown        = "down"
+	TriggerMinor       = "minor"
+	TriggerRecovery    = "recovery"
+	TriggerSSLWarn     = "ssl_warn"
+	TriggerSSLCrit     = "ssl_crit"
+	TriggerAgentHealth = "agent_health"
 )
 
 // User roles.
@@ -400,6 +401,7 @@ type AlertChannel struct {
 
 // AlertRule maps triggers to channels with a cooldown.
 type AlertRule struct {
+	AgentID        *int64    `json:"agent_id,omitempty"`
 	ID             int64     `json:"id"`
 	Name           string    `json:"name"`
 	Triggers       []string  `json:"triggers"`

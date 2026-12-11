@@ -8,12 +8,10 @@ import (
 
 	"github.com/omidfarhang/status-omid-dev/internal/alerts"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
+	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
 func StartAgentHealth(ctx context.Context, dispatcher *alerts.Dispatcher, channelIDs []int64) {
-	if len(channelIDs) == 0 {
-		return
-	}
 	ticker := time.NewTicker(OfflineSweepInterval)
 	defer ticker.Stop()
 	for {
@@ -34,7 +32,34 @@ func sweepAgentHealth(ctx context.Context, dispatcher *alerts.Dispatcher, channe
 	if err != nil {
 		return err
 	}
+	rules, _, err := st.ListAlertRules(ctx, store.ListAlertRulesFilter{AgentHealthOnly: true})
+	if err != nil {
+		return err
+	}
+	destinations := make(map[int64][]alerts.AgentHealthDestination, len(targets))
 	for _, target := range targets {
+		var selected []alerts.AgentHealthDestination
+		matched := false
+		for _, rule := range rules {
+			if rule.AgentID != nil && *rule.AgentID != target.ID {
+				continue
+			}
+			matched = true
+			if rule.Enabled {
+				for _, channelID := range rule.ChannelIDs {
+					selected = append(selected, alerts.AgentHealthDestination{ChannelID: channelID, RuleID: &rule.ID})
+				}
+			}
+		}
+		if !matched && target.Settings == nil {
+			for _, channelID := range channelIDs {
+				selected = append(selected, alerts.AgentHealthDestination{ChannelID: channelID})
+			}
+		}
+		destinations[target.ID] = selected
+		if len(selected) == 0 {
+			continue
+		}
 		observe := func(condition string, failed bool, down, recovery string) error {
 			summary := recovery
 			if failed {
@@ -94,7 +119,11 @@ func sweepAgentHealth(ctx context.Context, dispatcher *alerts.Dispatcher, channe
 		return err
 	}
 	for _, event := range events {
-		if err := dispatcher.NotifyAgentHealth(ctx, event, channelIDs); err != nil {
+		selected := destinations[event.AgentID]
+		if len(selected) == 0 {
+			continue
+		}
+		if err := dispatcher.NotifyAgentHealth(ctx, event, selected); err != nil {
 			return err
 		}
 		if err := st.FinishAgentHealthEvent(ctx, event); err != nil {

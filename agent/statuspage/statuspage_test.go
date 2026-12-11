@@ -54,7 +54,7 @@ func TestStatusPageServesReadOnly(t *testing.T) {
 		Blurb:      "local view",
 		CheckIDs:   []int64{1},
 	}
-	if err := st.ApplySnapshot(ctx, 1, checks, cfg); err != nil {
+	if err := st.ApplySnapshot(ctx, 1, checks, cfg, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.InsertResult(ctx, store.Result{
@@ -147,7 +147,7 @@ func TestDisabledStatusPageStartsFromCachedPublicURL(t *testing.T) {
 	cfg := models.DefaultAgentStatusPageConfig()
 	cfg.ListenAddr = "127.0.0.1:0"
 	cfg.MainPublicURL = "https://main.example"
-	if err := st.ApplySnapshot(ctx, 1, nil, cfg); err != nil {
+	if err := st.ApplySnapshot(ctx, 1, nil, cfg, nil); err != nil {
 		t.Fatal(err)
 	}
 	cached, err := st.StatusPageConfig(ctx)
