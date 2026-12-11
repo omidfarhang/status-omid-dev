@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-12
+
 ### Added
 
 - Configure the number of consecutive DNS and outbound HTTPS failures required before an agent health alert.
