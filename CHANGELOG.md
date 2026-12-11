@@ -7,10 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-12
+
 ### Added
 
 - Configure private agent health and resource sampling in the admin UI, with automatic DNS resolver, outbound HTTPS, and gateway targets.
 - Route agent health failures and recoveries through Alert Rules, with a shortcut from each agent's Health settings.
+
+### Changed
+
+- Remove legacy health settings from the agent Compose file and example environment files.
 
 ## [1.6.0] - 2026-12-12
 
