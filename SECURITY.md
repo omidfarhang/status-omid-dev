@@ -47,7 +47,7 @@ Out of scope (unless there is a clear product bug):
 - OIDC: ensure the IdP sets `email_verified` for accounts you expect to link to existing local users; unverified emails are not used for account linking
 - Agent-local status page: on Docker use listen `0.0.0.0:8090` with host publish `127.0.0.1:8090:8090` (loopback-only on the host); on bare metal prefer `127.0.0.1:8090` behind a TLS proxy
 - For main→agent control: prefer Docker host publish `127.0.0.1:8091:8091` with `STATUS_CONTROL_LISTEN=0.0.0.0:8091` inside the container (or bare-metal `127.0.0.1:8091`) behind a TLS reverse proxy, and set `control_address` to `https://…`; the control HTTP plane is rate-limited per IP
-- Restrict who can create checks that hit internal network targets (admin-only in 1.6.3)
+- Restrict who can create checks that hit internal network targets (admin-only in 1.6.4)
 
 ## Dependency monitoring
 

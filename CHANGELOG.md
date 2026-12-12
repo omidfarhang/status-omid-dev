@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-12
+
 ### Added
 
 - Add public status history at `/history` and `/s/{slug}/history`, with calendar pagination and shareable date links.
