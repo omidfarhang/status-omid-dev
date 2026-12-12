@@ -34,6 +34,27 @@
     "agentStatusPage": "Status page",
     "incident": "Incident #{{id}}"
   },
+  "incidentDescription": {
+    "label": "Public description",
+    "hint": "Appears above the public incident timeline. Clear the field and save to remove it.",
+    "save": "Save description",
+    "saving": "Saving…",
+    "saved": "Description saved.",
+    "saveFailed": "Could not save the description."
+  },
+  "incidentUpdates": {
+    "timeline": "Timeline",
+    "empty": "No updates.",
+    "post": "Post update",
+    "edit": "Edit update",
+    "add": "Add update",
+    "status": "Status",
+    "message": "Message",
+    "placeholder": "Optional note for the public timeline",
+    "saveFailed": "Could not save the update.",
+    "deleteConfirm": "Delete this update from the public timeline?",
+    "deleteFailed": "Could not delete the update."
+  },
   "locale": {
     "label": "Language",
     "en": "English",

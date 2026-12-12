@@ -143,6 +143,46 @@ func TestMuteIncidentsAlertsUptimeAPI(t *testing.T) {
 		t.Fatalf("update status=%q", upd.Status)
 	}
 
+	updatePath := "/api/incidents/" + itoa(incs[0].ID) + "/updates/"
+	mutateUpdate := func(method, path, payload string, wantStatus int) *httptest.ResponseRecorder {
+		t.Helper()
+		request := httptest.NewRequest(method, path, bytes.NewBufferString(payload))
+		addSession(request, cookie)
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, request)
+		if response.Code != wantStatus {
+			t.Fatalf("%s %s: status=%d, want %d: %s", method, path, response.Code, wantStatus, response.Body)
+		}
+		return response
+	}
+	const editPayload = `{"status":"resolved","message":" Service restored. "}`
+	mutateUpdate(http.MethodPut, "/api/incidents/"+itoa(incs[0].ID+1)+"/updates/"+itoa(upd.ID), editPayload, http.StatusNotFound)
+	editedResponse := mutateUpdate(http.MethodPut, updatePath+itoa(upd.ID), editPayload, http.StatusOK)
+	var edited models.IncidentUpdate
+	if err := json.Unmarshal(editedResponse.Body.Bytes(), &edited); err != nil {
+		t.Fatal(err)
+	}
+	if edited.ID != upd.ID || !edited.CreatedAt.Equal(upd.CreatedAt) || edited.Status != models.IncidentUpdateResolved || edited.Message != "Service restored." {
+		t.Fatalf("expected edited update at the original timestamp, got %+v", edited)
+	}
+	timeline, err := st.ListIncidentUpdates(ctx, incs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(timeline) != 2 || !timeline[0].Automatic || timeline[1].Message != edited.Message {
+		t.Fatalf("expected automatic stage and edited update, got %+v", timeline)
+	}
+	mutateUpdate(http.MethodPut, updatePath+itoa(timeline[0].ID), editPayload, http.StatusNotFound)
+	mutateUpdate(http.MethodDelete, updatePath+itoa(timeline[0].ID), "", http.StatusNotFound)
+	mutateUpdate(http.MethodDelete, updatePath+itoa(upd.ID), "", http.StatusNoContent)
+	remaining, err := st.GetIncidentDetail(ctx, incs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if remaining.Status != models.IncidentOpen || len(remaining.Updates) != 1 || remaining.Updates[0].ID != timeline[0].ID {
+		t.Fatalf("expected the open incident and its original automatic stage, got %+v", remaining)
+	}
+
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/overview?window=7d", nil)
 	addSession(req, cookie)

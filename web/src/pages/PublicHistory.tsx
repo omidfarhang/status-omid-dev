@@ -125,6 +125,9 @@ export function IncidentBlock({ incident, historical = false }: { incident: Publ
         {t("public.incidentOpenedAt", { time: formatTime(incident.opened_at) })}
         {incident.resolved_at ? ` · ${t("public.incidentResolvedAt", { time: formatTime(incident.resolved_at) })}` : ""}
       </p>
+      {incident.description ? (
+        <p dir="auto" className="mt-2 whitespace-pre-wrap break-words text-sm">{incident.description}</p>
+      ) : null}
       {incident.summary && incident.updates?.[0]?.message !== incident.summary ? (
         <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>{incident.summary}</p>
       ) : null}

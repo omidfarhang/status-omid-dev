@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router-dom";
+import { Link, useOutletContext, useParams } from "react-router-dom";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import { api, displayedIncidentSeverity, type Agent, type Check, type Incident, type IncidentDetail } from "@/lib/api";
@@ -209,28 +209,26 @@ export function IncidentsListPage() {
   );
 }
 
-function updateStatusLabel(status: string): string {
-  switch (status) {
-    case "investigating":
-      return "Investigating";
-    case "monitoring":
-      return "Monitoring";
-    case "resolved":
-      return "Resolved";
-    default:
-      return status;
-  }
-}
+const incidentUpdateStatuses = ["investigating", "monitoring", "resolved"];
 
 export function IncidentDetailPage() {
-  const { t } = useTranslation();
   const { id } = useParams();
-  const incidentId = Number(id);
+  return <IncidentDetailView key={id} incidentId={Number(id)} />;
+}
+
+function IncidentDetailView({ incidentId }: { incidentId: number }) {
+  const { t } = useTranslation();
+  const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [detail, setDetail] = useState<IncidentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [updateStatus, setUpdateStatus] = useState("monitoring");
   const [updateMessage, setUpdateMessage] = useState("");
-  const [postBusy, setPostBusy] = useState(false);
+  const [editing, setEditing] = useState<{ id: number; status: string; message: string } | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
+  const [descriptionBusy, setDescriptionBusy] = useState(false);
+  const [descriptionFeedback, setDescriptionFeedback] = useState<"saved" | "saveFailed" | null>(null);
 
   useEffect(() => {
     api
@@ -239,20 +237,57 @@ export function IncidentDetailPage() {
       .catch((e: Error) => setError(e.message));
   }, [incidentId]);
 
-  async function onPostUpdate() {
-    setPostBusy(true);
-    setError(null);
+  async function onSaveDescription(description: string) {
+    setDescriptionBusy(true);
+    setDescriptionFeedback(null);
     try {
-      await api.postIncidentUpdate(incidentId, {
-        status: updateStatus,
-        message: updateMessage.trim() || undefined,
-      });
-      setUpdateMessage("");
-      setDetail(await api.getIncident(incidentId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "failed to post update");
+      const saved = await api.putIncidentDescription(incidentId, description);
+      setDetail((current) => current ? { ...current, description: saved.description } : current);
+      setDescriptionDraft(null);
+      setDescriptionFeedback("saved");
+    } catch {
+      setDescriptionFeedback("saveFailed");
     } finally {
-      setPostBusy(false);
+      setDescriptionBusy(false);
+    }
+  }
+
+  async function onSaveUpdate() {
+    setUpdateBusy(true);
+    setUpdateError(null);
+    try {
+      const body = { status: editing?.status ?? updateStatus, message: editing?.message ?? updateMessage };
+      if (editing) {
+        const saved = await api.editIncidentUpdate(incidentId, editing.id, body);
+        setDetail((current) => current ? {
+          ...current, updates: current.updates.map((update) => update.id === saved.id ? saved : update),
+        } : current);
+        setEditing(null);
+      } else {
+        await api.postIncidentUpdate(incidentId, body);
+        setUpdateMessage("");
+        setDetail(await api.getIncident(incidentId));
+      }
+    } catch {
+      setUpdateError(t("incidentUpdates.saveFailed"));
+    } finally {
+      setUpdateBusy(false);
+    }
+  }
+
+  async function onDeleteUpdate(updateId: number) {
+    if (!confirm(t("incidentUpdates.deleteConfirm"))) return;
+    setUpdateBusy(true);
+    setUpdateError(null);
+    try {
+      await api.deleteIncidentUpdate(incidentId, updateId);
+      setDetail((current) => current ? {
+        ...current, updates: current.updates.filter((update) => update.id !== updateId),
+      } : current);
+    } catch {
+      setUpdateError(t("incidentUpdates.deleteFailed"));
+    } finally {
+      setUpdateBusy(false);
     }
   }
 
@@ -261,6 +296,69 @@ export function IncidentDetailPage() {
 
   const field = "mt-1 w-full rounded-md border px-3 py-2 text-sm";
   const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+  const description = descriptionDraft ?? detail.description ?? "";
+  const mutationBusy = updateBusy || descriptionBusy;
+  const secondaryButton = "rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-50";
+  const updateForm = (
+    <form
+      className={editing ? "mt-3 space-y-3" : "mt-4 space-y-3 rounded-2xl border p-4"}
+      style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void onSaveUpdate();
+      }}
+    >
+      <h3 className="text-sm font-semibold">{t(editing ? "incidentUpdates.edit" : "incidentUpdates.post")}</h3>
+      <label className="block text-sm">
+        {t("incidentUpdates.status")}
+        <select
+          className={field}
+          style={fieldStyle}
+          disabled={mutationBusy}
+          value={editing?.status ?? updateStatus}
+          onChange={({ target: { value } }) => editing ? setEditing({ ...editing, status: value }) : setUpdateStatus(value)}
+        >
+          {incidentUpdateStatuses.map((status) => (
+            <option key={status} value={status}>{t(`public.incidentUpdate.${status}`)}</option>
+          ))}
+        </select>
+      </label>
+      <label className="block text-sm">
+        {t("incidentUpdates.message")}
+        <textarea
+          className={field}
+          style={fieldStyle}
+          rows={2}
+          dir="auto"
+          disabled={mutationBusy}
+          value={editing?.message ?? updateMessage}
+          onChange={({ target: { value } }) => editing ? setEditing({ ...editing, message: value }) : setUpdateMessage(value)}
+          placeholder={t("incidentUpdates.placeholder")}
+        />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="submit"
+          disabled={mutationBusy}
+          className="rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+          style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+        >
+          {t(updateBusy ? "common.saving" : editing ? "common.save" : "incidentUpdates.add")}
+        </button>
+        {editing ? (
+          <button
+            type="button"
+            disabled={mutationBusy}
+            className={secondaryButton}
+            style={{ borderColor: "var(--border)" }}
+            onClick={() => { setEditing(null); setUpdateError(null); }}
+          >
+            {t("common.cancel")}
+          </button>
+        ) : null}
+      </div>
+    </form>
+  );
 
   return (
     <div className="space-y-6">
@@ -300,13 +398,62 @@ export function IncidentDetailPage() {
         </Link>
       </div>
 
+      {isAdmin ? (
+        <form
+          className="space-y-3 rounded-2xl border p-4"
+          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onSaveDescription(description.trim());
+          }}
+        >
+          <label className="block text-sm">
+            <span className="font-semibold">{t("incidentDescription.label")}</span>
+            <textarea
+              className={field}
+              style={fieldStyle}
+              rows={3}
+              dir="auto"
+              aria-describedby="incident-description-hint"
+              value={description}
+              disabled={descriptionBusy}
+              onChange={(event) => {
+                setDescriptionDraft(event.target.value);
+                setDescriptionFeedback(null);
+              }}
+            />
+          </label>
+          <p id="incident-description-hint" className="text-sm" style={{ color: "var(--fg-muted)" }}>
+            {t("incidentDescription.hint")}
+          </p>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <button
+              type="submit"
+              disabled={mutationBusy || description.trim() === (detail.description ?? "")}
+              className="rounded-md px-3 py-1.5 font-medium disabled:opacity-50"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+            >
+              {t(descriptionBusy ? "incidentDescription.saving" : "incidentDescription.save")}
+            </button>
+            {descriptionFeedback ? (
+              <span role="status" style={{ color: descriptionFeedback === "saved" ? "var(--ok)" : "var(--danger)" }}>
+                {t(`incidentDescription.${descriptionFeedback}`)}
+              </span>
+            ) : null}
+          </div>
+        </form>
+      ) : detail.description ? (
+        <p dir="auto" className="whitespace-pre-wrap break-words text-sm">{detail.description}</p>
+      ) : null}
+
       <section>
         <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-          Timeline
+          {t("incidentUpdates.timeline")}
         </h2>
+        {updateError ? <p role="alert" className="mt-2 text-sm" style={{ color: "var(--danger)" }}>{updateError}</p> : null}
         {(detail.updates ?? []).length === 0 ? (
           <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
-            No updates.
+            {t("incidentUpdates.empty")}
           </p>
         ) : (
           <ol className="mt-3 space-y-3">
@@ -316,55 +463,51 @@ export function IncidentDetailPage() {
                 className="rounded-xl border px-4 py-3 text-sm"
                 style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
               >
-                <div className="font-medium">{updateStatusLabel(u.status)}{u.severity ? ` · ${t(`incidentSeverity.${u.severity}`)}` : ""}</div>
-                <div style={{ color: "var(--fg-muted)" }}>
-                  {new Date(u.created_at).toLocaleString()}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="font-medium">
+                      {t(`public.incidentUpdate.${u.status}`, { defaultValue: u.status })}
+                      {u.severity ? ` · ${t(`incidentSeverity.${u.severity}`)}` : ""}
+                    </div>
+                    <time dateTime={u.created_at} style={{ color: "var(--fg-muted)" }}>
+                      {new Date(u.created_at).toLocaleString()}
+                    </time>
+                  </div>
+                  {isAdmin && !u.automatic && editing?.id !== u.id ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className={secondaryButton}
+                        style={{ borderColor: "var(--border)" }}
+                        disabled={mutationBusy || editing !== null}
+                        onClick={() => {
+                          setUpdateError(null);
+                          setEditing({ id: u.id, status: u.status, message: u.message ?? "" });
+                        }}
+                      >
+                        {t("common.edit")}
+                      </button>
+                      <button
+                        type="button"
+                        className={secondaryButton}
+                        style={{ borderColor: "var(--border)", color: "var(--danger)" }}
+                        disabled={mutationBusy || editing !== null}
+                        onClick={() => void onDeleteUpdate(u.id)}
+                      >
+                        {t("common.delete")}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
-                {u.message ? <div className="mt-1">{u.message}</div> : null}
+                {editing?.id === u.id && isAdmin ? updateForm : u.message ? (
+                  <div dir="auto" className="mt-1 whitespace-pre-wrap break-words">{u.message}</div>
+                ) : null}
               </li>
             ))}
           </ol>
         )}
 
-        <div
-          className="mt-4 space-y-3 rounded-2xl border p-4"
-          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-        >
-          <h3 className="text-sm font-semibold">Post update</h3>
-          <label className="block text-sm">
-            Status
-            <select
-              className={field}
-              style={fieldStyle}
-              value={updateStatus}
-              onChange={(e) => setUpdateStatus(e.target.value)}
-            >
-              <option value="investigating">Investigating</option>
-              <option value="monitoring">Monitoring</option>
-              <option value="resolved">Resolved</option>
-            </select>
-          </label>
-          <label className="block text-sm">
-            Message
-            <textarea
-              className={field}
-              style={fieldStyle}
-              rows={2}
-              value={updateMessage}
-              onChange={(e) => setUpdateMessage(e.target.value)}
-              placeholder="Optional note for the public timeline"
-            />
-          </label>
-          <button
-            type="button"
-            disabled={postBusy}
-            className="rounded-md px-3 py-1.5 text-sm font-medium"
-            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-            onClick={() => void onPostUpdate()}
-          >
-            {postBusy ? "Posting…" : "Add update"}
-          </button>
-        </div>
+        {isAdmin && !editing ? updateForm : null}
       </section>
     </div>
   );

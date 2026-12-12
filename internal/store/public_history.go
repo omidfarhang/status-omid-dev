@@ -197,7 +197,7 @@ func (s *Store) publicHistoryIncidents(ctx context.Context, checkIDs []int64, st
 	}
 	args = append(args, strings.TrimSuffix(formatTime(start), "Z"), strings.TrimSuffix(formatTime(end), "Z"), includeOpen)
 	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description
 		FROM incidents i JOIN checks c ON c.id = i.check_id
 		WHERE i.check_id IN (%s)
 		  AND ((i.status = 'resolved' AND i.resolved_at >= ? AND i.resolved_at < ?) OR (? AND i.status = 'open'))

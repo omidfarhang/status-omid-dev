@@ -142,6 +142,7 @@ export type PublicIncident = {
   opened_at: string;
   resolved_at?: string | null;
   summary?: string;
+  description?: string;
   updates: IncidentUpdate[];
 };
 
@@ -535,9 +536,13 @@ export type IncidentUpdate = {
   severity?: IncidentSeverity;
   message?: string;
   created_at: string;
+  automatic?: boolean;
 };
 
+type IncidentUpdateInput = { status: string; message?: string };
+
 export type IncidentDetail = Incident & {
+  description?: string;
   updates: IncidentUpdate[];
 };
 
@@ -969,11 +974,23 @@ export const api = {
     return request<Page<Incident>>(`/api/incidents${qs ? `?${qs}` : ""}`);
   },
   getIncident: (id: number) => request<IncidentDetail>(`/api/incidents/${id}`),
-  postIncidentUpdate: (id: number, body: { status: string; message?: string }) =>
+  putIncidentDescription: (id: number, description: string) =>
+    request<{ description: string }>(`/api/incidents/${id}/description`, {
+      method: "PUT",
+      body: JSON.stringify({ description }),
+    }),
+  postIncidentUpdate: (id: number, body: IncidentUpdateInput) =>
     request<IncidentUpdate>(`/api/incidents/${id}/updates`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  editIncidentUpdate: (id: number, updateId: number, body: IncidentUpdateInput) =>
+    request<IncidentUpdate>(`/api/incidents/${id}/updates/${updateId}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deleteIncidentUpdate: (id: number, updateId: number) =>
+    request<void>(`/api/incidents/${id}/updates/${updateId}`, { method: "DELETE" }),
   listAlertChannels: (params?: { limit?: number; offset?: number }) => {
     const q = new URLSearchParams();
     if (params?.limit != null) q.set("limit", String(params.limit));

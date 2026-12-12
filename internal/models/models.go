@@ -368,6 +368,7 @@ type Incident struct {
 	OpenedAt     time.Time  `json:"opened_at"`
 	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
 	Summary      string     `json:"summary,omitempty"`
+	Description  string     `json:"description,omitempty"`
 	// DurationSec is resolved_at-opened_at, or now-opened_at when still open.
 	DurationSec int64 `json:"duration_sec,omitempty"`
 	// ConfirmingAgents are agents that reported failures during the incident window.
@@ -382,6 +383,7 @@ type IncidentUpdate struct {
 	Severity   string    `json:"severity,omitempty"`
 	Message    string    `json:"message,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
+	Automatic  bool      `json:"automatic,omitempty"`
 }
 
 // IncidentDetail is an incident with timeline updates.
@@ -673,6 +675,7 @@ type PublicIncident struct {
 	OpenedAt     time.Time        `json:"opened_at"`
 	ResolvedAt   *time.Time       `json:"resolved_at,omitempty"`
 	Summary      string           `json:"summary,omitempty"`
+	Description  string           `json:"description,omitempty"`
 	Updates      []IncidentUpdate `json:"updates"`
 }
 

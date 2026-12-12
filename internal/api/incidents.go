@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
@@ -102,7 +103,32 @@ func (s *Server) HandleGetIncident(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, detail)
 }
 
-type postIncidentUpdateRequest struct {
+func (s *Server) HandlePutIncidentDescription(w http.ResponseWriter, r *http.Request) {
+	id, err := parseIDParam(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	var req struct {
+		Description *string `json:"description"`
+	}
+	if err := decodeJSON(r, &req); err != nil || req.Description == nil {
+		writeError(w, http.StatusBadRequest, "description is required")
+		return
+	}
+	description, err := s.Store.UpdateIncidentDescription(r.Context(), id, *req.Description)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "incident not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to save incident description")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"description": description})
+}
+
+type incidentUpdateRequest struct {
 	Status  string `json:"status"`
 	Message string `json:"message"`
 }
@@ -114,7 +140,7 @@ func (s *Server) HandlePostIncidentUpdate(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
-	var req postIncidentUpdateRequest
+	var req incidentUpdateRequest
 	if err := decodeJSONAllowEmpty(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json body")
 		return
@@ -129,7 +155,7 @@ func (s *Server) HandlePostIncidentUpdate(w http.ResponseWriter, r *http.Request
 			writeError(w, http.StatusNotFound, "incident not found")
 			return
 		}
-		if strings.Contains(err.Error(), "invalid update status") {
+		if errors.Is(err, store.ErrInvalidIncidentUpdateStatus) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -137,4 +163,55 @@ func (s *Server) HandlePostIncidentUpdate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusCreated, u)
+}
+
+func (s *Server) HandlePutIncidentUpdate(w http.ResponseWriter, r *http.Request) {
+	incidentID, updateID, err := parseIncidentUpdateIDs(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid incident or update id")
+		return
+	}
+	var req incidentUpdateRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	update, err := s.Store.EditIncidentUpdate(r.Context(), incidentID, updateID, req.Status, req.Message)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "editable incident update not found")
+	case errors.Is(err, store.ErrInvalidIncidentUpdateStatus):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "failed to save update")
+	default:
+		writeJSON(w, http.StatusOK, update)
+	}
+}
+
+func (s *Server) HandleDeleteIncidentUpdate(w http.ResponseWriter, r *http.Request) {
+	incidentID, updateID, err := parseIncidentUpdateIDs(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid incident or update id")
+		return
+	}
+	err = s.Store.DeleteIncidentUpdate(r.Context(), incidentID, updateID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "editable incident update not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to delete update")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func parseIncidentUpdateIDs(r *http.Request) (int64, int64, error) {
+	incidentID, err := parseIDParam(r)
+	if err != nil {
+		return 0, 0, err
+	}
+	updateID, err := strconv.ParseInt(chi.URLParam(r, "updateID"), 10, 64)
+	return incidentID, updateID, err
 }

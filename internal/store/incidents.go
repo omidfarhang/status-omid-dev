@@ -86,7 +86,7 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 	listArgs := []any{}
 	where, listArgs = f.incidentsWhere(listArgs)
 	q := `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description
 		` + from + where + ` ORDER BY i.opened_at DESC`
 	q, listArgs = appendLimitOffset(q, listArgs, f.Limit, f.Offset)
 
@@ -141,10 +141,20 @@ func (s *Store) GetIncidentDetail(ctx context.Context, id int64) (*models.Incide
 	return &models.IncidentDetail{Incident: *inc, Updates: updates}, nil
 }
 
+func (s *Store) UpdateIncidentDescription(ctx context.Context, id int64, description string) (string, error) {
+	err := s.DB.QueryRowContext(ctx, `
+		UPDATE incidents SET description = ? WHERE id = ? RETURNING description
+	`, strings.TrimSpace(description), id).Scan(&description)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return description, err
+}
+
 // ListIncidentUpdates returns timeline rows for an incident.
 func (s *Store) ListIncidentUpdates(ctx context.Context, incidentID int64) ([]models.IncidentUpdate, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, incident_id, status, message, created_at, severity
+		SELECT `+incidentUpdateColumns+`
 		FROM incident_updates
 		WHERE incident_id = ?
 		ORDER BY created_at ASC, id ASC
@@ -156,24 +166,29 @@ func (s *Store) ListIncidentUpdates(ctx context.Context, incidentID int64) ([]mo
 
 	var out []models.IncidentUpdate
 	for rows.Next() {
-		var u models.IncidentUpdate
-		var msg, severity sql.NullString
-		var created string
-		if err := rows.Scan(&u.ID, &u.IncidentID, &u.Status, &msg, &created, &severity); err != nil {
-			return nil, err
-		}
-		if msg.Valid {
-			u.Message = msg.String
-		}
-		t, err := parseTime(created)
+		update, err := scanIncidentUpdate(rows)
 		if err != nil {
 			return nil, err
 		}
-		u.CreatedAt = t
-		u.Severity = severity.String
-		out = append(out, u)
+		out = append(out, update)
 	}
 	return out, rows.Err()
+}
+
+const incidentUpdateColumns = "id, incident_id, status, message, created_at, severity, automatic"
+
+func scanIncidentUpdate(row interface{ Scan(...any) error }) (models.IncidentUpdate, error) {
+	var update models.IncidentUpdate
+	var message, severity sql.NullString
+	var created string
+	err := row.Scan(&update.ID, &update.IncidentID, &update.Status, &message, &created, &severity, &update.Automatic)
+	if err != nil {
+		return update, err
+	}
+	update.Message = message.String
+	update.Severity = severity.String
+	update.CreatedAt, err = parseTime(created)
+	return update, err
 }
 
 func enrichIncident(inc *models.Incident, now time.Time) {
@@ -338,7 +353,7 @@ func (s *Store) ApplyCheckEvaluation(ctx context.Context, checkID int64, evaluat
 	}
 	if updateStatus != "" {
 		_, err = tx.ExecContext(ctx, `
-			INSERT INTO incident_updates (incident_id, status, message, severity) VALUES (?, ?, ?, ?)
+			INSERT INTO incident_updates (incident_id, status, message, severity, automatic) VALUES (?, ?, ?, ?, TRUE)
 		`, incidentID, updateStatus, message, updateSeverity)
 		if err != nil {
 			return 0, false, err
@@ -347,44 +362,64 @@ func (s *Store) ApplyCheckEvaluation(ctx context.Context, checkID int64, evaluat
 	return incidentID, opened, tx.Commit()
 }
 
-// CreateIncidentUpdate appends a timeline row. Allowed statuses: investigating, monitoring, resolved.
-func (s *Store) CreateIncidentUpdate(ctx context.Context, incidentID int64, status, message string) (*models.IncidentUpdate, error) {
-	status = strings.ToLower(strings.TrimSpace(status))
+var ErrInvalidIncidentUpdateStatus = errors.New("invalid update status")
+
+func validIncidentUpdateStatus(status string) bool {
 	switch status {
 	case models.IncidentUpdateInvestigating, models.IncidentUpdateMonitoring, models.IncidentUpdateResolved:
+		return true
 	default:
-		return nil, fmt.Errorf("invalid update status %q", status)
+		return false
 	}
-	message = strings.TrimSpace(message)
+}
+
+func (s *Store) CreateIncidentUpdate(ctx context.Context, incidentID int64, status, message string) (*models.IncidentUpdate, error) {
+	status = strings.ToLower(strings.TrimSpace(status))
+	if !validIncidentUpdateStatus(status) {
+		return nil, ErrInvalidIncidentUpdateStatus
+	}
 
 	if _, err := s.GetIncident(ctx, incidentID); err != nil {
 		return nil, err
 	}
 
-	id, err := s.DB.ExecInsertID(ctx, `
+	update, err := scanIncidentUpdate(s.DB.QueryRowContext(ctx, `
 		INSERT INTO incident_updates (incident_id, status, message)
 		VALUES (?, ?, ?)
-	`, incidentID, status, message)
+		RETURNING `+incidentUpdateColumns, incidentID, status, strings.TrimSpace(message)))
 	if err != nil {
 		return nil, err
 	}
+	return &update, nil
+}
 
-	updates, err := s.ListIncidentUpdates(ctx, incidentID)
+func (s *Store) EditIncidentUpdate(ctx context.Context, incidentID, updateID int64, status, message string) (*models.IncidentUpdate, error) {
+	status = strings.ToLower(strings.TrimSpace(status))
+	if !validIncidentUpdateStatus(status) {
+		return nil, ErrInvalidIncidentUpdateStatus
+	}
+	update, err := scanIncidentUpdate(s.DB.QueryRowContext(ctx, `
+		UPDATE incident_updates SET status = ?, message = ?
+		WHERE incident_id = ? AND id = ? AND NOT automatic
+		RETURNING `+incidentUpdateColumns, status, strings.TrimSpace(message), incidentID, updateID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
-	for i := range updates {
-		if updates[i].ID == id {
-			return &updates[i], nil
-		}
+	return &update, nil
+}
+
+func (s *Store) DeleteIncidentUpdate(ctx context.Context, incidentID, updateID int64) error {
+	var deletedID int64
+	err := s.DB.QueryRowContext(ctx, `
+		DELETE FROM incident_updates WHERE incident_id = ? AND id = ? AND NOT automatic RETURNING id
+	`, incidentID, updateID).Scan(&deletedID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
 	}
-	return &models.IncidentUpdate{
-		ID:         id,
-		IncidentID: incidentID,
-		Status:     status,
-		Message:    message,
-		CreatedAt:  time.Now().UTC(),
-	}, nil
+	return err
 }
 
 // EnsureMonitoringUpdate inserts a one-time "monitoring" timeline row for an open incident
@@ -413,6 +448,9 @@ func (s *Store) EnsureMonitoringUpdate(ctx context.Context, checkID int64, messa
 	if message == "" {
 		message = "Still failing; monitoring"
 	}
-	_, err = s.CreateIncidentUpdate(ctx, incidentID, models.IncidentUpdateMonitoring, message)
+	_, err = s.DB.ExecContext(ctx, `
+		INSERT INTO incident_updates (incident_id, status, message, automatic)
+		VALUES (?, ?, ?, TRUE)
+	`, incidentID, models.IncidentUpdateMonitoring, strings.TrimSpace(message))
 	return err
 }

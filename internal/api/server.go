@@ -154,7 +154,10 @@ func (s *Server) NewRouter() http.Handler {
 
 				r.Post("/assignments", s.HandleBulkAssignments)
 
+				r.Put("/incidents/{id}/description", s.HandlePutIncidentDescription)
 				r.Post("/incidents/{id}/updates", s.HandlePostIncidentUpdate)
+				r.Put("/incidents/{id}/updates/{updateID}", s.HandlePutIncidentUpdate)
+				r.Delete("/incidents/{id}/updates/{updateID}", s.HandleDeleteIncidentUpdate)
 
 				r.Post("/alerts/channels", s.HandleCreateAlertChannel)
 				r.Put("/alerts/channels/{id}", s.HandleUpdateAlertChannel)

@@ -288,8 +288,8 @@ func (s *Store) OpenIncident(ctx context.Context, checkID int64, summary string,
 		return nil, err
 	}
 	_, _ = s.DB.ExecContext(ctx, `
-		INSERT INTO incident_updates (incident_id, status, message)
-		VALUES (?, ?, ?)
+		INSERT INTO incident_updates (incident_id, status, message, automatic)
+		VALUES (?, ?, ?, TRUE)
 	`, id, models.IncidentUpdateInvestigating, summary)
 	return s.GetIncident(ctx, id)
 }
@@ -313,8 +313,8 @@ func (s *Store) ResolveOpenIncident(ctx context.Context, checkID int64, at time.
 		return nil, err
 	}
 	_, _ = s.DB.ExecContext(ctx, `
-		INSERT INTO incident_updates (incident_id, status, message)
-		VALUES (?, ?, 'Check recovered')
+		INSERT INTO incident_updates (incident_id, status, message, automatic)
+		VALUES (?, ?, 'Check recovered', TRUE)
 	`, id, models.IncidentUpdateResolved)
 	return s.GetIncident(ctx, id)
 }
@@ -326,11 +326,11 @@ func (s *Store) GetIncident(ctx context.Context, id int64) (*models.Incident, er
 	var summary sql.NullString
 	var checkName sql.NullString
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description
 		FROM incidents i
 		LEFT JOIN checks c ON c.id = i.check_id
 		WHERE i.id = ?
-	`, id).Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary, &inc.Severity, &inc.PeakSeverity)
+	`, id).Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary, &inc.Severity, &inc.PeakSeverity, &inc.Description)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -362,7 +362,7 @@ func (s *Store) ListIncidentsForCheck(ctx context.Context, checkID int64, limit 
 		limit = 20
 	}
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description
 		FROM incidents i
 		LEFT JOIN checks c ON c.id = i.check_id
 		WHERE i.check_id = ?
@@ -382,7 +382,7 @@ func (s *Store) ListRecentIncidents(ctx context.Context, limit int) ([]models.In
 		limit = 10
 	}
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity
+		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description
 		FROM incidents i
 		LEFT JOIN checks c ON c.id = i.check_id
 		ORDER BY i.opened_at DESC
@@ -400,7 +400,7 @@ func scanIncidents(rows *sql.Rows) ([]models.Incident, error) {
 	for rows.Next() {
 		var inc models.Incident
 		var opened, resolved, summary, checkName sql.NullString
-		if err := rows.Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary, &inc.Severity, &inc.PeakSeverity); err != nil {
+		if err := rows.Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary, &inc.Severity, &inc.PeakSeverity, &inc.Description); err != nil {
 			return nil, err
 		}
 		if checkName.Valid {
