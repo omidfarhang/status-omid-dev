@@ -387,6 +387,29 @@ func TestPublicStatusLocationsSingleAgent(t *testing.T) {
 	}
 }
 
+func TestPublicHistoryRoutes(t *testing.T) {
+	handler, _ := newTestServerWithStore(t)
+	for _, test := range []struct {
+		path string
+		code int
+	}{
+		{"/api/public/history?preview=true", http.StatusOK},
+		{"/api/public/history/default?date=2026-06-15", http.StatusOK},
+		{"/api/public/history?offset=7", http.StatusOK},
+		{"/api/public/history?date=2026-02-30", http.StatusBadRequest},
+		{"/api/public/history?offset=-7", http.StatusBadRequest},
+		{"/api/public/history/missing-page", http.StatusNotFound},
+	} {
+		t.Run(test.path, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, test.path, nil))
+			if response.Code != test.code {
+				t.Fatalf("got %d, want %d: %s", response.Code, test.code, response.Body)
+			}
+		})
+	}
+}
+
 func TestMultiStatusPagesAPI(t *testing.T) {
 	// Honor X-Forwarded-Host only from TRUSTED_PROXIES peers (loopback here).
 	h, _ := newTestServerWithCfg(t, config.Config{

@@ -21,11 +21,12 @@ func requestHost(r *http.Request) string {
 
 func parsePublicStatusOpts(r *http.Request) (store.PublicStatusOpts, error) {
 	opts := store.PublicStatusOpts{
-		Interval: r.URL.Query().Get("interval"),
-		Window:   r.URL.Query().Get("window"),
-		Group:    r.URL.Query().Get("group"),
-		Slug:     r.URL.Query().Get("slug"),
-		Host:     requestHost(r),
+		SkipEvents: r.URL.Query().Get("include_events") == "false",
+		Interval:   r.URL.Query().Get("interval"),
+		Window:     r.URL.Query().Get("window"),
+		Group:      r.URL.Query().Get("group"),
+		Slug:       r.URL.Query().Get("slug"),
+		Host:       requestHost(r),
 	}
 	if endRaw := r.URL.Query().Get("end"); endRaw != "" {
 		if unix, err := strconv.ParseInt(endRaw, 10, 64); err == nil {
@@ -39,6 +40,45 @@ func parsePublicStatusOpts(r *http.Request) (store.PublicStatusOpts, error) {
 		}
 	}
 	return opts, nil
+}
+
+func (s *Server) HandlePublicHistory(w http.ResponseWriter, r *http.Request) {
+	if s.Store == nil {
+		writeError(w, http.StatusInternalServerError, "store not configured")
+		return
+	}
+	query := r.URL.Query()
+	opts := store.PublicHistoryOpts{
+		Slug: chi.URLParam(r, "slug"), Host: requestHost(r),
+		Preview: query.Get("preview") == "true",
+	}
+	if date := query.Get("date"); date != "" {
+		parsed, err := time.Parse(time.DateOnly, date)
+		if err != nil || parsed.Year() < 1 {
+			writeError(w, http.StatusBadRequest, "invalid history date")
+			return
+		}
+		opts.Date = parsed
+	}
+	if offset := query.Get("offset"); offset != "" {
+		parsed, err := strconv.Atoi(offset)
+		if err != nil || parsed < 0 || parsed%store.PublicHistoryPageDays != 0 {
+			writeError(w, http.StatusBadRequest, "invalid history offset")
+			return
+		}
+		opts.Offset = parsed
+	}
+	out, err := s.Store.ReadPublicHistory(r.Context(), time.Now(), opts)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "status page not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load status history")
+		return
+	}
+	w.Header().Set("Cache-Control", publicStatusCacheControl)
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) writePublicStatus(w http.ResponseWriter, r *http.Request, opts store.PublicStatusOpts) {

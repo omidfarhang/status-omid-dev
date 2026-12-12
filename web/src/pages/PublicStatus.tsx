@@ -2,24 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { LocaleSwitcher } from "@/components/LocaleSwitcher";
-import { ThemeCycleButton } from "@/components/ThemeCycleButton";
 import {
   api,
   sortStatusWindows,
   statusWindowMs,
   type PublicComponent,
   type PublicDayCell,
-  type PublicIncident,
-  displayedIncidentSeverity,
   type PublicLocation,
   type PublicLocationCheck,
-  type PublicMaintenanceWindow,
   type PublicStatus as PublicStatusData,
   type StatusPageGroup,
 } from "@/lib/api";
-import { useBranding, useDocumentTitle, useFavicon } from "@/lib/branding";
-import { cycleTheme, loadStoredTheme, type Theme } from "@/lib/theme";
+import { useDocumentTitle, useFavicon } from "@/lib/branding";
+import {
+  IncidentBlock, MaintenanceBlock, HistoryDays, PublicStatusHeader, publicHistoryPath, usePublicHistory,
+} from "./PublicHistory";
 
 function overallColor(overall: string): string {
   switch (overall) {
@@ -87,16 +84,6 @@ function parseWindowMs(window: string): number {
   return statusWindowMs(window);
 }
 
-function groupIncidentsByDay(incidents: PublicIncident[], locale: string): { day: string; items: PublicIncident[] }[] {
-  const map = new Map<string, PublicIncident[]>();
-  for (const inc of incidents) {
-    const day = new Date(inc.resolved_at ?? inc.opened_at).toLocaleDateString(locale, { dateStyle: "long" });
-    const list = map.get(day) ?? [];
-    list.push(inc);
-    map.set(day, list);
-  }
-  return [...map.entries()].map(([day, items]) => ({ day, items }));
-}
 
 function HistoryStrip({
   cells,
@@ -279,63 +266,24 @@ function LocationSection({
   );
 }
 
-function IncidentBlock({ incident }: { incident: PublicIncident }) {
-  const { t, i18n } = useTranslation();
-  const formatTime = (value: string) => new Date(value).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" });
-  const severity = displayedIncidentSeverity(incident);
-  return (
-    <article className="border-b py-4 last:border-b-0" style={{ borderColor: "var(--border)" }}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-medium">
-          {incident.check_name || t("common.check", { id: incident.check_id })}
-        </h3>
-        <span
-          className="text-xs uppercase tracking-wide"
-          style={{ color: incident.status === "open" ? (severity === "minor" ? "var(--warn)" : "var(--danger)") : "var(--fg-muted)" }}
-        >
-          {t(`incidentSeverity.${severity}`)} · {t(incident.status === "open" ? "public.incidentOpen" : "public.incidentResolved")}
-        </span>
-      </div>
-      <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
-        {t("public.incidentOpenedAt", { time: formatTime(incident.opened_at) })}
-        {incident.resolved_at ? ` · ${t("public.incidentResolvedAt", { time: formatTime(incident.resolved_at) })}` : ""}
-      </p>
-      {incident.summary && incident.updates?.[0]?.message !== incident.summary ? (
-        <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>{incident.summary}</p>
-      ) : null}
-      {(incident.updates?.length ?? 0) > 0 ? (
-        <ul className="mt-3 space-y-2 border-s-2 ps-3" style={{ borderColor: "var(--border)" }}>
-          {incident.updates.map((u) => (
-            <li key={u.id} className="text-sm">
-              <span className="font-medium capitalize">{t(`public.incidentUpdate.${u.status}`, { defaultValue: u.status })}{u.severity ? ` · ${t(`incidentSeverity.${u.severity}`)}` : ""}</span>
-              <span className="mx-1.5" style={{ color: "var(--fg-muted)" }}>
-                · {formatTime(u.created_at)}
-              </span>
-              {u.message ? <div style={{ color: "var(--fg-muted)" }}>{u.message}</div> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </article>
-  );
-}
 
 const selectClass = "rounded-md border px-2 py-1 text-sm";
 const selectStyle = { borderColor: "var(--border)", background: "var(--bg)" };
 
 export function PublicStatusPage() {
   const { t, i18n } = useTranslation();
-  const { brandLabel } = useBranding();
   const { slug: slugParam } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<PublicStatusData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<Theme>(() => loadStoredTheme());
 
   const window = searchParams.get("window") ?? undefined;
   const end = searchParams.get("end") ?? undefined;
   const groupFilter = searchParams.get("group") ?? "";
   const slug = slugParam?.trim() || undefined;
+  const history = usePublicHistory(slug, undefined, undefined, true);
+  const activeIncidents = history?.data?.active_incidents ?? [];
+  const scheduledMaintenance = history?.data?.scheduled_maintenance ?? [];
 
   useFavicon(data?.favicon_url);
   useDocumentTitle(data?.title ?? null);
@@ -346,7 +294,7 @@ export function PublicStatusPage() {
 
     const load = () =>
       api
-        .publicStatus({ window, end, slug, group: groupFilter })
+        .publicStatus({ window, end, slug, group: groupFilter, includeEvents: false })
         .then((d) => {
           if (cancelled) return;
           setData(d);
@@ -405,40 +353,6 @@ export function PublicStatusPage() {
       .filter((loc) => loc.checks.length > 0);
   }, [data?.locations, activeCheckIds]);
 
-  const filteredIncidents = useMemo(() => {
-    const incs = data?.incidents ?? [];
-    if (!activeCheckIds) return incs;
-    return incs.filter((i) => activeCheckIds.has(i.check_id));
-  }, [data?.incidents, activeCheckIds]);
-
-  const activeIncidents = filteredIncidents.filter((incident) => incident.status === "open");
-  const grouped = groupIncidentsByDay(filteredIncidents.filter((incident) => incident.status === "resolved"), i18n.language);
-  const formatEventTime = (value: string) => new Date(value).toLocaleString(i18n.language, {
-    dateStyle: "medium", timeStyle: "short",
-  });
-  const renderMaintenance = (items: PublicMaintenanceWindow[], completed = false) => (
-    <ul className="mt-3 divide-y" style={{ borderColor: "var(--border)" }}>
-      {items.map((item) => (
-        <li key={`${item.id}:${item.starts_at}`} className="py-2 text-sm" style={{ borderColor: "var(--border)" }}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <span className="font-medium">{item.title}</span>
-            <span className="text-xs" style={{ color: "var(--fg-muted)" }}>
-              {t(completed ? "public.maintenanceCompleted" : item.active ? "public.maintenanceInProgress" : "public.maintenanceUpcoming")}
-            </span>
-          </div>
-          {item.description ? <p className="mt-1" style={{ color: "var(--fg-muted)" }}>{item.description}</p> : null}
-          <p className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
-            {t("public.eventTimeRange", { start: formatEventTime(item.starts_at), end: formatEventTime(item.ends_at) })}
-          </p>
-          {item.check_names?.length ? (
-            <p className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
-              {t("public.affectedComponents", { names: new Intl.ListFormat(i18n.language).format(item.check_names) })}
-            </p>
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  );
 
   const rangeLabel = useMemo(() => {
     const endAt = data?.end ? new Date(data.end) : new Date();
@@ -492,34 +406,7 @@ export function PublicStatusPage() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-12 sm:py-16">
-      <header className="mb-8">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs uppercase tracking-[0.2em]" style={{ color: "var(--fg-muted)" }}>
-            {brandLabel}
-          </p>
-          <div className="flex items-center gap-2">
-            <LocaleSwitcher compact />
-            <ThemeCycleButton theme={theme} onCycle={() => setTheme(cycleTheme(theme))} />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          {data?.logo_url ? (
-            <img
-              src={data.logo_url}
-              alt=""
-              className="h-10 w-auto max-w-[12rem] object-contain"
-            />
-          ) : null}
-          <h1 className="text-4xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
-            {data?.title ?? brandLabel}
-          </h1>
-        </div>
-        {data?.blurb ? (
-          <p className="mt-3 max-w-xl text-base" style={{ color: "var(--fg-muted)" }}>
-            {data.blurb}
-          </p>
-        ) : null}
-      </header>
+      <PublicStatusHeader page={data} />
 
       {error ? (
         <p style={{ color: "var(--danger)" }}>{error}</p>
@@ -627,10 +514,10 @@ export function PublicStatusPage() {
             </section>
           ) : null}
 
-          {data.scheduled_maintenance?.length ? (
+          {scheduledMaintenance.length > 0 ? (
             <section className="mb-8 rounded-2xl border px-5 py-4" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
               <h2 className="text-sm font-medium">{t("public.scheduledMaintenance")}</h2>
-              {renderMaintenance(data.scheduled_maintenance)}
+              {scheduledMaintenance.map((item) => <MaintenanceBlock key={item.id} item={item} />)}
             </section>
           ) : null}
 
@@ -684,50 +571,23 @@ export function PublicStatusPage() {
             </>
           )}
 
-          <section>
-            <h2 className="mb-3 text-xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-              {t("public.pastIncidents")}
-            </h2>
-            {grouped.length === 0 ? (
-              <p
-                className="rounded-2xl border border-dashed px-5 py-8 text-sm"
-                style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
-              >
-                {t("public.noIncidents")}
-              </p>
-            ) : (
-              <div
-                className="rounded-2xl border px-5"
-                style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-              >
-                {grouped.map(({ day, items }) => (
-                  <div key={day} className="border-b last:border-b-0" style={{ borderColor: "var(--border)" }}>
-                    <div
-                      className="pt-4 text-xs font-medium uppercase tracking-wide"
-                      style={{ color: "var(--fg-muted)" }}
-                    >
-                      {day}
-                    </div>
-                    {items.map((inc) => (
-                      <IncidentBlock key={inc.id} incident={inc} />
-                    ))}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-          {data.past_maintenance?.length ? (
-            <section className="mt-8">
-              <h2 className="mb-3 text-xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-                {t("public.pastMaintenance")}
-              </h2>
-              <div className="rounded-2xl border px-5 pb-2" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
-                {renderMaintenance(data.past_maintenance, true)}
-              </div>
-            </section>
-          ) : null}
         </>
       )}
+
+      <section>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-xl font-semibold">{t("public.statusHistory")}</h2>
+          <Link to={publicHistoryPath(slug)} className="text-sm underline underline-offset-2" style={{ color: "var(--accent)" }}>
+            {t("public.viewFullHistory")}
+          </Link>
+        </div>
+        <p className="mb-3 text-sm" style={{ color: "var(--fg-muted)" }}>{t("public.recentHistoryDays")} · {t("public.historyTimezone")}</p>
+        {history?.error ? (
+          <p role="alert" style={{ color: "var(--danger)" }}>{t("public.historyUnavailable")}</p>
+        ) : history?.data ? (
+          <HistoryDays days={history.data.days} slug={slug} />
+        ) : <p style={{ color: "var(--fg-muted)" }}>{t("loading")}</p>}
+      </section>
 
       <p className="mt-auto pt-12 text-sm" style={{ color: "var(--fg-muted)" }}>
         <Link to="/admin" className="underline-offset-2 hover:underline">

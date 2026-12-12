@@ -67,7 +67,7 @@ func TestPublicEventsFollowHistoryAndGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := st.CreateMaintenanceWindow(ctx, CreateMaintenanceWindowInput{
-		Title: "Database only", StartsAt: now.Add(-27 * time.Hour), EndsAt: now.Add(-26 * time.Hour),
+		Title: "Database only", StartsAt: now.Add(-27 * time.Hour), EndsAt: now.Add(-26*time.Hour + 15*time.Minute),
 		CheckIDs: []int64{secondary}, Enabled: true,
 	}); err != nil {
 		t.Fatal(err)
@@ -94,5 +94,56 @@ func TestPublicEventsFollowHistoryAndGroup(t *testing.T) {
 	}
 	if len(week.PastMaintenance) != 4 {
 		t.Fatalf("expected all four completed occurrences, got %#v", week.PastMaintenance)
+	}
+
+	preview, err := st.ReadPublicHistory(ctx, now, PublicHistoryOpts{Preview: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.Days) != 7 || preview.Days[0].Date != "2026-06-15" ||
+		len(preview.ActiveIncidents) != 1 || preview.ActiveIncidents[0].ID != activeIncident {
+		t.Fatalf("unexpected history preview: %#v", preview)
+	}
+	crowded := preview.Days[1]
+	if crowded.Date != "2026-06-14" || crowded.Total != 4 || len(crowded.Events) != 3 ||
+		crowded.Events[0].Maintenance == nil || crowded.Events[0].Maintenance.Title != "Database only" {
+		t.Fatalf("preview should merge and cap events from all published checks: %#v", crowded)
+	}
+	date := now.Truncate(24*time.Hour).AddDate(0, 0, -1)
+	detail, err := st.ReadPublicHistory(ctx, now, PublicHistoryOpts{Date: date})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Days) != 1 || detail.Days[0].Date != crowded.Date || len(detail.Days[0].Events) != 4 {
+		t.Fatalf("date link should include every event: %#v", detail)
+	}
+
+	if _, err := st.CreateStatusPage(ctx, StatusPageWriteInput{
+		Title: "API only", Slug: "api-only", CustomHost: "api-status.example.test", CheckIDs: []int64{primary},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	named, err := st.ReadPublicHistory(ctx, now, PublicHistoryOpts{Host: "api-status.example.test", Date: date})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if named.Title != "API only" || len(named.Days) != 1 || named.Days[0].Total != 2 {
+		t.Fatalf("expected only events published to the named page: %#v", named)
+	}
+
+	midnight := now.Truncate(24*time.Hour).AddDate(0, 0, -8)
+	addIncident(secondary, midnight.Add(-time.Hour), midnight)
+	if _, err := st.CreateMaintenanceWindow(ctx, CreateMaintenanceWindowInput{
+		Title: "Midnight maintenance", StartsAt: midnight.Add(-time.Hour), EndsAt: midnight, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	older, err := st.ReadPublicHistory(ctx, now, PublicHistoryOpts{Offset: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if older.TotalDays != 9 || len(older.Days) != 2 || older.Days[0].Total != 0 ||
+		older.Days[1].Date != "2026-06-07" || older.Days[1].Total != 2 {
+		t.Fatalf("expected both midnight completions on the second page: %#v", older)
 	}
 }

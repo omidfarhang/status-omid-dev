@@ -82,6 +82,8 @@ func (s *Server) NewRouter() http.Handler {
 		publicStatusLimit := RateLimit(publicStatusRateLimit, time.Minute)
 		r.With(publicStatusLimit).Get("/public/status", s.HandlePublicStatus)
 		r.With(publicStatusLimit).Get("/public/status/{slug}", s.HandlePublicStatusBySlug)
+		r.With(publicStatusLimit).Get("/public/history", s.HandlePublicHistory)
+		r.With(publicStatusLimit).Get("/public/history/{slug}", s.HandlePublicHistory)
 		r.Get("/public/branding", s.HandlePublicBranding)
 		r.Get("/auth/sso", s.HandleSSOStatus)
 		r.With(authLimit).Get("/auth/oidc/start", s.HandleOIDCStart)

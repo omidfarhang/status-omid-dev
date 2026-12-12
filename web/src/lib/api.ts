@@ -158,6 +158,22 @@ export type PublicMaintenanceWindow = {
   check_names?: string[];
 };
 
+export type PublicHistory = {
+  title: string;
+  logo_url: string;
+  favicon_url: string;
+  refresh_interval_sec: number;
+  total_days: number;
+  offset: number;
+  days: {
+    date: string;
+    total: number;
+    events: ({ incident: PublicIncident } | { maintenance: PublicMaintenanceWindow })[];
+  }[];
+  active_incidents?: PublicIncident[];
+  scheduled_maintenance?: PublicMaintenanceWindow[];
+};
+
 export type StatusPageGroup = {
   id: string;
   name: string;
@@ -782,18 +798,27 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ password }),
     }),
-  publicStatus: (params?: { interval?: string; window?: string; end?: string; slug?: string; group?: string }) => {
+  publicStatus: (params?: { interval?: string; window?: string; end?: string; slug?: string; group?: string; includeEvents?: boolean }) => {
     const q = new URLSearchParams();
     if (params?.interval) q.set("interval", params.interval);
     if (params?.window) q.set("window", params.window);
     if (params?.end) q.set("end", params.end);
     if (params?.group) q.set("group", params.group);
+    if (params?.includeEvents === false) q.set("include_events", "false");
     const qs = q.toString();
     const slug = params?.slug?.trim();
     const path = slug
       ? `/api/public/status/${encodeURIComponent(slug)}`
       : "/api/public/status";
     return request<PublicStatus>(`${path}${qs ? `?${qs}` : ""}`);
+  },
+  publicHistory: (params: { slug?: string; date?: string; offset?: string; preview?: boolean }) => {
+    const query = new URLSearchParams();
+    if (params.date) query.set("date", params.date);
+    if (params.offset) query.set("offset", params.offset);
+    if (params.preview) query.set("preview", "true");
+    const path = params.slug ? `/api/public/history/${encodeURIComponent(params.slug)}` : "/api/public/history";
+    return request<PublicHistory>(query.size ? `${path}?${query}` : path);
   },
   getStatusPage: () => request<StatusPageConfig>("/api/status-page"),
   putStatusPage: (body: StatusPageInput) =>

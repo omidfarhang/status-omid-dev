@@ -27,6 +27,7 @@ import {
 import { IncidentDetailPage, IncidentsListPage } from "@/pages/Incidents";
 import { MaintenancePage } from "@/pages/Maintenance";
 import { PublicStatusPage } from "@/pages/PublicStatus";
+import { PublicHistoryPage, PublicHistoryRedirect } from "@/pages/PublicHistory";
 import { LoginPage, SetupPage } from "@/pages/Setup";
 
 function LogoutPage({ onLoggedOut }: { onLoggedOut: () => void }) {
@@ -96,6 +97,10 @@ export default function App() {
     <Routes>
       <Route path="/" element={<PublicStatusPage />} />
       <Route path="/s/:slug" element={<PublicStatusPage />} />
+      <Route path="/history/:date?" element={<PublicHistoryPage />} />
+      <Route path="/s/:slug/history/:date?" element={<PublicHistoryPage />} />
+      <Route path="/incidents/:date?" element={<PublicHistoryRedirect />} />
+      <Route path="/s/:slug/incidents/:date?" element={<PublicHistoryRedirect />} />
 
       <Route
         path="/admin/setup"

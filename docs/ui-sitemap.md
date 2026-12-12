@@ -139,11 +139,13 @@ Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state,
  
 2. **Quiet toolbar** — group filter when multiple groups; history window from the allowlist with automatic aggregation; earlier/later/live seek pages by one window within retention; URL query sync (`window`, `end`, `group`)
 3. **Current overall status** — single summary (e.g. all operational / degraded / major outage style wording mapped to our states) plus subtle “as of” timestamp  
-4. **Active incidents and scheduled maintenance** — open incidents and current or upcoming maintenance for the visible group (when any exist)
+4. **Active incidents and scheduled maintenance** — open incidents and current or upcoming maintenance for the published page, independent of chart filters (when any exist)
 5. **Components** — aggregated check rows (name, rolled-up status, combined history strip). Multi-agent rollup: all online locations down → major outage; some locations down → degraded (yellow).  
 6. **Locations** — one section per assigned agent; under each, published checks at that location (name, status, that location’s history strip). Multi-assigned checks appear under every assignee. Admin groups only filter which checks are shown.  
 7. **Uptime history** — full-width green / incident / no-data cells at the chosen resolution (no horizontal scroll); hover for bucket detail; seek moves the visible window through time  
-8. **Past incidents and maintenance** — resolved incidents grouped by day, with their timeline updates, and completed scheduled maintenance occurrences. Both sections follow the selected history window and group.
+8. **Status history** — the last seven UTC dates, combining resolved incidents and completed maintenance by completion time. The overview shows up to three events per day. Dates link to the complete day.
+
+The full timeline is at `/history` or `/s/{slug}/history`. It pages by seven calendar dates (for example, `?offset=7`). Append `/YYYY-MM-DD` for a shareable day view. The public `/incidents` paths redirect to their history equivalents.
 
 No admin chrome. No login. Charts here are status-history strips + incident narrative, not admin analytics.
 

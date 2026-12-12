@@ -761,6 +761,10 @@ func (s *Store) ListCheckIDsForMaintenanceReeval(ctx context.Context, now time.T
 }
 
 func publicMaintenance(windows []models.MaintenanceWindow, checks []models.Check, now, rangeStart, rangeEnd time.Time) (scheduled, past []models.PublicMaintenanceWindow) {
+	return publicMaintenanceOccurrences(windows, checks, now, rangeStart, rangeEnd, true, false)
+}
+
+func publicMaintenanceOccurrences(windows []models.MaintenanceWindow, checks []models.Check, now, rangeStart, rangeEnd time.Time, includeScheduled, byCompletion bool) (scheduled, past []models.PublicMaintenanceWindow) {
 	if len(checks) == 0 {
 		return nil, nil
 	}
@@ -790,21 +794,34 @@ func publicMaintenance(windows []models.MaintenanceWindow, checks []models.Check
 			entry.CheckNames = append(entry.CheckNames, checkNames[id])
 		}
 
-		if start, end, ok := NextOccurrence(window, now); ok && !start.After(horizon) {
-			upcoming := entry
-			upcoming.StartsAt, upcoming.EndsAt = start, end
-			upcoming.Active = !start.After(now)
-			scheduled = append(scheduled, upcoming)
+		if includeScheduled {
+			if start, end, ok := NextOccurrence(window, now); ok && !start.After(horizon) {
+				upcoming := entry
+				upcoming.StartsAt, upcoming.EndsAt = start, end
+				upcoming.Active = !start.After(now)
+				scheduled = append(scheduled, upcoming)
+			}
 		}
-		for cursor := rangeStart; cursor.Before(rangeEnd); {
-			start, end, ok := NextOccurrence(window, cursor)
-			if !ok || !start.Before(rangeEnd) || end.After(now) || !end.After(cursor) {
+		cursor := rangeStart
+		occurrenceWindow := window
+		duration := window.EndsAt.Sub(window.StartsAt)
+		if byCompletion {
+			cursor = rangeStart.Add(-duration)
+			occurrenceWindow.EndsAt = window.StartsAt.Add(time.Nanosecond)
+		}
+		for cursor.Before(rangeEnd) {
+			start, next, ok := NextOccurrence(occurrenceWindow, cursor)
+			end := start.Add(duration)
+			if !ok || !start.Before(rangeEnd) || end.After(now) || !next.After(cursor) {
+				break
+			}
+			cursor = next
+			if byCompletion && !end.Before(rangeEnd) {
 				break
 			}
 			completed := entry
 			completed.StartsAt, completed.EndsAt = start, end
 			past = append(past, completed)
-			cursor = end
 		}
 	}
 	sort.SliceStable(scheduled, func(left, right int) bool {
@@ -813,9 +830,6 @@ func publicMaintenance(windows []models.MaintenanceWindow, checks []models.Check
 	sort.SliceStable(past, func(left, right int) bool {
 		return past[left].EndsAt.After(past[right].EndsAt)
 	})
-	if len(past) > 50 {
-		past = past[:50]
-	}
 	return scheduled, past
 }
 

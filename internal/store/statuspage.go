@@ -24,12 +24,13 @@ var (
 
 // PublicStatusOpts controls history resolution and which page to load.
 type PublicStatusOpts struct {
-	Interval string
-	Window   string
-	Group    string
-	End      time.Time // zero = now
-	Slug     string    // when set, load that page (takes precedence over Host)
-	Host     string    // optional Host / X-Forwarded-Host; used when Slug empty
+	SkipEvents bool
+	Interval   string
+	Window     string
+	Group      string
+	End        time.Time // zero = now
+	Slug       string    // when set, load that page (takes precedence over Host)
+	Host       string    // optional Host / X-Forwarded-Host; used when Slug empty
 }
 
 // StatusPageWriteInput is create/update payload for a status page.
@@ -673,6 +674,10 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 	out.Locations = buildPublicLocations(out.Components, agentViewsByCheck)
 	out.Overall, out.OverallLabel, out.Message = rollupOverall(out.Components)
 
+	if opts.SkipEvents {
+		return out, nil
+	}
+
 	eventChecks := checks
 	for _, group := range cfg.Settings.Groups {
 		if opts.Group != group.ID {
@@ -700,6 +705,9 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 	out.Incidents = incs
 
 	out.ScheduledMaintenance, out.PastMaintenance = publicMaintenance(maintWindows, eventChecks, now, rangeStart, rangeEnd)
+	if len(out.PastMaintenance) > 50 {
+		out.PastMaintenance = out.PastMaintenance[:50]
+	}
 	return out, nil
 }
 
@@ -1379,28 +1387,39 @@ func (s *Store) publicIncidents(ctx context.Context, checkIDs []int64, rangeStar
 	if err != nil {
 		return nil, err
 	}
+	return s.publicIncidentDetails(ctx, incs)
+}
 
+func (s *Store) publicIncidentDetails(ctx context.Context, incs []models.Incident) ([]models.PublicIncident, error) {
 	out := make([]models.PublicIncident, 0, len(incs))
 	for _, inc := range incs {
-		updates, err := s.ListIncidentUpdates(ctx, inc.ID)
+		incident, err := s.publicIncidentDetail(ctx, inc)
 		if err != nil {
 			return nil, err
 		}
-		if updates == nil {
-			updates = []models.IncidentUpdate{}
-		}
-		out = append(out, models.PublicIncident{
-			ID:           inc.ID,
-			CheckID:      inc.CheckID,
-			CheckName:    inc.CheckName,
-			Status:       inc.Status,
-			Severity:     inc.Severity,
-			PeakSeverity: inc.PeakSeverity,
-			OpenedAt:     inc.OpenedAt,
-			ResolvedAt:   inc.ResolvedAt,
-			Summary:      inc.Summary,
-			Updates:      updates,
-		})
+		out = append(out, incident)
 	}
 	return out, nil
+}
+
+func (s *Store) publicIncidentDetail(ctx context.Context, inc models.Incident) (models.PublicIncident, error) {
+	updates, err := s.ListIncidentUpdates(ctx, inc.ID)
+	if err != nil {
+		return models.PublicIncident{}, err
+	}
+	if updates == nil {
+		updates = []models.IncidentUpdate{}
+	}
+	return models.PublicIncident{
+		ID:           inc.ID,
+		CheckID:      inc.CheckID,
+		CheckName:    inc.CheckName,
+		Status:       inc.Status,
+		Severity:     inc.Severity,
+		PeakSeverity: inc.PeakSeverity,
+		OpenedAt:     inc.OpenedAt,
+		ResolvedAt:   inc.ResolvedAt,
+		Summary:      inc.Summary,
+		Updates:      updates,
+	}, nil
 }

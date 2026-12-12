@@ -73,7 +73,7 @@ Motion signals presence and hierarchy—not decoration. Prefer the shared `usePr
 
 - No admin chrome. Branding from settings (logo/favicon/title).
 - Quiet toolbar: group filter, history window with automatic aggregation, seek, locale/theme.
-- Order: overall summary → component strips → locations (agents) → incidents.
+- Order: overall summary → active incidents and scheduled maintenance → component strips → locations (agents) → status history. The last seven UTC dates show a shared timeline of resolved incidents and completed maintenance, with links to the full history and individual dates. The chart toolbar does not filter this timeline.
 - History strips full-width; no horizontal scroll gimmicks.
 
 ### Forms & lists
