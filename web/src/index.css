@@ -9,6 +9,7 @@
   --accent: #0f6e56;
   --accent-fg: #f3faf7;
   --danger: #b42318;
+  --maintenance-badge: #6b4b91;
   --ok: #067647;
   --warn: #ca8a04;
   --font-sans: "IBM Plex Sans", "Segoe UI", sans-serif;
@@ -24,6 +25,7 @@ html.dark {
   --accent: #3d9b7e;
   --accent-fg: #061510;
   --danger: #f97066;
+  --maintenance-badge: #bd9bd9;
   --ok: #47cd89;
   --warn: #fdb022;
 }

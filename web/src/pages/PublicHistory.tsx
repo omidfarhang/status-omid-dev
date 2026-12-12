@@ -4,6 +4,7 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { Pagination } from "@/components/Pagination";
 import { ThemeCycleButton } from "@/components/ThemeCycleButton";
+import { IconChecks, IconClock, IconIncidents, IconMaintenance, IconMonitor } from "@/components/icons";
 import { api, displayedIncidentSeverity, type PublicHistory, type PublicIncident, type PublicMaintenanceWindow } from "@/lib/api";
 import { useBranding, useDocumentTitle, useFavicon } from "@/lib/branding";
 import { cycleTheme, loadStoredTheme, type Theme } from "@/lib/theme";
@@ -11,6 +12,15 @@ import { cycleTheme, loadStoredTheme, type Theme } from "@/lib/theme";
 const pageDays = 7;
 const linkClass = "underline underline-offset-2";
 const linkStyle = { color: "var(--accent)" };
+const eventBadgeClass = "inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs";
+function eventBadgeStyle(tone: "danger" | "maintenance-badge") {
+  const color = `var(--${tone})`;
+  return {
+    color: `color-mix(in oklab, ${color} 75%, var(--fg))`,
+    borderColor: `color-mix(in oklab, ${color} 38%, var(--border))`,
+    backgroundColor: `color-mix(in oklab, ${color} 12%, var(--bg-elevated))`,
+  };
+}
 
 function publicStatusPath(slug?: string) {
   return slug ? `/s/${encodeURIComponent(slug)}` : "/";
@@ -93,17 +103,22 @@ export function IncidentBlock({ incident, historical = false }: { incident: Publ
     dateStyle: "medium", timeStyle: "short", timeZone: historical ? "UTC" : undefined,
   });
   const severity = displayedIncidentSeverity(incident);
+  const isOpen = incident.status === "open";
   return (
     <article className="border-b py-4 last:border-b-0" style={{ borderColor: "var(--border)" }}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-medium">
-          {incident.check_name || t("common.check", { id: incident.check_id })}
-        </h3>
-        <span
-          className="text-xs uppercase tracking-wide"
-          style={{ color: incident.status === "open" ? (severity === "minor" ? "var(--warn)" : "var(--danger)") : "var(--fg-muted)" }}
-        >
-          {t(`incidentSeverity.${severity}`)} · {t(incident.status === "open" ? "public.incidentOpen" : "public.incidentResolved")}
+        <div className="flex flex-wrap items-center gap-2">
+          {historical ? (
+            <span className={eventBadgeClass} style={eventBadgeStyle("danger")}>
+              <IconIncidents size={12} /> {t("public.incident")}
+            </span>
+          ) : null}
+          <h3 className="font-medium">{incident.check_name || t("common.check", { id: incident.check_id })}</h3>
+        </div>
+        <span className="inline-flex items-center gap-1 text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
+          {isOpen ? <IconIncidents size={14} style={{ color: severity === "minor" ? "var(--warn)" : "var(--danger)" }} />
+            : <IconChecks size={14} style={{ color: "var(--ok)" }} />}
+          {t(`incidentSeverity.${severity}`)} · {t(isOpen ? "public.incidentOpen" : "public.incidentResolved")}
         </span>
       </div>
       <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -115,15 +130,27 @@ export function IncidentBlock({ incident, historical = false }: { incident: Publ
       ) : null}
       {(incident.updates?.length ?? 0) > 0 ? (
         <ul className="mt-3 space-y-2 border-s-2 ps-3" style={{ borderColor: "var(--border)" }}>
-          {incident.updates.map((u) => (
-            <li key={u.id} className="text-sm">
-              <span className="font-medium capitalize">{t(`public.incidentUpdate.${u.status}`, { defaultValue: u.status })}{u.severity ? ` · ${t(`incidentSeverity.${u.severity}`)}` : ""}</span>
-              <span className="mx-1.5" style={{ color: "var(--fg-muted)" }}>
-                · {formatTime(u.created_at)}
-              </span>
-              {u.message ? <div style={{ color: "var(--fg-muted)" }}>{u.message}</div> : null}
-            </li>
-          ))}
+          {incident.updates.map((update) => {
+            const StageIcon = update.status === "resolved" ? IconChecks
+              : update.status === "monitoring" ? IconMonitor
+              : update.status === "investigating" ? IconIncidents : undefined;
+            const stageColor = update.status === "resolved" ? "var(--ok)"
+              : update.status === "investigating" && (update.severity ?? severity) === "major" ? "var(--danger)"
+              : "var(--warn)";
+            return (
+              <li key={update.id} className="text-sm">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    {StageIcon ? <StageIcon size={14} style={{ color: stageColor }} /> : null}
+                    {t(`public.incidentUpdate.${update.status}`, { defaultValue: update.status })}
+                    {update.severity ? ` · ${t(`incidentSeverity.${update.severity}`)}` : ""}
+                  </span>
+                  <time dateTime={update.created_at} style={{ color: "var(--fg-muted)" }}>{formatTime(update.created_at)}</time>
+                </div>
+                {update.message ? <div style={{ color: "var(--fg-muted)" }}>{update.message}</div> : null}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </article>
@@ -135,13 +162,21 @@ export function MaintenanceBlock({ item, completed = false }: { item: PublicMain
   const formatEventTime = (value: string) => new Date(value).toLocaleString(i18n.language, {
     dateStyle: "medium", timeStyle: "short", timeZone: completed ? "UTC" : undefined,
   });
+  const StageIcon = completed ? IconChecks : item.active ? IconMaintenance : IconClock;
   return (
     <article className="border-b last:border-b-0 py-2 text-sm" style={{ borderColor: "var(--border)" }}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="font-medium">{item.title}</span>
-        <span className="text-xs" style={{ color: "var(--fg-muted)" }}>
-          {completed ? `${t("public.maintenance")} · ${t("public.maintenanceCompleted")}`
-            : t(item.active ? "public.maintenanceInProgress" : "public.maintenanceUpcoming")}
+        <div className="flex flex-wrap items-center gap-2">
+          {completed ? (
+            <span className={eventBadgeClass} style={eventBadgeStyle("maintenance-badge")}>
+              <IconMaintenance size={12} /> {t("public.maintenance")}
+            </span>
+          ) : null}
+          <span className="font-medium">{item.title}</span>
+        </div>
+        <span className="inline-flex items-center gap-1 text-xs" style={{ color: "var(--fg-muted)" }}>
+          <StageIcon size={14} style={completed ? { color: "var(--ok)" } : undefined} />
+          {t(completed ? "public.maintenanceCompleted" : item.active ? "public.maintenanceInProgress" : "public.maintenanceUpcoming")}
         </span>
       </div>
       {item.description ? <p className="mt-1" style={{ color: "var(--fg-muted)" }}>{item.description}</p> : null}

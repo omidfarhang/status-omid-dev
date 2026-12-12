@@ -376,6 +376,7 @@
     "eventTimeRange": "از {{start}} تا {{end}}",
     "affectedComponents": "مؤلفه‌های تحت تأثیر: {{names}}",
     "activeIncidents": "رخدادهای فعال",
+    "incident": "رخداد",
     "incidentOpen": "باز",
     "incidentResolved": "برطرف شد",
     "incidentOpenedAt": "آغاز: {{time}}",

@@ -376,6 +376,7 @@
     "eventTimeRange": "{{start}} → {{end}}",
     "affectedComponents": "Affected components: {{names}}",
     "activeIncidents": "Active incidents",
+    "incident": "Incident",
     "incidentOpen": "Open",
     "incidentResolved": "Resolved",
     "incidentOpenedAt": "Opened {{time}}",

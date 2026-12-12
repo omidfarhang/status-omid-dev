@@ -26,6 +26,7 @@ Use these CSS variables (inline `style` or Tailwind arbitrary values). Do not ha
 | `--ok` | `#067647` | `#47cd89` | Up / healthy / live pulse |
 | `--warn` | `#ca8a04` | `#fdb022` | Degraded / SSL warn / partial failure (amber; keep distinct from danger red) |
 | `--danger` | `#b42318` | `#f97066` | Down / destructive |
+| `--maintenance-badge` | `#6b4b91` | `#bd9bd9` | Maintenance event type in public history |
 
 Accent is for primary CTA, active nav, and selected controls—**not** success. Success/up is always `--ok`.
 
@@ -75,6 +76,7 @@ Motion signals presence and hierarchy—not decoration. Prefer the shared `usePr
 - Quiet toolbar: group filter, history window with automatic aggregation, seek, locale/theme.
 - Order: overall summary → active incidents and scheduled maintenance → component strips → locations (agents) → status history. The last seven UTC dates show a shared timeline of resolved incidents and completed maintenance, with links to the full history and individual dates. The chart toolbar does not filter this timeline.
 - History strips full-width; no horizontal scroll gimmicks.
+- History events use labeled, tinted type badges: red with a warning triangle for incidents, muted purple with a wrench for maintenance. Stage icons sit next to their text labels: investigating follows incident severity, monitoring uses amber, resolved and completed use green, and scheduled or active maintenance stays muted.
 
 ### Forms & lists
 

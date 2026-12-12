@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Show resolved incidents and completed maintenance together for the last seven days on public status pages, independently of graph filters.
+- Add event type badges to public history and stage icons to public incidents and maintenance.
 
 ## [1.6.3] - 2026-12-12
 
