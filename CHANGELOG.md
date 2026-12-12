@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.6] - 2026-12-12
+
 ### Added
 
 - Add editable public descriptions above incident timelines for active and resolved incidents.
