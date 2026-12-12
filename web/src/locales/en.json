@@ -141,6 +141,11 @@
       "usedOfTotal": "{{used}} used of {{total}}",
       "availableBytes": "{{value}} available",
       "lowDisk": "Low disk space",
+      "resourceState": {
+        "normal": "Normal",
+        "warning": "Warning",
+        "critical": "Critical"
+      },
       "noDisk": "No filesystem data reported.",
       "noSwap": "No swap available",
       "noTrend": "No recent samples"

@@ -111,6 +111,8 @@ Motion signals presence and hierarchy—not decoration. Prefer the shared `usePr
 
 Multi-agent rollup: failing everywhere online → down; failing at some locations → degraded (`--warn`). Label Minor incidents with `--warn` and Major incidents with `--danger` where severity uses color.
 
+Agent resource charts use these status colors for the current reading, line, and fill, with a text label for the state. Use a neutral grid with visible scale limits. Stale or unknown states stay muted.
+
 ## i18n & a11y
 
 - User-facing strings through `react-i18next`; add **en** and **fa** together. Persian sets RTL on the document.

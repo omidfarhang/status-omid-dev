@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Scale agent CPU charts to 100% or higher when needed, and scale RAM, swap, and disk charts to their reported capacities. Add gridlines, scale labels, and gradient fills colored by resource health.
+
 ## [1.6.4] - 2026-12-12
 
 ### Added

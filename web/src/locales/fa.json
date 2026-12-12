@@ -141,6 +141,11 @@
       "usedOfTotal": "{{used}} مصرف‌شده از {{total}}",
       "availableBytes": "{{value}} در دسترس",
       "lowDisk": "فضای دیسک کم است",
+      "resourceState": {
+        "normal": "عادی",
+        "warning": "هشدار",
+        "critical": "بحرانی"
+      },
       "noDisk": "داده‌ای از سیستم فایل گزارش نشده است.",
       "noSwap": "حافظه مبادله در دسترس نیست",
       "noTrend": "نمونه جدیدی موجود نیست"
