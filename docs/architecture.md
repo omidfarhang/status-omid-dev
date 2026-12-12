@@ -251,7 +251,7 @@ HTTP, TCP, DNS, and SSL must work without this capability.
 - First-admin bootstrap (`POST /api/setup`) is atomic (process mutex + Postgres advisory lock); optional `SETUP_TOKEN` gates claiming an empty install.
 - Agent status page: off by default; when enabled, expose only read-only status; do not serve admin APIs or tokens on that listener.
 
-## Future architecture (out of 1.6.4)
+## Future architecture (out of 1.6.5)
 
 - Interactive chat bots (commands, acknowledgements)
 - Horizontal result storage (object store / TSDB) for very long retention
