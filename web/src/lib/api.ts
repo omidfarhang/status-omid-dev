@@ -815,7 +815,7 @@ export const api = {
     const path = slug
       ? `/api/public/status/${encodeURIComponent(slug)}`
       : "/api/public/status";
-    return request<PublicStatus>(`${path}${qs ? `?${qs}` : ""}`);
+    return request<PublicStatus>(`${path}${qs ? `?${qs}` : ""}`, { signal: AbortSignal.timeout(15_000) });
   },
   publicHistory: (params: { slug?: string; date?: string; offset?: string; preview?: boolean }) => {
     const query = new URLSearchParams();
@@ -823,7 +823,14 @@ export const api = {
     if (params.offset) query.set("offset", params.offset);
     if (params.preview) query.set("preview", "true");
     const path = params.slug ? `/api/public/history/${encodeURIComponent(params.slug)}` : "/api/public/history";
-    return request<PublicHistory>(query.size ? `${path}?${query}` : path);
+    return request<PublicHistory>(query.size ? `${path}?${query}` : path, { signal: AbortSignal.timeout(15_000) });
+  },
+  publicIncident: (id: string, slug?: string) => {
+    const query = slug ? `?slug=${encodeURIComponent(slug)}` : "";
+    return request<{ title: string; logo_url: string; favicon_url: string; incident: PublicIncident }>(
+      `/api/public/incident/${encodeURIComponent(id)}${query}`,
+      { signal: AbortSignal.timeout(15_000) },
+    );
   },
   getStatusPage: () => request<StatusPageConfig>("/api/status-page"),
   putStatusPage: (body: StatusPageInput) =>

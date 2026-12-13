@@ -81,6 +81,29 @@ func (s *Server) HandlePublicHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+func (s *Server) HandlePublicIncident(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusNotFound, "incident not found")
+		return
+	}
+	if s.Store == nil {
+		writeError(w, http.StatusInternalServerError, "store not configured")
+		return
+	}
+	out, err := s.Store.ReadPublicIncident(r.Context(), r.URL.Query().Get("slug"), requestHost(r), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "incident not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load incident")
+		return
+	}
+	w.Header().Set("Cache-Control", publicStatusCacheControl)
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (s *Server) writePublicStatus(w http.ResponseWriter, r *http.Request, opts store.PublicStatusOpts) {
 	if s.Store == nil {
 		writeError(w, http.StatusInternalServerError, "store not configured")

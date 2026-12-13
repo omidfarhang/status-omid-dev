@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Give public incidents shareable links that stay valid after resolution.
+
+### Changed
+
+- Keep the last known public status visible during refresh failures and retry automatically.
+- Make active incidents easier to scan, show per-location history on demand, and improve touch, keyboard, and Persian support for uptime history.
+
+### Removed
+
+- Remove the Admin link from public status pages. Operators can open `/admin` on the control-plane URL.
+
 ## [1.6.7] - 2026-12-14
 
 ### Changed

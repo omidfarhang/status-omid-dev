@@ -65,6 +65,31 @@ func TestIncidentDescriptionInPublicHistory(t *testing.T) {
 
 	save(`{"description":"  Network maintenance\nService was briefly unavailable.  "}`)
 	want := "Network maintenance\nService was briefly unavailable."
+	publicLink := "/api/public/incident/" + itoa(incident.ID)
+	readIncident := func(path string, wantStatus int) store.PublicIncidentPage {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != wantStatus {
+			t.Fatalf("read public incident: %d %s", rec.Code, rec.Body)
+		}
+		var page store.PublicIncidentPage
+		if wantStatus == http.StatusOK {
+			if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return page
+	}
+	if _, err := st.CreateStatusPage(ctx, store.StatusPageWriteInput{
+		Slug: "other", Title: "Other", Settings: models.DefaultStatusPageSettings(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	readIncident(publicLink+"?slug=other", http.StatusNotFound)
+	if page := readIncident(publicLink, http.StatusOK); page.Incident.Status != models.IncidentOpen || page.Incident.Description != want {
+		t.Fatalf("expected open incident and public description, got %+v", page)
+	}
 	active := readHistory("preview=true").ActiveIncidents
 	if len(active) != 1 || active[0].Description != want || active[0].Summary != "Probe failed" || len(active[0].Updates) != 1 {
 		t.Fatalf("expected description alongside the original active incident, got %+v", active)
@@ -72,6 +97,9 @@ func TestIncidentDescriptionInPublicHistory(t *testing.T) {
 
 	if _, err := st.ResolveOpenIncident(ctx, check.ID, now); err != nil {
 		t.Fatal(err)
+	}
+	if page := readIncident(publicLink, http.StatusOK); page.Incident.Status != models.IncidentResolved || len(page.Incident.Updates) != 2 {
+		t.Fatalf("expected the same link to show resolution, got %+v", page)
 	}
 	query := "date=" + now.Format(time.DateOnly)
 	days := readHistory(query).Days

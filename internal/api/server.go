@@ -84,6 +84,7 @@ func (s *Server) NewRouter() http.Handler {
 		r.With(publicStatusLimit).Get("/public/status/{slug}", s.HandlePublicStatusBySlug)
 		r.With(publicStatusLimit).Get("/public/history", s.HandlePublicHistory)
 		r.With(publicStatusLimit).Get("/public/history/{slug}", s.HandlePublicHistory)
+		r.With(publicStatusLimit).Get("/public/incident/{id}", s.HandlePublicIncident)
 		r.Get("/public/branding", s.HandlePublicBranding)
 		r.Get("/auth/sso", s.HandleSSOStatus)
 		r.With(authLimit).Get("/auth/oidc/start", s.HandleOIDCStart)

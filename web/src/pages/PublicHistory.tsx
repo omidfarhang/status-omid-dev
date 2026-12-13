@@ -2,18 +2,20 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
+import { Feedback } from "@/components/Feedback";
 import { Pagination } from "@/components/Pagination";
 import { ThemeCycleButton } from "@/components/ThemeCycleButton";
 import { IconChecks, IconClock, IconIncidents, IconMaintenance, IconMonitor } from "@/components/icons";
 import { api, displayedIncidentSeverity, type PublicHistory, type PublicIncident, type PublicMaintenanceWindow } from "@/lib/api";
 import { useBranding, useDocumentTitle, useFavicon } from "@/lib/branding";
+import { startPublicPolling } from "@/lib/publicPolling";
 import { cycleTheme, loadStoredTheme, type Theme } from "@/lib/theme";
 
 const pageDays = 7;
 const linkClass = "underline underline-offset-2";
 const linkStyle = { color: "var(--accent)" };
 const eventBadgeClass = "inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs";
-function eventBadgeStyle(tone: "danger" | "maintenance-badge") {
+function eventBadgeStyle(tone: "danger" | "warn" | "maintenance-badge") {
   const color = `var(--${tone})`;
   return {
     color: `color-mix(in oklab, ${color} 75%, var(--fg))`,
@@ -31,31 +33,25 @@ export function publicHistoryPath(slug?: string, date?: string) {
   return date ? `${base}/${encodeURIComponent(date)}` : base;
 }
 
+function publicIncidentPath(id: number, slug?: string) {
+  return `${slug ? publicStatusPath(slug) : ""}/incident/${id}`;
+}
+
 export function usePublicHistory(slug?: string, date?: string, offset?: string, preview = false) {
   const key = JSON.stringify([slug, date, offset, preview]);
   const [result, setResult] = useState<{ key: string; data?: PublicHistory; error?: boolean }>();
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const load = async () => {
-      let delay = 30;
+  useEffect(() => startPublicPolling(async (isCurrent) => {
       try {
         const data = await api.publicHistory({ slug, date, offset, preview });
-        if (!cancelled) setResult({ key, data });
-        delay = Math.max(10, data.refresh_interval_sec);
+        if (isCurrent()) setResult({ key, data });
+        return data.refresh_interval_sec;
       } catch {
-        if (!cancelled) setResult((previous) => previous?.key === key && previous.data
-          ? previous
+        if (isCurrent()) setResult((previous) => previous?.key === key && previous.data
+          ? { ...previous, error: true }
           : { key, error: true });
+        return undefined;
       }
-      if (preview && !cancelled) timer = setTimeout(() => void load(), delay * 1000);
-    };
-    void load();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [key, slug, date, offset, preview]);
+  }, preview), [key, slug, date, offset, preview]);
   return result?.key === key ? result : undefined;
 }
 
@@ -99,7 +95,37 @@ export function PublicStatusHeader({ page, title }: {
   );
 }
 
-export function IncidentBlock({ incident, historical = false }: { incident: PublicIncident; historical?: boolean }) {
+export function ActiveIncident({ incident, slug }: { incident: PublicIncident; slug?: string }) {
+  const { t, i18n } = useTranslation();
+  const latest = incident.updates?.at(-1);
+  const timestamp = latest?.created_at ?? incident.opened_at;
+  const severity = displayedIncidentSeverity(incident);
+  return (
+    <article className="border-b border-[var(--border)] py-3 last:border-b-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="font-medium">
+          <Link to={publicIncidentPath(incident.id, slug)} className={linkClass} style={linkStyle}>
+            {incident.check_name || t("common.check", { id: incident.check_id })}
+          </Link>
+        </h3>
+        <span className={eventBadgeClass} style={eventBadgeStyle(severity === "minor" ? "warn" : "danger")}>
+          <IconIncidents size={12} />
+          {t(`incidentSeverity.${severity}`)}
+        </span>
+      </div>
+      <p className="mt-1 text-sm text-[var(--fg-muted)]">
+        {latest ? t(`public.incidentUpdate.${latest.status}`, { defaultValue: t("public.incidentOpen") }) : t("public.incidentOpen")}
+        {" · "}
+        <time dateTime={timestamp}>{new Date(timestamp).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}</time>
+      </p>
+      {latest?.message || incident.description || incident.summary ? (
+        <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-sm">{latest?.message || incident.description || incident.summary}</p>
+      ) : null}
+    </article>
+  );
+}
+
+export function IncidentBlock({ incident, historical = false, permalink }: { incident: PublicIncident; historical?: boolean; permalink?: string }) {
   const { t, i18n } = useTranslation();
   const formatTime = (value: string) => new Date(value).toLocaleString(i18n.language, {
     dateStyle: "medium", timeStyle: "short", timeZone: historical ? "UTC" : undefined,
@@ -115,7 +141,9 @@ export function IncidentBlock({ incident, historical = false }: { incident: Publ
               <IconIncidents size={12} /> {t("public.incident")}
             </span>
           ) : null}
-          <h3 className="font-medium">{incident.check_name || t("common.check", { id: incident.check_id })}</h3>
+          <h3 className="font-medium">{permalink
+            ? <Link to={permalink} className={linkClass} style={linkStyle}>{incident.check_name || t("common.check", { id: incident.check_id })}</Link>
+            : incident.check_name || t("common.check", { id: incident.check_id })}</h3>
         </div>
         <span className="inline-flex items-center gap-1 text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
           {isOpen ? <IconIncidents size={14} style={{ color: severity === "minor" ? "var(--warn)" : "var(--danger)" }} />
@@ -217,7 +245,7 @@ export function HistoryDays({ days, slug, date }: { days: PublicHistory["days"];
           {day.events.length === 0 ? (
             <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>{t("public.noHistoryEvents")}</p>
           ) : day.events.map((event) => "incident" in event
-            ? <IncidentBlock key={`incident-${event.incident.id}`} incident={event.incident} historical />
+            ? <IncidentBlock key={`incident-${event.incident.id}`} incident={event.incident} historical permalink={publicIncidentPath(event.incident.id, slug)} />
             : <MaintenanceBlock key={`maintenance-${event.maintenance.id}-${event.maintenance.starts_at}`} item={event.maintenance} completed />
           )}
           {day.total > day.events.length ? (
@@ -235,6 +263,44 @@ export function PublicHistoryRedirect() {
   const { slug, date } = useParams();
   const [params] = useSearchParams();
   return <Navigate to={{ pathname: publicHistoryPath(slug, date), search: params.toString() }} replace />;
+}
+
+export function PublicIncidentPage() {
+  const { slug, id } = useParams();
+  return <PublicIncidentDetail key={JSON.stringify([slug, id])} slug={slug} id={id ?? ""} />;
+}
+
+function PublicIncidentDetail({ slug, id }: { slug?: string; id: string }) {
+  const { t } = useTranslation();
+  const [data, setData] = useState<Awaited<ReturnType<typeof api.publicIncident>>>();
+  const [error, setError] = useState(false);
+  const title = t("public.incident");
+  useFavicon(data?.favicon_url);
+  useDocumentTitle(data?.title ? `${title} · ${data.title}` : title);
+  useEffect(() => startPublicPolling(async (isCurrent) => {
+    try {
+      const next = await api.publicIncident(id, slug);
+      if (isCurrent()) setData(next);
+    } catch {
+      if (isCurrent()) setError(true);
+    }
+    return undefined;
+  }, false), [id, slug]);
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-8 sm:px-6 sm:py-12">
+      <PublicStatusHeader page={data} title={title} />
+      <nav aria-label={title} className="mb-6 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        <Link to={publicStatusPath(slug)} className={linkClass} style={linkStyle}>{t("public.backToStatus")}</Link>
+        <Link to={publicHistoryPath(slug)} className={linkClass} style={linkStyle}>{t("public.viewFullHistory")}</Link>
+      </nav>
+      {data ? (
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-5" aria-label={title}>
+          <IncidentBlock incident={data.incident} />
+        </section>
+      ) : <Feedback kind={error ? "error" : "loading"}>{t(error ? "public.incidentUnavailable" : "loading")}</Feedback>}
+    </main>
+  );
 }
 
 export function PublicHistoryPage() {

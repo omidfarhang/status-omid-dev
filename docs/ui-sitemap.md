@@ -7,6 +7,7 @@ Admin and public IA for the Status **1.6.7** web UI (`web/`). Public status is a
 | Surface | Base path | Auth |
 |---------|-----------|------|
 | **Public status** | `/` (default) · `/s/{slug}` | None |
+| **Public incident** | `/incident/{id}` · `/s/{slug}/incident/{id}` | None; incident must belong to a check published on that page |
 | **Admin app** | `/admin/*` | Session (after bootstrap) |
 | **First-run setup** | `/admin/setup` | None until first admin exists |
 | **Login** | `/admin/login` | None |
@@ -145,7 +146,7 @@ Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state,
 7. **Uptime history** — full-width green / incident / no-data cells at the chosen resolution (no horizontal scroll); hover for bucket detail; seek moves the visible window through time  
 8. **Status history** — the last seven UTC dates, combining resolved incidents and completed maintenance by completion time. The overview shows up to three events per day. Dates link to the complete day.
 
-The full timeline is at `/history` or `/s/{slug}/history`. It pages by seven calendar dates (for example, `?offset=7`). Append `/YYYY-MM-DD` for a shareable day view. The public `/incidents` paths redirect to their history equivalents.
+The full timeline is at `/history` or `/s/{slug}/history`. It pages by seven calendar dates (for example, `?offset=7`). Append `/YYYY-MM-DD` for a shareable day view. Incident links open the individual timeline and continue to work after resolution. The public `/incidents` paths redirect to their history equivalents.
 
 No admin chrome. No login. Charts here are status-history strips + incident narrative, not admin analytics.
 

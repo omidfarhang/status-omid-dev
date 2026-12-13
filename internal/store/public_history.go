@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -44,6 +45,32 @@ type PublicHistory struct {
 	Days                 []PublicHistoryDay               `json:"days"`
 	ActiveIncidents      []models.PublicIncident          `json:"active_incidents,omitempty"`
 	ScheduledMaintenance []models.PublicMaintenanceWindow `json:"scheduled_maintenance,omitempty"`
+}
+
+type PublicIncidentPage struct {
+	Title      string                `json:"title"`
+	LogoURL    string                `json:"logo_url"`
+	FaviconURL string                `json:"favicon_url"`
+	Incident   models.PublicIncident `json:"incident"`
+}
+
+func (s *Store) ReadPublicIncident(ctx context.Context, slug, host string, id int64) (*PublicIncidentPage, error) {
+	cfg, err := s.ResolvePublicStatusPage(ctx, slug, host)
+	if err != nil {
+		return nil, err
+	}
+	incident, err := s.GetIncident(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(cfg.CheckIDs, incident.CheckID) {
+		return nil, ErrNotFound
+	}
+	detail, err := s.publicIncidentDetail(ctx, *incident)
+	if err != nil {
+		return nil, err
+	}
+	return &PublicIncidentPage{Title: cfg.Title, LogoURL: cfg.LogoURL, FaviconURL: cfg.FaviconURL, Incident: detail}, nil
 }
 
 func (s *Store) ReadPublicHistory(ctx context.Context, now time.Time, opts PublicHistoryOpts) (*PublicHistory, error) {

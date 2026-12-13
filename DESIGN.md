@@ -73,10 +73,13 @@ Motion signals presence and hierarchy. Menus, confirmations, the assignment dial
 
 ### Public status
 
-- No admin chrome. Branding from settings (logo/favicon/title).
+- No admin chrome or sign-in links. Branding from settings (logo/favicon/title).
 - Quiet controls: locale/theme in the header; group, window and seek beside the history they affect.
 - Order: overall summary → active incidents and scheduled maintenance → component strips → locations (agents) → status history. The last seven UTC dates show a shared timeline of resolved incidents and completed maintenance, with links to the full history and individual dates. The chart toolbar does not filter this timeline.
-- History strips full-width; no horizontal scroll gimmicks.
+- History strips stay full-width. A shared legend explains each color; segments show localized details on hover, tap, or focus. Each strip has one tab stop, with arrow keys moving between segments.
+- Locations show their current status in collapsed summaries. Expand a location to see its checks and strips.
+- Keep the last successful public snapshot visible when a refresh fails. Show when it was generated and flag delayed status or event updates where visitors look for them.
+- Lead active incidents with the service and latest update. Link the service name to the public incident timeline.
 - History events use labeled, tinted type badges: red with a warning triangle for incidents, muted purple with a wrench for maintenance. Stage icons sit next to their text labels: investigating follows incident severity, monitoring uses amber, resolved and completed use green, and scheduled or active maintenance stays muted.
 
 ### Forms & lists

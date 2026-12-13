@@ -151,7 +151,9 @@ docker compose --profile postgres up -d
 
 There is no automatic SQLite→Postgres data migration; pick the store before production data accumulates, or dump/restore yourself.
 
-Admin bootstrap happens on first visit to `/admin/setup` (no pre-seeded password in Compose). Only one first admin can be created (atomic under concurrent requests). For internet-facing first boot, set `SETUP_TOKEN` in `.env` and enter the same value on the setup form; leave it unset for trusted local installs.
+Open `/admin` on your control-plane URL to reach setup, sign-in, or the dashboard. Public status pages have no admin link.
+
+On first boot, `/admin` redirects to `/admin/setup` (no pre-seeded password in Compose). Only one first admin can be created (atomic under concurrent requests). For internet-facing first boot, set `SETUP_TOKEN` in `.env` and enter the same value on the setup form; leave it unset for trusted local installs.
 
 ### High availability (multiple main replicas)
 

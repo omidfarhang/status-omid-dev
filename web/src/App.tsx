@@ -27,7 +27,7 @@ import {
 import { IncidentDetailPage, IncidentsListPage } from "@/pages/Incidents";
 import { MaintenancePage } from "@/pages/Maintenance";
 import { PublicStatusPage } from "@/pages/PublicStatus";
-import { PublicHistoryPage, PublicHistoryRedirect } from "@/pages/PublicHistory";
+import { PublicHistoryPage, PublicHistoryRedirect, PublicIncidentPage } from "@/pages/PublicHistory";
 import { LoginPage, SetupPage } from "@/pages/Setup";
 
 function LogoutPage({ onLoggedOut }: { onLoggedOut: () => void }) {
@@ -63,7 +63,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const location = useLocation();
   const onPublic =
-    location.pathname === "/" || location.pathname.startsWith("/s/");
+    location.pathname === "/" || /^\/(s|history|incident|incidents)(\/|$)/.test(location.pathname);
   useFavicon(undefined, { enabled: !onPublic });
 
   const refresh = useCallback(async () => {
@@ -81,7 +81,7 @@ export default function App() {
       .finally(() => setLoading(false));
   }, [refresh]);
 
-  if (loading) {
+  if (loading && !onPublic) {
     return (
       <div className="flex min-h-screen items-center justify-center" style={{ color: "var(--fg-muted)" }}>
         {t("loading")}
@@ -99,6 +99,8 @@ export default function App() {
       <Route path="/s/:slug" element={<PublicStatusPage />} />
       <Route path="/history/:date?" element={<PublicHistoryPage />} />
       <Route path="/s/:slug/history/:date?" element={<PublicHistoryPage />} />
+      <Route path="/incident/:id" element={<PublicIncidentPage />} />
+      <Route path="/s/:slug/incident/:id" element={<PublicIncidentPage />} />
       <Route path="/incidents/:date?" element={<PublicHistoryRedirect />} />
       <Route path="/s/:slug/incidents/:date?" element={<PublicHistoryRedirect />} />
 
