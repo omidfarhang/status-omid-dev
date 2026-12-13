@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { EmptyState, Feedback } from "@/components/Feedback";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import {
@@ -12,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { LiveBadge } from "@/components/LiveBadge";
+import { CheckStateLabel } from "@/components/CheckStateLabel";
 import { MiniStatusStrip } from "@/components/MiniStatusStrip";
 import { PageHeader } from "@/components/PageHeader";
 import {
@@ -22,35 +24,6 @@ import {
   type Check,
   type Overview,
 } from "@/lib/api";
-
-function stateColor(state: string): string {
-  switch (state) {
-    case "up":
-      return "var(--ok)";
-    case "down":
-      return "var(--danger)";
-    case "warn":
-    case "maintenance":
-      return "var(--warn)";
-    default:
-      return "var(--fg-muted)";
-  }
-}
-
-function StatePill({ state }: { state: string }) {
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium capitalize"
-      style={{
-        color: stateColor(state),
-        background: `color-mix(in oklab, ${stateColor(state)} 14%, transparent)`,
-      }}
-    >
-      <span className="h-1.5 w-1.5 rounded-full" style={{ background: stateColor(state) }} aria-hidden />
-      {state}
-    </span>
-  );
-}
 
 export function OverviewPage() {
   const { t } = useTranslation();
@@ -92,6 +65,9 @@ export function OverviewPage() {
     (data?.checks_maintenance ?? 0);
 
   const health = overviewHealth(data, t);
+  const recentIncidents = [...(data?.recent_incidents ?? [])].sort(
+    (left, right) => Number(left.status === "resolved") - Number(right.status === "resolved"),
+  );
 
   const metrics: { label: string; value?: number; accent?: string }[] = [
     { label: t("overview.stat.checksUp"), value: data?.checks_up, accent: "var(--ok)" },
@@ -110,7 +86,7 @@ export function OverviewPage() {
         subtitle={t("overview.subtitle")}
         action={<LiveBadge />}
       />
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
       <div
         className="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3"
@@ -136,6 +112,65 @@ export function OverviewPage() {
         ) : null}
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2">
+        <section>
+          <h2 className="text-base font-semibold">
+            {t("overview.recentIncidents")}
+          </h2>
+          {(data?.recent_incidents?.length ?? 0) === 0 ? (
+            <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+              {t("public.noIncidents")}
+            </p>
+          ) : (
+            <ul className="mt-2 divide-y rounded-xl border" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
+              {recentIncidents.map((inc) => (
+                <li
+                  key={inc.id}
+                  className="px-3 py-2 text-sm"
+                  style={{ borderColor: "var(--border)" }}
+                >
+                  <Link to={`/admin/incidents/${inc.id}`} className="font-medium hover:underline">
+                    {inc.check_name || t("common.check", { id: inc.check_id })}
+                  </Link>
+                  <span className="mx-1.5" style={{ color: "var(--fg-muted)" }}>
+                    · {t(`incidentSeverity.${displayedIncidentSeverity(inc)}`)} · {t(inc.status === "resolved" ? "public.incidentResolved" : "public.incidentOpen")}
+                  </span>
+                  <div className="text-xs" style={{ color: "var(--fg-muted)" }}>
+                    {new Date(inc.opened_at).toLocaleString()}
+                    {inc.summary ? ` — ${inc.summary}` : ""}
+                    {inc.status !== "resolved" && inc.confirming_agents?.length ? ` · ${inc.confirming_agents.join(", ")}` : ""}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section>
+          <h2 className="text-base font-semibold">
+            {t("overview.topProblems")}
+          </h2>
+          {(data?.top_problems?.length ?? 0) === 0 ? (
+            <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+              {t("overview.noProblems")}
+            </p>
+          ) : (
+            <ul className="mt-2 divide-y rounded-xl border" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
+              {data!.top_problems.map((c) => (
+                <li key={c.id} style={{ borderColor: "var(--border)" }}>
+                  <Link
+                    to={`/admin/checks/${c.id}`}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-sm hover:bg-[var(--row-hover)]"
+                  >
+                    <span className="truncate font-medium">{c.name}</span>
+                    <CheckStateLabel state={c.state} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
       <div
         className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border sm:grid-cols-4 lg:grid-cols-7"
         style={{ borderColor: "var(--border)", background: "var(--border)" }}
@@ -153,20 +188,19 @@ export function OverviewPage() {
       </div>
 
       {data && totalChecks === 0 ? (
-        <EmptyHint>
+        <EmptyState>
           {t("overview.empty")}{" "}
           <Link to="/admin/checks/new" className="underline-offset-2 hover:underline">
             {t("overview.createCheck")}
           </Link>{" "}
           {t("overview.emptyHint")}
-        </EmptyHint>
+        </EmptyState>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-5">
-        <section className="lg:col-span-3">
+      <section>
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              <h2 className="text-base font-semibold">
                 {t("overview.history")}
               </h2>
               <p className="mt-0.5 text-[11px]" style={{ color: "var(--fg-muted)" }}>
@@ -241,73 +275,12 @@ export function OverviewPage() {
               </ResponsiveContainer>
             )}
           </div>
-        </section>
-
-        <div className="flex flex-col gap-4 lg:col-span-2">
-          <section>
-            <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-              {t("overview.topProblems")}
-            </h2>
-            {(data?.top_problems?.length ?? 0) === 0 ? (
-              <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
-                {t("overview.noProblems")}
-              </p>
-            ) : (
-              <ul className="mt-2 divide-y rounded-xl border" style={{ borderColor: "var(--border)" }}>
-                {data!.top_problems.map((c) => (
-                  <li key={c.id} style={{ borderColor: "var(--border)" }}>
-                    <Link
-                      to={`/admin/checks/${c.id}`}
-                      className="flex items-center justify-between gap-2 px-3 py-2 text-sm hover:opacity-90"
-                      style={{ background: "var(--bg-elevated)" }}
-                    >
-                      <span className="truncate font-medium">{c.name}</span>
-                      <StatePill state={c.state} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section>
-            <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-              {t("overview.recentIncidents")}
-            </h2>
-            {(data?.recent_incidents?.length ?? 0) === 0 ? (
-              <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
-                {t("public.noIncidents")}
-              </p>
-            ) : (
-              <ul className="mt-2 divide-y rounded-xl border" style={{ borderColor: "var(--border)" }}>
-                {data!.recent_incidents.map((inc) => (
-                  <li
-                    key={inc.id}
-                    className="px-3 py-2 text-sm"
-                    style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-                  >
-                    <Link to={`/admin/incidents/${inc.id}`} className="font-medium hover:underline">
-                      {inc.check_name || t("common.check", { id: inc.check_id })}
-                    </Link>
-                    <span className="mx-1.5" style={{ color: "var(--fg-muted)" }}>
-                      · {t(`incidentSeverity.${displayedIncidentSeverity(inc)}`)} · {inc.status}
-                    </span>
-                    <div className="text-xs" style={{ color: "var(--fg-muted)" }}>
-                      {new Date(inc.opened_at).toLocaleString()}
-                      {inc.summary ? ` — ${inc.summary}` : ""}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-      </div>
+      </section>
 
       {checks && checks.length > 0 ? (
         <section>
           <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
-            <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            <h2 className="text-base font-semibold">
               {t("overview.allChecks")}
             </h2>
             <div className="flex flex-wrap items-center gap-3">
@@ -339,15 +312,15 @@ export function OverviewPage() {
               </Link>
             </div>
           </div>
-          <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)" }}>
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
-                <tr className="text-[11px] uppercase tracking-wide">
+          <div className="ui-table-frame">
+            <table className="ui-table min-w-[640px]">
+              <thead>
+                <tr className="text-xs">
                   <th className="px-3 py-2 font-medium">{t("overview.checkCol")}</th>
                   <th className="px-3 py-2 font-medium">{t("overview.typeCol")}</th>
                   <th className="px-3 py-2 font-medium">{t("overview.stateCol")}</th>
                   <th className="min-w-[10rem] px-3 py-2 font-medium">{t("checks.cols.status")}</th>
-                  <th className="px-3 py-2 font-medium">{t("overview.intervalCol")}</th>
+                  <th className="ui-reading px-3 py-2 font-medium">{t("overview.intervalCol")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -362,12 +335,12 @@ export function OverviewPage() {
                       {c.type}
                     </td>
                     <td className="px-3 py-1.5">
-                      <StatePill state={c.state} />
+                      <CheckStateLabel state={c.state} />
                     </td>
                     <td className="px-3 py-1.5 align-middle">
                       <MiniStatusStrip cells={c.status_strip ?? []} />
                     </td>
-                    <td className="px-3 py-1.5 tabular-nums" style={{ color: "var(--fg-muted)" }}>
+                    <td className="ui-reading px-3 py-1.5" style={{ color: "var(--fg-muted)" }}>
                       {c.interval_sec}s
                     </td>
                   </tr>
@@ -407,15 +380,4 @@ function overviewHealth(
     return { label: t("overview.health.maintenance"), color: "var(--warn)" };
   }
   return { label: t("overview.health.ok"), color: "var(--ok)" };
-}
-
-function EmptyHint({ children }: { children: ReactNode }) {
-  return (
-    <div
-      className="rounded-2xl border border-dashed p-6 text-sm"
-      style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
-    >
-      {children}
-    </div>
-  );
 }

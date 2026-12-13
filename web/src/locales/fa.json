@@ -1,5 +1,24 @@
 {
   "brand": "وضعیت",
+  "brandAsset": {
+    "upload": "بارگذاری",
+    "uploading": "در حال بارگذاری…",
+    "uploadFailed": "بارگذاری تصویر ممکن نبود."
+  },
+  "dialogs": {
+    "delete": "حذف",
+    "edit": "ویرایش",
+    "enable": "فعال‌سازی",
+    "disable": "غیرفعال‌سازی",
+    "userActions": "عملیات برای {{name}}",
+    "deleteCheck": "این بررسی حذف شود؟",
+    "deleteAgent": "این ایجنت حذف شود؟ این ایجنت از بررسی‌های اختصاص‌یافته برداشته می‌شود.",
+    "rotateAgent": "تعویض توکن",
+    "rotateAgentMessage": "توکن فعلی بلافاصله از کار می‌افتد.",
+    "deleteStatusPage": "صفحهٔ وضعیت «{{name}}» حذف شود؟",
+    "deleteUser": "کاربر {{name}} حذف شود؟",
+    "deleteTeam": "تیم {{name}} حذف شود؟"
+  },
   "loading": "در حال بارگذاری…",
   "signingOut": "در حال خروج…",
   "live": "زنده",
@@ -339,6 +358,8 @@
       "30d": "۳۰ روز اخیر",
       "90d": "۹۰ روز اخیر"
     },
+    "selectAll": "انتخاب همهٔ بررسی‌ها",
+    "selectOne": "انتخاب {{name}}",
     "states": {
       "all": "همه وضعیت‌ها",
       "up": "بالا",
@@ -636,7 +657,35 @@
       "recurrenceUntilInvalid": "پایان تکرار باید تاریخ-زمان معتبر باشد."
     }
   },
+  "assignment": {
+    "assignAgents": "اختصاص ایجنت‌ها",
+    "detachAgents": "لغو اختصاص ایجنت‌ها",
+    "assignChecks": "اختصاص بررسی‌ها",
+    "detachChecks": "لغو اختصاص بررسی‌ها",
+    "checksSelected": "{{count}} بررسی انتخاب شده",
+    "agentsSelected": "{{count}} ایجنت انتخاب شده",
+    "selected": "{{count}} مورد انتخاب شده",
+    "assign": "اختصاص",
+    "detach": "لغو اختصاص",
+    "cancel": "انصراف",
+    "saving": "در حال ذخیره…",
+    "clear": "پاک کردن انتخاب",
+    "filter": "فیلتر…",
+    "clearVisible": "لغو انتخاب موارد نمایش‌داده‌شده",
+    "selectVisible": "انتخاب موارد نمایش‌داده‌شده",
+    "noMatches": "موردی یافت نشد.",
+    "failed": "ذخیرهٔ اختصاص‌ها ممکن نبود."
+  },
+  "incidentFilters": {
+    "empty": "هنوز حادثه‌ای ثبت نشده است.",
+    "emptyFiltered": "هیچ حادثه‌ای با این فیلترها پیدا نشد.",
+    "all": "همه",
+    "check": "بررسی",
+    "allChecks": "همهٔ بررسی‌ها"
+  },
   "account": {
+    "menu": "منوی حساب {{name}}",
+    "signOut": "خروج",
     "title": "تنظیمات شخصی",
     "subtitle": "نمایه، پوسته، رمز عبور و احراز هویت دو مرحله‌ای.",
     "saving": "در حال ذخیره…",

@@ -4,9 +4,7 @@ Visual and interaction contract for the React SPA in `web/`. Source of truth for
 
 ## Direction
 
-Cool neutral surfaces, **teal accent**, semantic status colors (ok / warn / danger). **IBM Plex Sans** for UI; **Fraunces** for page titles and brand wordmark only. Soft dual radial washes on `--bg`—not flat white, not neon glow. Light and dark themes via CSS variables on `:root` / `html.dark`.
-
-Feel: calm ops console + quiet public status page. Not purple SaaS, not warm cream editorial, not broadsheet newspaper.
+Flat graphite neutrals, muted blue controls, and a recurring uptime strip. Put incidents, failing locations, and the latest readings in the operator's scan path. Public pages use the same visual language with fewer controls and more space between sections.
 
 ## Tokens
 
@@ -16,15 +14,19 @@ Use these CSS variables (inline `style` or Tailwind arbitrary values). Do not ha
 
 | Token | Light | Dark | Role |
 |-------|-------|------|------|
-| `--bg` | `#f4f6f8` | `#0f1419` | Page background |
-| `--bg-elevated` | `#ffffff` | `#1a222c` | Panels / elevated surfaces |
-| `--fg` | `#14212b` | `#e8eef3` | Primary text |
-| `--fg-muted` | `#5b6b78` | `#9aabba` | Secondary text, hints |
-| `--border` | `#d7dee5` | `#2c3845` | Borders, dividers |
-| `--accent` | `#0f6e56` | `#3d9b7e` | Primary actions, focus, selection |
-| `--accent-fg` | `#f3faf7` | `#061510` | Text on accent |
+| `--bg` | `#f3f4f6` | `#14171c` | Canvas, table headings |
+| `--bg-elevated` | `#ffffff` | `#1c2026` | Panels and shell |
+| `--fg` | `#20252d` | `#e8ebf0` | Primary text |
+| `--fg-muted` | `#555e6c` | `#aeb7c4` | Secondary text, hints |
+| `--border` | `#d7dbe1` | `#373e49` | Borders, dividers |
+| `--border-control` | `#838c9a` | `#6e7887` | Field boundaries |
+| `--accent` | `#365c8d` | `#8fb2df` | Primary actions, links, focus |
+| `--accent-fg` | `#ffffff` | `#14171c` | Text on accent |
+| `--selected` | `#e5ebf4` | `#28384e` | Selected navigation and controls |
+| `--row-hover` | `#f7f8fa` | `#232831` | Table row hover |
+| `--history-empty` | `#a5adb8` | `#67717e` | Unknown history segments |
 | `--ok` | `#067647` | `#47cd89` | Up / healthy / live pulse |
-| `--warn` | `#ca8a04` | `#fdb022` | Degraded / SSL warn / partial failure (amber; keep distinct from danger red) |
+| `--warn` | `#8a5500` | `#fdb022` | Degraded / SSL warn / partial failure |
 | `--danger` | `#b42318` | `#f97066` | Down / destructive |
 | `--maintenance-badge` | `#6b4b91` | `#bd9bd9` | Maintenance event type in public history |
 
@@ -34,56 +36,57 @@ Accent is for primary CTA, active nav, and selected controls—**not** success. 
 
 | Token | Stack | Use |
 |-------|-------|-----|
-| `--font-sans` | `"IBM Plex Sans", "Segoe UI", sans-serif` | Body, forms, tables, nav |
-| `--font-display` | `"Fraunces", "Georgia", serif` | `h1` page titles, brand label when no logo |
+| `--font-sans` | IBM Plex Sans (English), Vazirmatn (Persian) | Titles, body, forms, tables, nav |
+| `--font-wordmark` | Fraunces (English), Vazirmatn (Persian) | Default wordmark |
 
-Page titles: `text-3xl font-semibold` + `fontFamily: var(--font-display)` via `PageHeader`. Section titles inside panels: display or sans `font-semibold` at `text-lg` / `text-base`—match nearby pages.
+Fonts ship with the SPA. Use `text-page` (28px) for page titles, `text-base font-semibold` (16px) for sections, and `text-sm` (14px) for body, forms and tables. `ui-reading` uses tabular digits and aligns numerical table columns to the logical end. Use monospace for technical literals and output.
 
 ### Radius & density
 
 | Pattern | Typical classes |
 |---------|-----------------|
-| Controls / pills | `rounded-md` |
-| Tables / toolbars / inset panels | `rounded-xl` |
-| Primary forms / major panels | `rounded-2xl` |
-| Live/status micro-badge | `rounded-md` or `rounded-full` for dots only |
+| Controls | 4px (`rounded-md`) |
+| Tables, toolbars and panels | 6px (`rounded-xl`) |
+| Indicators | `rounded-full` for dots; 1px for history marks |
 
-Prefer compact ops density: `text-sm` forms, tight gaps (`gap-2`–`gap-4`), `space-y-3` / `space-y-6` page rhythm. Avoid oversized marketing padding.
+Use an 8–16px gap within groups and 16–24px between sections. Group rows inside a single panel using neutral dividers. Reserve shadows for menus and drawers. Keep surfaces flat, without decorative gradients or highlighted borders.
 
 ### Motion
 
 | Class / hook | Behavior |
 |--------------|----------|
-| `.ui-menu` + `usePresence` | 160ms opacity/transform open-close |
-| `.ui-drawer-*` | 200–220ms backdrop/panel |
 | `LiveBadge` ping | Soft `--ok` pulse for live polling |
 | Nav collapse | `transition` on max-width/opacity (~200ms) |
 
-Motion signals presence and hierarchy—not decoration. Prefer the shared `usePresence` helper for menus/drawers.
+Motion signals presence and hierarchy. Menus, confirmations, the assignment dialog, and the mobile navigation drawer use unstyled Radix primitives for keyboard, focus, and dismissal. Use the shared menu and dialog styles with app tokens.
 
 ## Layout surfaces
 
 ### Admin (`AdminShell`)
 
-- Sticky blurred header (`h-14`), collapsible sidebar (desktop) / drawer (mobile).
-- Brand: optional logo, else display-font wordmark; role eyebrow in uppercase tracking.
+- Sticky solid header (`h-14`), collapsible sidebar (desktop) / drawer (mobile).
+- Brand: optional logo or name, otherwise the default wordmark.
 - Chrome actions: locale switcher, theme cycle, user menu.
 - Page body: `PageHeader` (optional breadcrumbs + title + subtitle + action) then content.
+- On Checks and Agents, place the live indicator beside the title and the primary action at the far edge of the header. Let the action wrap below the title when space is tight.
+- Overview places recent incidents and problem checks before history charts. Open incidents sort first, with confirming agents shown when available.
 
 ### Public status
 
 - No admin chrome. Branding from settings (logo/favicon/title).
-- Quiet toolbar: group filter, history window with automatic aggregation, seek, locale/theme.
+- Quiet controls: locale/theme in the header; group, window and seek beside the history they affect.
 - Order: overall summary → active incidents and scheduled maintenance → component strips → locations (agents) → status history. The last seven UTC dates show a shared timeline of resolved incidents and completed maintenance, with links to the full history and individual dates. The chart toolbar does not filter this timeline.
 - History strips full-width; no horizontal scroll gimmicks.
 - History events use labeled, tinted type badges: red with a warning triangle for incidents, muted purple with a wrench for maintenance. Stage icons sit next to their text labels: investigating follows incident severity, monitoring uses amber, resolved and completed use green, and scheduled or active maintenance stays muted.
 
 ### Forms & lists
 
-- Primary button: `rounded-md` fill `--accent` / `--accent-fg`.
-- Secondary: bordered `rounded-md` with `--border`.
-- Fields: `rounded-md border px-2.5/3 py-1/2`.
-- Empty states: dashed `rounded-xl` border + one CTA.
+- Use `ui-button` for secondary actions, with `ui-button-primary` for the primary action or `ui-button-quiet` for a low-priority action.
+- Use `ui-field` on native text inputs, textareas, and selects. Use `FilterBar` and `FilterSelect` for list filters.
+- Use `FormField` to associate a label, required marker, hint, or inline error with the control. Send server and form-level errors to `Feedback`.
+- Shared collection tables: `ui-table-frame` and `ui-table`; use logical alignment and move horizontal overflow to the table frame.
+- Use `EmptyState` with a dashed border and optional CTA for empty collections. Filtered results use a solid border and preserve the filters so the user can clear them.
+- Use `Feedback` for loading, errors, and save confirmations.
 - Paginated admin lists: 50/page via `Pagination`; live lists include `LiveBadge`.
 
 ## Shared components (reuse first)
@@ -93,9 +96,11 @@ Motion signals presence and hierarchy—not decoration. Prefer the shared `usePr
 | `PageHeader` | Every admin page title block |
 | `Breadcrumb` | Nested admin routes (via `PageHeader` crumbs) |
 | `LiveBadge` | Live-polling lists/overview |
+| `CheckStateLabel` | Localized status in check tables and details |
 | `MiniStatusStrip` | Compact history in tables / public strips |
 | `Pagination` | Admin collection lists |
 | `AssignmentBulkModal` | Bulk assign/detach checks ↔ agents |
+| `ConfirmDialog` / `useConfirm` | Confirm existing destructive or disruptive actions; focus Cancel first |
 | `BrandAssetField` | Logo/favicon URL fields |
 | `LocaleSwitcher` / `ThemeCycleButton` / `UserMenu` | Chrome only (or public toolbar equivalents) |
 | `icons.tsx` | Nav and chrome icons — extend here, don’t invent ad-hoc icon sets |
@@ -117,6 +122,7 @@ Agent resource charts use these status colors for the current reading, line, and
 
 - User-facing strings through `react-i18next`; add **en** and **fa** together. Persian sets RTL on the document.
 - Interactive elements need visible labels / `aria-label` (icon-only chrome buttons already do).
+- Keep the 2px keyboard focus outline visible. Respect reduced motion for the shell, menus and live indicator.
 - Don’t rely on color alone for state—pair with text (`up`/`down`/`degraded`) or labeled pills.
 - Destructive actions stay clearly labeled; confirm where the existing page already confirms.
 

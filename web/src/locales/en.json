@@ -1,6 +1,25 @@
 {
   "brand": "Status",
+  "brandAsset": {
+    "upload": "Upload",
+    "uploading": "Uploading…",
+    "uploadFailed": "Could not upload the image."
+  },
   "loading": "Loading…",
+  "dialogs": {
+    "delete": "Delete",
+    "edit": "Edit",
+    "enable": "Enable",
+    "disable": "Disable",
+    "userActions": "Actions for {{name}}",
+    "deleteCheck": "Delete this check?",
+    "deleteAgent": "Delete this agent? Assigned checks will lose this assignee.",
+    "rotateAgent": "Rotate token",
+    "rotateAgentMessage": "The current token stops working immediately.",
+    "deleteStatusPage": "Delete status page “{{name}}”?",
+    "deleteUser": "Delete user {{name}}?",
+    "deleteTeam": "Delete team {{name}}?"
+  },
   "signingOut": "Signing out…",
   "live": "Live",
   "liveHint": "Updating every few seconds",
@@ -339,11 +358,13 @@
       "30d": "Last 30 days",
       "90d": "Last 90 days"
     },
+    "selectAll": "Select all checks",
+    "selectOne": "Select {{name}}",
     "states": {
       "all": "All states",
       "up": "Up",
       "down": "Down",
-      "warn": "Warn",
+      "warn": "Degraded",
       "unknown": "Unknown",
       "maintenance": "Maintenance"
     },
@@ -636,7 +657,37 @@
       "recurrenceUntilInvalid": "Recurrence until must be a valid date-time."
     }
   },
+  "assignment": {
+    "assignAgents": "Assign agents",
+    "detachAgents": "Detach agents",
+    "assignChecks": "Assign checks",
+    "detachChecks": "Detach checks",
+    "checksSelected_one": "{{count}} check selected",
+    "checksSelected_other": "{{count}} checks selected",
+    "agentsSelected_one": "{{count}} agent selected",
+    "agentsSelected_other": "{{count}} agents selected",
+    "selected": "{{count}} selected",
+    "assign": "Assign",
+    "detach": "Detach",
+    "cancel": "Cancel",
+    "saving": "Saving…",
+    "clear": "Clear",
+    "filter": "Filter…",
+    "clearVisible": "Clear visible",
+    "selectVisible": "Select visible",
+    "noMatches": "No matches.",
+    "failed": "Could not save assignments."
+  },
+  "incidentFilters": {
+    "empty": "No incidents yet.",
+    "emptyFiltered": "No incidents match these filters.",
+    "all": "All",
+    "check": "Check",
+    "allChecks": "All checks"
+  },
   "account": {
+    "menu": "Account menu for {{name}}",
+    "signOut": "Log out",
     "title": "Personal settings",
     "subtitle": "Profile, theme, password, and two-factor authentication.",
     "saving": "Saving…",

@@ -1,6 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { EmptyState, Feedback } from "@/components/Feedback";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext, useParams } from "react-router-dom";
+import { FilterBar, FilterSelect } from "@/components/FilterBar";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import { api, displayedIncidentSeverity, type Agent, type Check, type Incident, type IncidentDetail } from "@/lib/api";
@@ -67,30 +70,24 @@ export function IncidentsListPage() {
     };
   }, [status, checkId, agentId, offset]);
 
-  const field = "rounded-md border px-3 py-1.5 text-sm";
-  const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
   const hasExtraFilters = Boolean(checkId || agentId);
 
   return (
     <div className="space-y-6">
       <PageHeader title="Incidents" subtitle="Open and historical outages across all checks." />
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
       <div className="flex flex-wrap gap-2">
         {[
-          { value: "", label: "All" },
-          { value: "open", label: "Open" },
-          { value: "resolved", label: "Resolved" },
+          { value: "", label: t("incidentFilters.all") },
+          { value: "open", label: t("public.incidentOpen") },
+          { value: "resolved", label: t("public.incidentResolved") },
         ].map((opt) => (
           <button
             key={opt.value || "all"}
             type="button"
-            className="rounded-md border px-3 py-1.5 text-sm"
-            style={{
-              borderColor: "var(--border)",
-              background: status === opt.value ? "var(--accent)" : "var(--bg-elevated)",
-              color: status === opt.value ? "var(--accent-fg)" : "inherit",
-            }}
+            className={`ui-button ${status === opt.value ? "ui-button-primary" : ""}`}
+            aria-pressed={status === opt.value}
             onClick={() => {
               setStatus(opt.value);
             }}
@@ -100,68 +97,43 @@ export function IncidentsListPage() {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="text-sm">
-          <span className="mb-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-            Check
-          </span>
-          <select
-            className={field}
-            style={fieldStyle}
-            value={checkId}
-            onChange={(e) => setCheckId(e.target.value)}
-          >
-            <option value="">All checks</option>
-            {checks.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm">
-          <span className="mb-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-            Agent
-          </span>
-          <select
-            className={field}
-            style={fieldStyle}
-            value={agentId}
-            onChange={(e) => setAgentId(e.target.value)}
-          >
-            <option value="">All agents</option>
-            {agents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      <FilterBar>
+        <FilterSelect label={t("incidentFilters.check")} value={checkId} onChange={(event) => setCheckId(event.target.value)}>
+          <option value="">{t("incidentFilters.allChecks")}</option>
+          {checks.map((check) => (
+            <option key={check.id} value={check.id}>{check.name}</option>
+          ))}
+        </FilterSelect>
+        <FilterSelect label={t("checks.filter.agent")} value={agentId} onChange={(event) => setAgentId(event.target.value)}>
+          <option value="">{t("checks.filter.allAgents")}</option>
+          {agents.map((agent) => (
+            <option key={agent.id} value={agent.id}>{agent.name}</option>
+          ))}
+        </FilterSelect>
         {hasExtraFilters ? (
           <button
             type="button"
-            className="text-sm underline-offset-2 hover:underline"
-            style={{ color: "var(--fg-muted)" }}
+            className="ui-button ui-button-quiet"
             onClick={() => {
               setCheckId("");
               setAgentId("");
             }}
           >
-            Clear filters
+            {t("checks.filter.clear")}
           </button>
         ) : null}
-      </div>
+      </FilterBar>
 
       {!incidents ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <Feedback kind="loading">Loading…</Feedback>
       ) : incidents.length === 0 ? (
-        <Empty>
-          {status || hasExtraFilters ? "No incidents match these filters." : "No incidents yet."}
-        </Empty>
+        <EmptyState filtered={Boolean(status || hasExtraFilters)}>
+          <p>{t(status || hasExtraFilters ? "incidentFilters.emptyFiltered" : "incidentFilters.empty")}</p>
+        </EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
+        <div className="ui-table-frame">
+          <table className="ui-table min-w-[720px]">
+            <thead>
               <tr>
                 <th className="px-4 py-3 font-medium">Check</th>
                 <th className="px-4 py-3 font-medium">Status</th>
@@ -208,7 +180,6 @@ export function IncidentsListPage() {
     </div>
   );
 }
-
 const incidentUpdateStatuses = ["investigating", "monitoring", "resolved"];
 
 export function IncidentDetailPage() {
@@ -217,6 +188,7 @@ export function IncidentDetailPage() {
 }
 
 function IncidentDetailView({ incidentId }: { incidentId: number }) {
+  const confirmAction = useConfirm();
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [detail, setDetail] = useState<IncidentDetail | null>(null);
@@ -276,7 +248,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
   }
 
   async function onDeleteUpdate(updateId: number) {
-    if (!confirm(t("incidentUpdates.deleteConfirm"))) return;
+    if (!await confirmAction(t("incidentUpdates.deleteConfirm"))) return;
     setUpdateBusy(true);
     setUpdateError(null);
     try {
@@ -292,10 +264,9 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
   }
 
   if (error && !detail) return <p style={{ color: "var(--danger)" }}>{error}</p>;
-  if (!detail) return <p style={{ color: "var(--fg-muted)" }}>Loading…</p>;
+  if (!detail) return <Feedback kind="loading">Loading…</Feedback>;
 
-  const field = "mt-1 w-full rounded-md border px-3 py-2 text-sm";
-  const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+  const field = "ui-field mt-1 w-full px-3 py-2 text-sm";
   const description = descriptionDraft ?? detail.description ?? "";
   const mutationBusy = updateBusy || descriptionBusy;
   const secondaryButton = "rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-50";
@@ -313,7 +284,6 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
         {t("incidentUpdates.status")}
         <select
           className={field}
-          style={fieldStyle}
           disabled={mutationBusy}
           value={editing?.status ?? updateStatus}
           onChange={({ target: { value } }) => editing ? setEditing({ ...editing, status: value }) : setUpdateStatus(value)}
@@ -327,7 +297,6 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
         {t("incidentUpdates.message")}
         <textarea
           className={field}
-          style={fieldStyle}
           rows={2}
           dir="auto"
           disabled={mutationBusy}
@@ -371,7 +340,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
         ]}
       />
 
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Opened" value={new Date(detail.opened_at).toLocaleString()} />
@@ -411,7 +380,6 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
             <span className="font-semibold">{t("incidentDescription.label")}</span>
             <textarea
               className={field}
-              style={fieldStyle}
               rows={3}
               dir="auto"
               aria-describedby="incident-description-hint"
@@ -447,7 +415,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
       ) : null}
 
       <section>
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           {t("incidentUpdates.timeline")}
         </h2>
         {updateError ? <p role="alert" className="mt-2 text-sm" style={{ color: "var(--danger)" }}>{updateError}</p> : null}
@@ -512,7 +480,6 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
     </div>
   );
 }
-
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl border p-4" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
@@ -520,17 +487,6 @@ function Stat({ label, value }: { label: string; value: string }) {
         {label}
       </div>
       <div className="mt-2 text-sm font-medium">{value}</div>
-    </div>
-  );
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return (
-    <div
-      className="rounded-2xl border border-dashed p-6 text-sm"
-      style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
-    >
-      {children}
     </div>
   );
 }

@@ -4,11 +4,13 @@ import { Breadcrumb, type Crumb } from "@/components/Breadcrumb";
 export function PageHeader({
   title,
   subtitle,
+  status,
   action,
   crumbs,
 }: {
   title: string;
   subtitle?: string;
+  status?: ReactNode;
   action?: ReactNode;
   crumbs?: Crumb[];
 }) {
@@ -17,9 +19,12 @@ export function PageHeader({
       {crumbs && crumbs.length > 0 ? <Breadcrumb items={crumbs} /> : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-            {title}
-          </h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="text-page font-semibold" tabIndex={-1}>
+              {title}
+            </h1>
+            {status}
+          </div>
           {subtitle ? (
             <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
               {subtitle}

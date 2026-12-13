@@ -165,7 +165,7 @@ export function AgentHealthDetails({ agent }: { agent: Agent }) {
   return (
     <section className="space-y-3 rounded-2xl border p-4" style={panel}>
       <div>
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>{t("agents.health.title")}</h2>
+        <h2 className="text-base font-semibold">{t("agents.health.title")}</h2>
         {sample ? (
           <p className="mt-1 text-sm" style={muted}>
             {t("agents.health.lastSample", { time: new Date(sample.sampled_at).toLocaleString(locale) })}

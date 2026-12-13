@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Feedback } from "@/components/Feedback";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
@@ -10,8 +11,7 @@ import {
   type ServerCreationOptions,
 } from "@/lib/webauthn";
 
-const fieldClass = "mt-1 w-full rounded-md border px-3 py-2";
-const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)", color: "var(--fg)" };
+const fieldClass = "ui-field mt-1 w-full px-3 py-2";
 
 type AccountCtx = {
   onUserPatch: (patch: Partial<User>) => void;
@@ -142,23 +142,22 @@ export function AccountPage() {
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         onSubmit={(e) => void onSaveProfile(e)}
       >
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           {t("account.profile.title")}
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>{t("account.profile.username")}</span>
-            <input className={fieldClass} style={fieldStyle} value={user.username} disabled />
+            <input className={fieldClass} value={user.username} disabled />
           </label>
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>{t("account.profile.role")}</span>
-            <input className={fieldClass} style={fieldStyle} value={roleLabel} disabled />
+            <input className={fieldClass} value={roleLabel} disabled />
           </label>
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>{t("account.profile.provider")}</span>
             <input
               className={fieldClass}
-              style={fieldStyle}
               value={user.auth_provider || "local"}
               disabled
             />
@@ -167,7 +166,6 @@ export function AccountPage() {
             <span style={{ color: "var(--fg-muted)" }}>{t("account.profile.displayName")}</span>
             <input
               className={fieldClass}
-              style={fieldStyle}
               value={displayName}
               onChange={(e) => {
                 setProfileSaved(false);
@@ -180,7 +178,6 @@ export function AccountPage() {
             <span style={{ color: "var(--fg-muted)" }}>{t("account.profile.email")}</span>
             <input
               className={fieldClass}
-              style={fieldStyle}
               type="email"
               value={email}
               disabled={sso}
@@ -197,7 +194,7 @@ export function AccountPage() {
             ) : null}
           </label>
         </div>
-        {profileError ? <p style={{ color: "var(--danger)" }}>{profileError}</p> : null}
+        {profileError ? <Feedback kind="error">{profileError}</Feedback> : null}
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
@@ -208,9 +205,9 @@ export function AccountPage() {
             {profileSaving ? t("account.saving") : t("account.profile.save")}
           </button>
           {profileSaved ? (
-            <span className="text-sm" style={{ color: "var(--ok)" }}>
+            <Feedback kind="success">
               {t("account.saved")}
-            </span>
+            </Feedback>
           ) : null}
         </div>
       </form>
@@ -220,15 +217,14 @@ export function AccountPage() {
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         onSubmit={(e) => void onSavePrefs(e)}
       >
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           {t("account.preferences.title")}
         </h2>
-        {prefsError ? <p style={{ color: "var(--danger)" }}>{prefsError}</p> : null}
+        {prefsError ? <Feedback kind="error">{prefsError}</Feedback> : null}
         <label className="block text-sm">
           <span style={{ color: "var(--fg-muted)" }}>{t("account.preferences.theme")}</span>
           <select
             className={fieldClass}
-            style={fieldStyle}
             value={theme}
             onChange={(e) => {
               setPrefsSaved(false);
@@ -250,9 +246,9 @@ export function AccountPage() {
             {prefsSaving ? t("account.saving") : t("account.preferences.save")}
           </button>
           {prefsSaved ? (
-            <span className="text-sm" style={{ color: "var(--ok)" }}>
+            <Feedback kind="success">
               {t("account.saved")}
-            </span>
+            </Feedback>
           ) : null}
           <Link to="/" className="text-sm underline-offset-2 hover:underline" style={{ color: "var(--fg-muted)" }}>
             {t("account.preferences.viewPublic")}
@@ -266,14 +262,13 @@ export function AccountPage() {
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
           onSubmit={(e) => void onChangePassword(e)}
         >
-          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          <h2 className="text-base font-semibold">
             {t("account.password.title")}
           </h2>
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>{t("account.password.current")}</span>
             <input
               className={fieldClass}
-              style={fieldStyle}
               type="password"
               autoComplete="current-password"
               value={currentPassword}
@@ -288,7 +283,6 @@ export function AccountPage() {
             <span style={{ color: "var(--fg-muted)" }}>{t("account.password.new")}</span>
             <input
               className={fieldClass}
-              style={fieldStyle}
               type="password"
               autoComplete="new-password"
               value={newPassword}
@@ -307,7 +301,6 @@ export function AccountPage() {
             <span style={{ color: "var(--fg-muted)" }}>{t("account.password.confirm")}</span>
             <input
               className={fieldClass}
-              style={fieldStyle}
               type="password"
               autoComplete="new-password"
               value={confirmPassword}
@@ -319,7 +312,7 @@ export function AccountPage() {
               minLength={12}
             />
           </label>
-          {pwError ? <p style={{ color: "var(--danger)" }}>{pwError}</p> : null}
+          {pwError ? <Feedback kind="error">{pwError}</Feedback> : null}
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
@@ -330,9 +323,9 @@ export function AccountPage() {
               {pwSaving ? t("account.password.updating") : t("account.password.update")}
             </button>
             {pwSaved ? (
-              <span className="text-sm" style={{ color: "var(--ok)" }}>
+              <Feedback kind="success">
                 {t("account.password.updated")}
-              </span>
+              </Feedback>
             ) : null}
           </div>
         </form>
@@ -475,7 +468,6 @@ function AccountMFASection() {
           <span style={{ color: "var(--fg-muted)" }}>{t("account.mfa.confirmPassword")}</span>
           <input
             className={fieldClass}
-            style={fieldStyle}
             type="password"
             autoComplete="current-password"
             value={password}
@@ -515,7 +507,7 @@ function AccountMFASection() {
   return (
     <div className="space-y-4 rounded-2xl border p-6" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
       <div>
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           {t("account.mfa.title")}
         </h2>
         <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -523,7 +515,7 @@ function AccountMFASection() {
         </p>
       </div>
 
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
       {recoveryCodes ? (
         <div className="rounded-lg border p-4 text-sm" style={{ borderColor: "var(--border)", background: "var(--bg)" }}>
@@ -603,7 +595,6 @@ function AccountMFASection() {
               <span style={{ color: "var(--fg-muted)" }}>{t("account.mfa.enterCode")}</span>
               <input
                 className={fieldClass}
-                style={fieldStyle}
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value)}
                 autoComplete="one-time-code"
@@ -677,7 +668,6 @@ function AccountMFASection() {
             <span style={{ color: "var(--fg-muted)" }}>{t("account.mfa.passkeyName")}</span>
             <input
               className={fieldClass}
-              style={fieldStyle}
               value={passkeyName}
               onChange={(e) => setPasskeyName(e.target.value)}
             />

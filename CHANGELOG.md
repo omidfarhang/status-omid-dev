@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Refresh the main admin and public UI with flat graphite surfaces, muted blue controls, shared status and table styles, and locally served English and Persian fonts.
+- Bring recent incidents and problem checks above charts in Overview, and place public status before history filters.
+- Share filter and action styles across admin screens, and improve keyboard behavior in the account menu and bulk assignment dialog.
+- Standardize form fields and list feedback, and use accessible in-app confirmations and mobile navigation.
+
 ## [1.6.6] - 2026-12-12
 
 ### Added

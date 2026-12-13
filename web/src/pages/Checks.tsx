@@ -1,4 +1,6 @@
-import { FormEvent, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { EmptyState, Feedback } from "@/components/Feedback";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -14,6 +16,9 @@ import {
   YAxis,
 } from "recharts";
 import { AssignmentBulkModal } from "@/components/AssignmentBulkModal";
+import { CheckStateLabel } from "@/components/CheckStateLabel";
+import { FilterBar, FilterSelect } from "@/components/FilterBar";
+import { FormField } from "@/components/FormField";
 import { LiveBadge } from "@/components/LiveBadge";
 import { MiniStatusStrip } from "@/components/MiniStatusStrip";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
@@ -33,41 +38,12 @@ import {
   type LatencyPoint,
 } from "@/lib/api";
 
-function stateColor(state: string): string {
-  switch (state) {
-    case "up":
-      return "var(--ok)";
-    case "down":
-      return "var(--danger)";
-    case "warn":
-    case "maintenance":
-      return "var(--warn)";
-    default:
-      return "var(--fg-muted)";
-  }
-}
-
 function runtimeState(rt?: CheckRuntime | null): string {
   if (!rt || rt.last_ok == null) return "unknown";
   if (!rt.last_ok) return "down";
   const msg = (rt.last_message ?? "").trim().toLowerCase();
   if (msg.startsWith("ssl_warn")) return "warn";
   return "up";
-}
-
-function StatePill({ state }: { state: string }) {
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium capitalize"
-      style={{
-        color: stateColor(state),
-        background: `color-mix(in oklab, ${stateColor(state)} 14%, transparent)`,
-      }}
-    >
-      <span className="h-1.5 w-1.5 rounded-full" style={{ background: stateColor(state) }} aria-hidden />
-      {state}
-    </span>
-  );
 }
 
 const CHECK_TYPE_VALUES = [
@@ -241,9 +217,6 @@ export function ChecksListPage() {
     };
   }, [stateFilter, typeFilter, agentFilter, stripWindow, offset]);
 
-  const field = "rounded-md border px-2.5 py-1 text-sm";
-  const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
-
   const agentName = (id: number) => agents.find((a) => a.id === id)?.name ?? `#${id}`;
 
   function toggleRow(id: number) {
@@ -279,7 +252,7 @@ export function ChecksListPage() {
       setSelected([]);
       setBulkMode(null);
     } catch (e) {
-      setBulkError(e instanceof Error ? e.message : "bulk assignment failed");
+      setBulkError(e instanceof Error ? e.message : t("assignment.failed"));
     } finally {
       setBulkBusy(false);
     }
@@ -287,181 +260,122 @@ export function ChecksListPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <PageHeader
-          title={t("checks.title")}
-          subtitle={t("checks.subtitle")}
-          action={
-            isAdmin ? (
-              <Link
-                to="/admin/checks/new"
-                className="rounded-md px-3 py-2 text-sm font-medium"
-                style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-              >
-                {t("checks.create")}
-              </Link>
-            ) : undefined
-          }
-        />
-        <LiveBadge />
-      </div>
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      <PageHeader
+        title={t("checks.title")}
+        subtitle={t("checks.subtitle")}
+        status={<LiveBadge />}
+        action={
+          isAdmin ? (
+            <Link to="/admin/checks/new" className="ui-button ui-button-primary ms-auto shrink-0 self-start">
+              {t("checks.create")}
+            </Link>
+          ) : undefined
+        }
+      />
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="text-sm">
-            <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
-              {t("checks.filter.state")}
-            </span>
-            <select
-              className={field}
-              style={fieldStyle}
-              value={stateFilter}
-              onChange={(e) => setStateFilter(e.target.value)}
-            >
-              {CHECK_STATE_VALUES.map((value) => (
-                <option key={value || "all"} value={value}>
-                  {value ? t(`checks.states.${value}`) : t("checks.states.all")}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm">
-            <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
-              {t("checks.filter.type")}
-            </span>
-            <select
-              className={field}
-              style={fieldStyle}
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-            >
-              {CHECK_TYPE_VALUES.map((value) => (
-                <option key={value || "all"} value={value}>
-                  {value ? CHECK_TYPE_LABELS[value] : t("checks.types.all")}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm">
-            <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
-              {t("checks.filter.agent")}
-            </span>
-            <select
-              className={field}
-              style={fieldStyle}
-              value={agentFilter}
-              onChange={(e) => setAgentFilter(e.target.value)}
-            >
-              <option value="">{t("checks.filter.allAgents")}</option>
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {hasFilters ? (
-            <button
-              type="button"
-              className="text-sm underline-offset-2 hover:underline"
-              style={{ color: "var(--fg-muted)" }}
-              onClick={() => {
-                setStateFilter("");
-                setTypeFilter("");
-                setAgentFilter("");
-              }}
-            >
-              {t("checks.filter.clear")}
-            </button>
-          ) : null}
-        </div>
-        <label className="text-sm">
-          <span className="mb-0.5 block text-[11px]" style={{ color: "var(--fg-muted)" }}>
-            {t("checks.filter.window")}
-          </span>
-          <select
-            className={field}
-            style={fieldStyle}
-            value={stripWindow}
-            onChange={(e) => setStripWindow(e.target.value)}
-          >
-            {CHECK_LIST_WINDOWS.map((w) => (
-              <option key={w} value={w}>
-                {t(`checks.windows.${w}`)}
-              </option>
+      <FilterBar
+        end={
+          <FilterSelect label={t("checks.filter.window")} value={stripWindow} onChange={(event) => setStripWindow(event.target.value)}>
+            {CHECK_LIST_WINDOWS.map((window) => (
+              <option key={window} value={window}>{t(`checks.windows.${window}`)}</option>
             ))}
-          </select>
-        </label>
-      </div>
+          </FilterSelect>
+        }
+      >
+        <FilterSelect label={t("checks.filter.state")} value={stateFilter} onChange={(event) => setStateFilter(event.target.value)}>
+          {CHECK_STATE_VALUES.map((value) => (
+            <option key={value || "all"} value={value}>
+              {value ? t(`checks.states.${value}`) : t("checks.states.all")}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect label={t("checks.filter.type")} value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+          {CHECK_TYPE_VALUES.map((value) => (
+            <option key={value || "all"} value={value}>
+              {value ? CHECK_TYPE_LABELS[value] : t("checks.types.all")}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect label={t("checks.filter.agent")} value={agentFilter} onChange={(event) => setAgentFilter(event.target.value)}>
+          <option value="">{t("checks.filter.allAgents")}</option>
+          {agents.map((agent) => (
+            <option key={agent.id} value={agent.id}>{agent.name}</option>
+          ))}
+        </FilterSelect>
+        {hasFilters ? (
+          <button
+            type="button"
+            className="ui-button ui-button-quiet"
+            onClick={() => {
+              setStateFilter("");
+              setTypeFilter("");
+              setAgentFilter("");
+            }}
+          >
+            {t("checks.filter.clear")}
+          </button>
+        ) : null}
+      </FilterBar>
 
       {isAdmin && selected.length > 0 ? (
         <div
           className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         >
-          <span style={{ color: "var(--fg-muted)" }}>{selected.length} selected</span>
+          <span className="text-[var(--fg-muted)]">{t("assignment.selected", { count: selected.length })}</span>
           <button
             type="button"
-            className="rounded-md px-2.5 py-1 font-medium"
-            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+            className="ui-button ui-button-primary"
             onClick={() => {
               setBulkError(null);
               setBulkMode("assign");
             }}
           >
-            Assign agents
+            {t("assignment.assignAgents")}
           </button>
           <button
             type="button"
-            className="rounded-md border px-2.5 py-1"
-            style={{ borderColor: "var(--border)" }}
+            className="ui-button"
             onClick={() => {
               setBulkError(null);
               setBulkMode("detach");
             }}
           >
-            Detach agents
+            {t("assignment.detachAgents")}
           </button>
           <button
             type="button"
-            className="text-xs underline-offset-2 hover:underline"
-            style={{ color: "var(--fg-muted)" }}
+            className="ui-button ui-button-quiet"
             onClick={() => setSelected([])}
           >
-            Clear
+            {t("assignment.clear")}
           </button>
         </div>
       ) : null}
 
       {!checks ? (
-        <p style={{ color: "var(--fg-muted)" }}>{t("checks.loading")}</p>
+        <Feedback kind="loading">{t("checks.loading")}</Feedback>
       ) : checks.length === 0 ? (
-        <div
-          className="rounded-xl border border-dashed p-6 text-center"
-          style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
+        <EmptyState
+          className="text-center"
+          filtered={hasFilters}
+          action={!hasFilters && isAdmin ? (
+            <Link to="/admin/checks/new" className="ui-button ui-button-primary">{t("checks.createFirst")}</Link>
+          ) : undefined}
         >
           <p>{hasFilters ? t("checks.emptyFiltered") : t("checks.empty")}</p>
-          {!hasFilters && isAdmin ? (
-            <Link
-              to="/admin/checks/new"
-              className="mt-3 inline-block rounded-md px-3 py-2 text-sm font-medium"
-              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
-            >
-              {t("checks.createFirst")}
-            </Link>
-          ) : null}
-        </div>
+        </EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)" }}>
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
-              <tr className="text-[11px] uppercase tracking-wide">
+        <div className="ui-table-frame">
+          <table className="ui-table min-w-[640px]">
+            <thead>
+              <tr className="text-xs">
                 {isAdmin ? (
                   <th className="px-3 py-2 font-medium">
                     <input
                       type="checkbox"
-                      aria-label="Select all checks"
+                      aria-label={t("checks.selectAll")}
                       checked={checks.length > 0 && checks.every((c) => selected.includes(c.id))}
                       onChange={toggleAll}
                     />
@@ -471,7 +385,7 @@ export function ChecksListPage() {
                 <th className="px-3 py-2 font-medium">{t("checks.cols.type")}</th>
                 <th className="px-3 py-2 font-medium">{t("checks.cols.state")}</th>
                 <th className="min-w-[10rem] px-3 py-2 font-medium">{t("checks.cols.status")}</th>
-                <th className="px-3 py-2 font-medium">{t("checks.cols.interval")}</th>
+                <th className="ui-reading px-3 py-2 font-medium">{t("checks.cols.interval")}</th>
                 <th className="px-3 py-2 font-medium">{t("checks.cols.agents")}</th>
               </tr>
             </thead>
@@ -479,14 +393,14 @@ export function ChecksListPage() {
               {checks.map((c) => (
                 <tr
                   key={c.id}
-                  className="border-t transition-colors hover:bg-[color-mix(in_oklab,var(--bg-elevated)_70%,transparent)]"
+                  className="border-t"
                   style={{ borderColor: "var(--border)" }}
                 >
                   {isAdmin ? (
                     <td className="px-3 py-1.5">
                       <input
                         type="checkbox"
-                        aria-label={`Select ${c.name}`}
+                        aria-label={t("checks.selectOne", { name: c.name })}
                         checked={selected.includes(c.id)}
                         onChange={() => toggleRow(c.id)}
                       />
@@ -501,12 +415,12 @@ export function ChecksListPage() {
                     {c.type}
                   </td>
                   <td className="px-3 py-1.5">
-                    <StatePill state={c.state} />
+                    <CheckStateLabel state={c.state} />
                   </td>
                   <td className="px-3 py-1.5 align-middle">
                     <MiniStatusStrip cells={c.status_strip ?? []} />
                   </td>
-                  <td className="px-3 py-1.5 tabular-nums">{c.interval_sec}s</td>
+                  <td className="ui-reading px-3 py-1.5">{c.interval_sec}s</td>
                   <td className="px-3 py-1.5 text-xs" style={{ color: "var(--fg-muted)" }}>
                     {(c.agent_ids ?? []).length === 0
                       ? "—"
@@ -530,14 +444,14 @@ export function ChecksListPage() {
 
       {bulkMode ? (
         <AssignmentBulkModal
-          title={bulkMode === "assign" ? "Assign agents" : "Detach agents"}
-          subtitle={`${selected.length} check${selected.length === 1 ? "" : "s"} selected`}
+          title={t(bulkMode === "assign" ? "assignment.assignAgents" : "assignment.detachAgents")}
+          subtitle={t("assignment.checksSelected", { count: selected.length })}
           items={agents.map((a) => ({
             id: a.id,
             label: a.name,
-            hint: a.slug === "local" ? "built-in" : a.online ? "online" : "offline",
+            hint: t(a.slug === "local" ? "agents.kind.local" : a.online ? "agents.status.online" : "agents.status.offline"),
           }))}
-          confirmLabel={bulkMode === "assign" ? "Assign" : "Detach"}
+          confirmLabel={t(bulkMode === "assign" ? "assignment.assign" : "assignment.detach")}
           busy={bulkBusy}
           error={bulkError}
           onClose={() => {
@@ -683,7 +597,6 @@ function DNSValueListEditor({
   onChange,
   placeholder,
   fieldClass,
-  fieldStyle,
 }: {
   label: string;
   hint: string;
@@ -691,7 +604,6 @@ function DNSValueListEditor({
   onChange: (next: string[]) => void;
   placeholder: string;
   fieldClass: string;
-  fieldStyle: CSSProperties;
 }) {
   const [draft, setDraft] = useState("");
 
@@ -715,7 +627,6 @@ function DNSValueListEditor({
             <li key={`${value}-${idx}`} className="flex gap-2">
               <input
                 className={`${fieldClass} mt-0`}
-                style={fieldStyle}
                 value={value}
                 onChange={(e) => {
                   const next = [...values];
@@ -739,7 +650,6 @@ function DNSValueListEditor({
       <div className="mt-2 flex gap-2">
         <input
           className={`${fieldClass} mt-0`}
-          style={fieldStyle}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -963,8 +873,7 @@ function CheckForm({
     }));
   }
 
-  const field = "mt-1 w-full rounded-md border px-3 py-2";
-  const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+  const field = "ui-field mt-1 w-full px-3 py-2";
   const dnsValueMeta = dnsRecordValueMeta(form.record_type);
 
   return (
@@ -973,24 +882,23 @@ function CheckForm({
       className={`space-y-6 rounded-2xl border p-6 ${form.type === "http_chain" ? "max-w-3xl" : "max-w-2xl"}`}
       style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
     >
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
-      <label className="block text-sm">
-        Name
-        <input
-          className={field}
-          style={fieldStyle}
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          required
-        />
-      </label>
+      <FormField label={t("checks.cols.name")} required>
+        {(props) => (
+          <input
+            {...props}
+            className="ui-field w-full px-3 py-2"
+            value={form.name}
+            onChange={(event) => setForm({ ...form, name: event.target.value })}
+          />
+        )}
+      </FormField>
 
       <label className="block text-sm">
         Type
         <select
           className={field}
-          style={fieldStyle}
           value={form.type}
           onChange={(e) => setForm({ ...form, type: e.target.value as CheckType })}
         >
@@ -1010,7 +918,6 @@ function CheckForm({
             URL
             <input
               className={field}
-              style={fieldStyle}
               value={form.url}
               onChange={(e) => setForm({ ...form, url: e.target.value })}
               required
@@ -1020,7 +927,6 @@ function CheckForm({
             Method
             <input
               className={field}
-              style={fieldStyle}
               value={form.method}
               onChange={(e) => setForm({ ...form, method: e.target.value })}
             />
@@ -1030,7 +936,6 @@ function CheckForm({
             <input
               type="number"
               className={field}
-              style={fieldStyle}
               value={form.expected_status}
               onChange={(e) => setForm({ ...form, expected_status: Number(e.target.value) })}
             />
@@ -1039,7 +944,6 @@ function CheckForm({
             Body contains (optional)
             <input
               className={field}
-              style={fieldStyle}
               value={form.body_contains}
               onChange={(e) => setForm({ ...form, body_contains: e.target.value })}
             />
@@ -1048,7 +952,6 @@ function CheckForm({
             JSON path (optional)
             <input
               className={field}
-              style={fieldStyle}
               placeholder='$.status or data.ok'
               value={form.json_path}
               onChange={(e) => setForm({ ...form, json_path: e.target.value })}
@@ -1058,7 +961,6 @@ function CheckForm({
             JSON expected (optional)
             <input
               className={field}
-              style={fieldStyle}
               placeholder="value at path"
               value={form.json_expected}
               onChange={(e) => setForm({ ...form, json_expected: e.target.value })}
@@ -1151,7 +1053,6 @@ function CheckForm({
                   Name (optional)
                   <input
                     className={field}
-                    style={fieldStyle}
                     value={step.name}
                     onChange={(e) =>
                       setForm((f) => {
@@ -1167,7 +1068,6 @@ function CheckForm({
                   Method
                   <select
                     className={field}
-                    style={fieldStyle}
                     value={step.method}
                     onChange={(e) =>
                       setForm((f) => {
@@ -1188,7 +1088,6 @@ function CheckForm({
                   URL
                   <input
                     className={field}
-                    style={fieldStyle}
                     value={step.url}
                     onChange={(e) =>
                       setForm((f) => {
@@ -1205,7 +1104,6 @@ function CheckForm({
                   <input
                     type="number"
                     className={field}
-                    style={fieldStyle}
                     value={step.expected_status}
                     onChange={(e) =>
                       setForm((f) => {
@@ -1221,7 +1119,6 @@ function CheckForm({
                   <input
                     type="number"
                     className={field}
-                    style={fieldStyle}
                     min={0}
                     value={step.timeout_ms || ""}
                     onChange={(e) =>
@@ -1241,7 +1138,7 @@ function CheckForm({
                   Headers JSON (optional)
                   <textarea
                     className={field}
-                    style={{ ...fieldStyle, fontFamily: "var(--font-mono, ui-monospace, monospace)" }}
+                    style={{ fontFamily: "var(--font-mono, ui-monospace, monospace)" }}
                     rows={2}
                     value={step.headers_json}
                     onChange={(e) =>
@@ -1258,7 +1155,7 @@ function CheckForm({
                   Body (optional)
                   <textarea
                     className={field}
-                    style={{ ...fieldStyle, fontFamily: "var(--font-mono, ui-monospace, monospace)" }}
+                    style={{ fontFamily: "var(--font-mono, ui-monospace, monospace)" }}
                     rows={2}
                     value={step.body}
                     onChange={(e) =>
@@ -1274,7 +1171,6 @@ function CheckForm({
                   Body contains (optional)
                   <input
                     className={field}
-                    style={fieldStyle}
                     value={step.body_contains}
                     onChange={(e) =>
                       setForm((f) => {
@@ -1289,7 +1185,6 @@ function CheckForm({
                   JSON path assert (optional)
                   <input
                     className={field}
-                    style={fieldStyle}
                     value={step.json_path}
                     onChange={(e) =>
                       setForm((f) => {
@@ -1305,7 +1200,6 @@ function CheckForm({
                   JSON expected (optional)
                   <input
                     className={field}
-                    style={fieldStyle}
                     value={step.json_expected}
                     onChange={(e) =>
                       setForm((f) => {
@@ -1346,7 +1240,6 @@ function CheckForm({
                   <div key={exIdx} className="grid gap-2 sm:grid-cols-4">
                     <input
                       className={field}
-                      style={fieldStyle}
                       placeholder="name"
                       value={ex.name}
                       onChange={(e) =>
@@ -1361,7 +1254,6 @@ function CheckForm({
                     />
                     <select
                       className={field}
-                      style={fieldStyle}
                       value={ex.from}
                       onChange={(e) =>
                         setForm((f) => {
@@ -1381,7 +1273,6 @@ function CheckForm({
                     </select>
                     <input
                       className={field}
-                      style={fieldStyle}
                       placeholder={ex.from === "header" ? "Header-Name" : "$.token"}
                       value={ex.path}
                       onChange={(e) =>
@@ -1439,7 +1330,6 @@ function CheckForm({
             Host
             <input
               className={field}
-              style={fieldStyle}
               value={form.host}
               onChange={(e) => setForm({ ...form, host: e.target.value })}
               required
@@ -1450,7 +1340,6 @@ function CheckForm({
             <input
               type="number"
               className={field}
-              style={fieldStyle}
               value={form.port}
               onChange={(e) => setForm({ ...form, port: Number(e.target.value) })}
               required
@@ -1465,7 +1354,6 @@ function CheckForm({
             Host
             <input
               className={field}
-              style={fieldStyle}
               value={form.host}
               onChange={(e) => setForm({ ...form, host: e.target.value })}
               required
@@ -1476,7 +1364,6 @@ function CheckForm({
             <input
               type="number"
               className={field}
-              style={fieldStyle}
               min={1}
               max={20}
               value={form.count}
@@ -1495,7 +1382,6 @@ function CheckForm({
             Hostname to resolve
             <input
               className={field}
-              style={fieldStyle}
               value={form.dns_name}
               onChange={(e) => setForm({ ...form, dns_name: e.target.value })}
               placeholder="e.g. example.com"
@@ -1506,7 +1392,6 @@ function CheckForm({
             Record type
             <select
               className={field}
-              style={fieldStyle}
               value={form.record_type}
               onChange={(e) => setForm({ ...form, record_type: e.target.value })}
             >
@@ -1524,7 +1409,6 @@ function CheckForm({
             onChange={(expected) => setForm({ ...form, expected })}
             placeholder={dnsValueMeta.placeholder}
             fieldClass={field}
-            fieldStyle={fieldStyle}
           />
           <DNSValueListEditor
             label={`Unexpected ${dnsValueMeta.nounPlural} (optional)`}
@@ -1533,13 +1417,11 @@ function CheckForm({
             onChange={(unexpected) => setForm({ ...form, unexpected })}
             placeholder={dnsValueMeta.placeholder}
             fieldClass={field}
-            fieldStyle={fieldStyle}
           />
           <label className="block text-sm sm:col-span-2">
             Resolver (optional)
             <input
               className={field}
-              style={fieldStyle}
               value={form.dns_server}
               onChange={(e) => setForm({ ...form, dns_server: e.target.value })}
               placeholder="e.g. 1.1.1.1 or 8.8.8.8:53 — blank uses the agent’s system resolver"
@@ -1554,7 +1436,6 @@ function CheckForm({
             Host
             <input
               className={field}
-              style={fieldStyle}
               value={form.host}
               onChange={(e) => setForm({ ...form, host: e.target.value })}
               required
@@ -1565,7 +1446,6 @@ function CheckForm({
             <input
               type="number"
               className={field}
-              style={fieldStyle}
               value={form.port}
               onChange={(e) => setForm({ ...form, port: Number(e.target.value) })}
             />
@@ -1575,7 +1455,6 @@ function CheckForm({
             <input
               type="number"
               className={field}
-              style={fieldStyle}
               min={1}
               value={form.warn_days}
               onChange={(e) => setForm({ ...form, warn_days: Number(e.target.value) })}
@@ -1586,7 +1465,6 @@ function CheckForm({
             <input
               type="number"
               className={field}
-              style={fieldStyle}
               min={0}
               value={form.crit_days}
               onChange={(e) => setForm({ ...form, crit_days: Number(e.target.value) })}
@@ -1601,7 +1479,6 @@ function CheckForm({
             Target agent
             <select
               className={field}
-              style={fieldStyle}
               value={form.target_agent_id || ""}
               onChange={(e) => setForm({ ...form, target_agent_id: Number(e.target.value) })}
               required
@@ -1621,7 +1498,6 @@ function CheckForm({
             Probe method
             <select
               className={field}
-              style={fieldStyle}
               value={form.reach_method}
               onChange={(e) =>
                 setForm({ ...form, reach_method: e.target.value as "icmp" | "tcp" | "http" })
@@ -1638,7 +1514,6 @@ function CheckForm({
               <input
                 type="number"
                 className={field}
-                style={fieldStyle}
                 min={1}
                 max={20}
                 value={form.count}
@@ -1652,7 +1527,6 @@ function CheckForm({
               <input
                 type="number"
                 className={field}
-                style={fieldStyle}
                 value={form.port}
                 onChange={(e) => setForm({ ...form, port: Number(e.target.value) })}
               />
@@ -1664,7 +1538,6 @@ function CheckForm({
                 HTTP path
                 <input
                   className={field}
-                  style={fieldStyle}
                   value={form.http_path}
                   onChange={(e) => setForm({ ...form, http_path: e.target.value })}
                 />
@@ -1674,7 +1547,6 @@ function CheckForm({
                 <input
                   type="number"
                   className={field}
-                  style={fieldStyle}
                   value={form.expected_status}
                   onChange={(e) => setForm({ ...form, expected_status: Number(e.target.value) })}
                 />
@@ -1694,7 +1566,6 @@ function CheckForm({
           <input
             type="number"
             className={field}
-            style={fieldStyle}
             min={5}
             value={form.interval_sec}
             onChange={(e) => setForm({ ...form, interval_sec: Number(e.target.value) })}
@@ -1705,7 +1576,6 @@ function CheckForm({
           <input
             type="number"
             className={field}
-            style={fieldStyle}
             min={100}
             value={form.timeout_ms}
             onChange={(e) => setForm({ ...form, timeout_ms: Number(e.target.value) })}
@@ -1716,7 +1586,6 @@ function CheckForm({
           <input
             type="number"
             className={field}
-            style={fieldStyle}
             min={0}
             max={10}
             value={form.retries}
@@ -1728,7 +1597,6 @@ function CheckForm({
           <input
             type="number"
             className={field}
-            style={fieldStyle}
             min={1}
             value={form.fail_threshold}
             onChange={(e) => setForm({ ...form, fail_threshold: Number(e.target.value) })}
@@ -1811,9 +1679,9 @@ export function CheckCreatePage() {
           { label: t("breadcrumb.newCheck") },
         ]}
       />
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
       {!agents ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <Feedback kind="loading">Loading…</Feedback>
       ) : (
         <CheckForm
           key={localId ?? "none"}
@@ -1904,9 +1772,9 @@ export function CheckEditPage() {
           { label: t("breadcrumb.editCheck") },
         ]}
       />
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
       {!agents || !initial ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <Feedback kind="loading">Loading…</Feedback>
       ) : (
         <CheckForm
           initial={initial}
@@ -2120,6 +1988,7 @@ function CheckLatencyChart({
 }
 
 export function CheckDetailPage() {
+  const confirmAction = useConfirm();
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const { id } = useParams();
@@ -2199,7 +2068,7 @@ export function CheckDetailPage() {
   }, [checkId, histWindow, rangeQuery?.from, rangeQuery?.to, customActive]);
 
   async function onDelete() {
-    if (!confirm("Delete this check?")) return;
+    if (!await confirmAction(t("dialogs.deleteCheck"))) return;
     await api.deleteCheck(checkId);
     navigate("/admin/checks");
   }
@@ -2254,7 +2123,7 @@ export function CheckDetailPage() {
     return <p style={{ color: "var(--danger)" }}>{error}</p>;
   }
   if (!detail) {
-    return <p style={{ color: "var(--fg-muted)" }}>{t("checks.loading")}</p>;
+    return <Feedback kind="loading">{t("checks.loading")}</Feedback>;
   }
 
   const { check, runtimes, results, incidents, stats } = detail;
@@ -2290,8 +2159,7 @@ export function CheckDetailPage() {
       })()
     : (stats?.uptime ?? []).find((u) => u.window === histWindow);
 
-  const field = "rounded-md border px-2.5 py-1 text-sm";
-  const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+  const field = "ui-field px-2.5 py-1 text-sm";
 
   return (
     <div className="space-y-6">
@@ -2323,7 +2191,7 @@ export function CheckDetailPage() {
         }
       />
 
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <div
@@ -2333,8 +2201,8 @@ export function CheckDetailPage() {
           <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
             {t("checks.cols.state")}
           </div>
-          <div className="mt-0.5 text-xl font-semibold" style={{ color: stateColor(check.state) }}>
-            {check.state}
+          <div className="mt-0.5">
+            <CheckStateLabel state={check.state} />
           </div>
         </div>
         <div
@@ -2373,7 +2241,7 @@ export function CheckDetailPage() {
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            <h2 className="text-base font-semibold">
               Assigned agents
             </h2>
             <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -2410,7 +2278,7 @@ export function CheckDetailPage() {
                         {a?.name ?? `#${aid}`}
                       </span>
                       <span className="flex flex-wrap items-center gap-2">
-                        <StatePill state={runtimeState(rt)} />
+                        <CheckStateLabel state={runtimeState(rt)} />
                         {rt?.last_latency_ms != null ? (
                           <span className="tabular-nums" style={{ color: "var(--fg-muted)" }}>
                             {rt.last_latency_ms} ms
@@ -2476,7 +2344,7 @@ export function CheckDetailPage() {
       <section>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            <h2 className="text-base font-semibold">
               {t("checks.detail.uptimeHistory")}
             </h2>
             <p className="mt-0.5 text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -2531,7 +2399,6 @@ export function CheckDetailPage() {
               <input
                 type="datetime-local"
                 className={field}
-                style={fieldStyle}
                 value={customFromLocal}
                 onChange={(e) => setCustomFromLocal(e.target.value)}
               />
@@ -2543,7 +2410,6 @@ export function CheckDetailPage() {
               <input
                 type="datetime-local"
                 className={field}
-                style={fieldStyle}
                 value={customToLocal}
                 onChange={(e) => setCustomToLocal(e.target.value)}
               />
@@ -2627,7 +2493,7 @@ export function CheckDetailPage() {
 
       {(stats?.locations?.length ?? 0) > 0 ? (
         <section>
-          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          <h2 className="text-base font-semibold">
             {t("checks.detail.locations")}
           </h2>
           <p className="mt-0.5 text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -2651,12 +2517,12 @@ export function CheckDetailPage() {
                       <div className="text-[11px] font-medium uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
                         {t("checks.detail.location")}
                       </div>
-                      <h3 className="truncate text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                      <h3 className="truncate text-base font-semibold">
                         {loc.agent_name}
                       </h3>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <StatePill state={locState} />
+                      <CheckStateLabel state={locState} />
                       {rt?.last_latency_ms != null ? (
                         <span style={{ color: "var(--fg-muted)" }}>{rt.last_latency_ms} ms</span>
                       ) : null}
@@ -2729,7 +2595,7 @@ export function CheckDetailPage() {
         className="rounded-2xl border p-4"
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
       >
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           Mute / maintenance
         </h2>
         <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -2803,7 +2669,7 @@ export function CheckDetailPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           {t("checks.detail.perLocationOutcomes")}
         </h2>
         {runtimes.length === 0 ? (
@@ -2811,14 +2677,14 @@ export function CheckDetailPage() {
             Waiting for the first result…
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
-            <table className="w-full text-left text-sm">
-              <thead style={{ color: "var(--fg-muted)" }}>
+          <div className="ui-table-frame mt-3">
+            <table className="ui-table">
+              <thead>
                 <tr>
                   <th className="px-4 py-2">Agent</th>
                   <th className="px-4 py-2">Last</th>
-                  <th className="px-4 py-2">Latency</th>
-                  <th className="px-4 py-2">Failures</th>
+                  <th className="ui-reading px-4 py-2">Latency</th>
+                  <th className="ui-reading px-4 py-2">Failures</th>
                   <th className="px-4 py-2">Message</th>
                 </tr>
               </thead>
@@ -2829,10 +2695,10 @@ export function CheckDetailPage() {
                     <td className="px-4 py-2" style={{ color: rt.last_ok ? "var(--ok)" : "var(--danger)" }}>
                       {rt.last_ok == null ? "—" : rt.last_ok ? "ok" : "fail"}
                     </td>
-                    <td className="px-4 py-2">
+                    <td className="ui-reading px-4 py-2">
                       {rt.last_latency_ms != null ? `${rt.last_latency_ms} ms` : "—"}
                     </td>
-                    <td className="px-4 py-2">{rt.consecutive_failures}</td>
+                    <td className="ui-reading px-4 py-2">{rt.consecutive_failures}</td>
                     <td className="px-4 py-2 max-w-lg">
                       <div className="truncate">{formatResultMessage(rt.last_message)}</div>
                       {check.type === "http_chain" ? (
@@ -2848,7 +2714,7 @@ export function CheckDetailPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           Recent results
         </h2>
         {results.length === 0 ? (
@@ -2856,14 +2722,14 @@ export function CheckDetailPage() {
             No results yet.
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
-            <table className="w-full text-left text-sm">
-              <thead style={{ color: "var(--fg-muted)" }}>
+          <div className="ui-table-frame mt-3">
+            <table className="ui-table">
+              <thead>
                 <tr>
                   <th className="px-4 py-2">Time</th>
                   <th className="px-4 py-2">Agent</th>
                   <th className="px-4 py-2">OK</th>
-                  <th className="px-4 py-2">Latency</th>
+                  <th className="ui-reading px-4 py-2">Latency</th>
                   <th className="px-4 py-2">Message</th>
                 </tr>
               </thead>
@@ -2880,7 +2746,7 @@ export function CheckDetailPage() {
                     >
                       {r.ok ? "yes" : "no"}
                     </td>
-                    <td className="px-4 py-2 align-top">
+                    <td className="ui-reading px-4 py-2 align-top">
                       {r.latency_ms != null ? `${r.latency_ms} ms` : "—"}
                     </td>
                     <td className="px-4 py-2 max-w-lg align-top">
@@ -2898,7 +2764,7 @@ export function CheckDetailPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           Incidents
         </h2>
         {incidents.length === 0 ? (
@@ -2939,7 +2805,7 @@ export function CheckDetailPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           Config
         </h2>
         <pre

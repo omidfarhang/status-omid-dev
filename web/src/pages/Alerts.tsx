@@ -1,12 +1,13 @@
-import { FormEvent, useCallback, useEffect, useState, type ReactNode } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { EmptyState, Feedback } from "@/components/Feedback";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, NavLink, Route, Routes, useOutletContext, useSearchParams } from "react-router-dom";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import { api, type Agent, type AlertChannel, type AlertEvent, type AlertRule } from "@/lib/api";
 
-const field = "mt-1 w-full rounded-md border px-3 py-2";
-const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+const field = "ui-field mt-1 w-full px-3 py-2";
 
 const TRIGGER_IDS = ["down", "minor", "recovery", "ssl_warn", "ssl_crit", "agent_health"] as const;
 
@@ -66,7 +67,6 @@ function AlertsNav() {
     </div>
   );
 }
-
 export function AlertsRoutes() {
   return (
     <Routes>
@@ -80,6 +80,7 @@ export function AlertsRoutes() {
 }
 
 function ChannelsPage() {
+  const confirmAction = useConfirm();
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<AdminCtx>();
   const [channels, setChannels] = useState<AlertChannel[] | null>(null);
@@ -150,7 +151,7 @@ function ChannelsPage() {
         }
       />
       <AlertsNav />
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
       {isAdmin && editing === "new" ? (
         <ChannelForm
           key="new"
@@ -173,9 +174,9 @@ function ChannelsPage() {
         />
       ) : null}
       {!channels ? (
-        <p style={{ color: "var(--fg-muted)" }}>{t("alerts.loading")}</p>
+        <Feedback kind="loading">{t("alerts.loading")}</Feedback>
       ) : channels.length === 0 ? (
-        <Empty>
+        <EmptyState>
           <p>{t("alerts.emptyChannels")}</p>
           {isAdmin ? (
             <button
@@ -187,7 +188,7 @@ function ChannelsPage() {
               {t("alerts.addChannel")}
             </button>
           ) : null}
-        </Empty>
+        </EmptyState>
       ) : (
         <ul className="space-y-3">
           {channels.map((ch) => (
@@ -235,8 +236,8 @@ function ChannelsPage() {
                   <button
                     type="button"
                     style={{ color: "var(--danger)" }}
-                    onClick={() => {
-                      if (!confirm(t("alerts.deleteChannelConfirm"))) return;
+                    onClick={async () => {
+                      if (!await confirmAction(t("alerts.deleteChannelConfirm"))) return;
                       void api.deleteAlertChannel(ch.id).then(reload);
                     }}
                   >
@@ -260,7 +261,6 @@ function ChannelsPage() {
     </div>
   );
 }
-
 function summarizeConfig(ch: AlertChannel): string {
   try {
     const cfg = JSON.parse(ch.config_json || "{}") as Record<string, unknown>;
@@ -657,16 +657,15 @@ function ChannelForm({
       style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
     >
       <h3 className="text-sm font-medium">{editing ? t("alerts.editChannel") : t("alerts.newChannel")}</h3>
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
       <label className="block text-sm">
         {t("alerts.name")}
-        <input className={field} style={fieldStyle} value={name} onChange={(e) => setName(e.target.value)} />
+        <input className={field} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="block text-sm">
         {t("alerts.type")}
         <select
           className={field}
-          style={fieldStyle}
           value={type}
           disabled={editing}
           onChange={(e) => {
@@ -688,7 +687,6 @@ function ChannelForm({
             {t("alerts.url")}
             <input
               className={field}
-              style={fieldStyle}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               required
@@ -719,7 +717,6 @@ function ChannelForm({
                   <div key={idx} className="flex flex-wrap gap-2">
                     <input
                       className={`${field} mt-0 min-w-[8rem] flex-1`}
-                      style={fieldStyle}
                       placeholder={t("alerts.headerName")}
                       value={row.key}
                       onChange={(e) =>
@@ -730,7 +727,6 @@ function ChannelForm({
                     />
                     <input
                       className={`${field} mt-0 min-w-[8rem] flex-1`}
-                      style={fieldStyle}
                       placeholder={t("alerts.headerValue")}
                       value={row.value}
                       onChange={(e) =>
@@ -757,14 +753,13 @@ function ChannelForm({
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm sm:col-span-2">
             {t("alerts.host")}
-            <input className={field} style={fieldStyle} value={host} onChange={(e) => setHost(e.target.value)} required />
+            <input className={field} value={host} onChange={(e) => setHost(e.target.value)} required />
           </label>
           <label className="block text-sm">
             {t("alerts.port")}
             <input
               type="number"
               className={field}
-              style={fieldStyle}
               value={port}
               onChange={(e) => {
                 const next = Number(e.target.value);
@@ -779,22 +774,21 @@ function ChannelForm({
           </label>
           <label className="block text-sm">
             {t("alerts.from")}
-            <input className={field} style={fieldStyle} value={from} onChange={(e) => setFrom(e.target.value)} required />
+            <input className={field} value={from} onChange={(e) => setFrom(e.target.value)} required />
           </label>
           <label className="block text-sm sm:col-span-2">
             {t("alerts.to")}
-            <input className={field} style={fieldStyle} value={to} onChange={(e) => setTo(e.target.value)} required />
+            <input className={field} value={to} onChange={(e) => setTo(e.target.value)} required />
           </label>
           <label className="block text-sm">
             {t("alerts.username")}
-            <input className={field} style={fieldStyle} value={username} onChange={(e) => setUsername(e.target.value)} />
+            <input className={field} value={username} onChange={(e) => setUsername(e.target.value)} />
           </label>
           <label className="block text-sm">
             {t("alerts.password")}
             <input
               type="password"
               className={field}
-              style={fieldStyle}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={editing && passwordSet ? t("alerts.passwordKeep") : undefined}
@@ -823,7 +817,6 @@ function ChannelForm({
                   {t(f.label)}
                   <select
                     className={field}
-                    style={fieldStyle}
                     value={String(values[f.key] ?? "")}
                     onChange={(e) => setValue(f.key, e.target.value)}
                   >
@@ -842,7 +835,6 @@ function ChannelForm({
                 <input
                   type={f.kind === "password" ? "password" : f.kind === "number" ? "number" : "text"}
                   className={field}
-                  style={fieldStyle}
                   value={String(values[f.key] ?? "")}
                   onChange={(e) => setValue(f.key, e.target.value)}
                   required={Boolean(f.required) && !(f.secret && secretSet)}
@@ -876,6 +868,7 @@ function ChannelForm({
 }
 
 function RulesPage() {
+  const confirmAction = useConfirm();
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<AdminCtx>();
   const [params] = useSearchParams();
@@ -962,7 +955,7 @@ function RulesPage() {
           </Link>
         </p>
       )}
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
       {isAdmin && editing === "new" ? (
         <RuleForm
           key={agentId ?? "new"}
@@ -990,9 +983,9 @@ function RulesPage() {
         />
       ) : null}
       {!rules ? (
-        <p style={{ color: "var(--fg-muted)" }}>{t("alerts.loading")}</p>
+        <Feedback kind="loading">{t("alerts.loading")}</Feedback>
       ) : rules.length === 0 ? (
-        <Empty>
+        <EmptyState>
           <p>{t("alerts.emptyRules")}</p>
           {channels.length === 0 ? (
             <Link
@@ -1011,7 +1004,7 @@ function RulesPage() {
               {t("alerts.addRule")}
             </button>
           ) : null}
-        </Empty>
+        </EmptyState>
       ) : (
         <ul className="space-y-3">
           {rules.map((rule) => {
@@ -1076,8 +1069,8 @@ function RulesPage() {
                     <button
                       type="button"
                       style={{ color: "var(--danger)" }}
-                      onClick={() => {
-                        if (!confirm(t("alerts.deleteRuleConfirm"))) return;
+                      onClick={async () => {
+                        if (!await confirmAction(t("alerts.deleteRuleConfirm"))) return;
                         void api.deleteAlertRule(rule.id).then(reload);
                       }}
                     >
@@ -1184,10 +1177,10 @@ function RuleForm({
       style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
     >
       <h3 className="text-sm font-medium">{editing ? t("alerts.editRule") : t("alerts.newRule")}</h3>
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
       <label className="block text-sm">
         {t("alerts.name")}
-        <input className={field} style={fieldStyle} value={name} onChange={(e) => setName(e.target.value)} />
+        <input className={field} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <fieldset>
         <legend className="text-sm font-medium">{t("alerts.triggersLabel")}</legend>
@@ -1207,7 +1200,7 @@ function RuleForm({
       {healthRule && (
         <label className="block text-sm">
           {t("alerts.agentScope")}
-          <select className={field} style={fieldStyle} value={agentId ?? ""} onChange={(event) => setAgentId(Number(event.target.value) || undefined)}>
+          <select className={field} value={agentId ?? ""} onChange={(event) => setAgentId(Number(event.target.value) || undefined)}>
             <option value="">{t("alerts.allAgents")}</option>
             {agentId && !agents.some((agent) => agent.id === agentId) && <option value={agentId}>#{agentId}</option>}
             {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
@@ -1244,7 +1237,6 @@ function RuleForm({
         <input
           type="number"
           className={field}
-          style={fieldStyle}
           min={0}
           value={cooldown}
           onChange={(e) => setCooldown(Number(e.target.value))}
@@ -1357,7 +1349,7 @@ function DeliveryPage() {
     <div className="space-y-6">
       <PageHeader title={t("alerts.deliveryTitle")} subtitle={t("alerts.deliverySubtitle")} />
       <AlertsNav />
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex flex-wrap gap-2">
           {statusOpts.map((opt) => (
@@ -1378,7 +1370,6 @@ function DeliveryPage() {
         </div>
         <select
           className="rounded-md border px-3 py-1.5 text-sm"
-          style={fieldStyle}
           value={channelId === "" ? "" : String(channelId)}
           onChange={(e) => setChannelId(e.target.value ? Number(e.target.value) : "")}
         >
@@ -1391,9 +1382,9 @@ function DeliveryPage() {
         </select>
       </div>
       {!events ? (
-        <p style={{ color: "var(--fg-muted)" }}>{t("alerts.loading")}</p>
+        <Feedback kind="loading">{t("alerts.loading")}</Feedback>
       ) : events.length === 0 ? (
-        <Empty>
+        <EmptyState>
           <p>{t("alerts.emptyDelivery")}</p>
           <Link
             to="/admin/alerts/channels"
@@ -1401,7 +1392,7 @@ function DeliveryPage() {
           >
             {t("alerts.sendTestHint")}
           </Link>
-        </Empty>
+        </EmptyState>
       ) : (
         <ul className="space-y-3">
           {events.map((ev) => {
@@ -1453,17 +1444,6 @@ function DeliveryPage() {
           onOffsetChange={setOffset}
         />
       ) : null}
-    </div>
-  );
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return (
-    <div
-      className="rounded-2xl border border-dashed p-6 text-sm"
-      style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
-    >
-      {children}
     </div>
   );
 }

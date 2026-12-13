@@ -44,7 +44,7 @@ Primary operator: someone who already runs infra (Compose, nginx, Linux) and wan
 
 ## Personality
 
-Calm, precise, infrastructure-native. Teal accent over cool neutrals; display serif for titles only. Live pulse and status color do the talking—avoid hype copy, emoji decoration, or dashboard clutter for its own sake.
+Calm, precise, infrastructure-native. Flat graphite surfaces, muted blue controls, and sans-serif headings. The uptime strip is the recurring visual signature; status colors and labels explain what changed.
 
 ## References / anti-references
 

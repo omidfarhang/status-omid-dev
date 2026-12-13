@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Feedback } from "@/components/Feedback";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { FormField } from "@/components/FormField";
 import { api, type SSOPublicStatus } from "@/lib/api";
-import { useDocumentTitle } from "@/lib/branding";
+import { useBranding, useDocumentTitle } from "@/lib/branding";
 import {
   credentialToJSON,
   requestOptionsFromServer,
@@ -67,7 +69,7 @@ export function SetupPage({ onAuthed }: Props) {
             hint="Required by SETUP_TOKEN on the server"
           />
         ) : null}
-        {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+        {error ? <Feedback kind="error">{error}</Feedback> : null}
         <button
           type="submit"
           disabled={busy}
@@ -181,8 +183,8 @@ export function LoginPage({ onAuthed }: Props) {
                 onChange={setMfaCode}
                 autoComplete="one-time-code"
               />
-              {error && !showPasskey ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
-              {error && showPasskey && showTotp ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+              {error && !showPasskey ? <Feedback kind="error">{error}</Feedback> : null}
+              {error && showPasskey && showTotp ? <Feedback kind="error">{error}</Feedback> : null}
               <button
                 type="submit"
                 disabled={busy}
@@ -196,7 +198,7 @@ export function LoginPage({ onAuthed }: Props) {
 
           {showPasskey ? (
             <div className={showCodeForm ? "border-t pt-5 space-y-3" : "space-y-3"} style={{ borderColor: "var(--border)" }}>
-              {error && !showTotp ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+              {error && !showTotp ? <Feedback kind="error">{error}</Feedback> : null}
               <button
                 type="button"
                 disabled={busy}
@@ -239,7 +241,7 @@ export function LoginPage({ onAuthed }: Props) {
             onChange={setPassword}
             autoComplete="current-password"
           />
-          {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+          {error ? <Feedback kind="error">{error}</Feedback> : null}
           <button
             type="submit"
             disabled={busy}
@@ -254,7 +256,7 @@ export function LoginPage({ onAuthed }: Props) {
           <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
             Local password login is disabled. Use SSO below.
           </p>
-          {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+          {error ? <Feedback kind="error">{error}</Feedback> : null}
         </div>
       )}
 
@@ -296,13 +298,14 @@ function AuthCard({
   subtitle: string;
   children: ReactNode;
 }) {
+  const { brandLabel, branding } = useBranding();
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-12">
       <div className="mb-8">
-        <div className="text-xs uppercase tracking-[0.2em]" style={{ color: "var(--fg-muted)" }}>
-          Status
+        <div className={`text-base font-semibold ${branding.brand_name.trim() ? "" : "ui-wordmark"}`} style={{ color: "var(--fg-muted)" }}>
+          {brandLabel}
         </div>
-        <h1 className="mt-2 text-3xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h1 className="mt-2 text-page font-semibold">
           {title}
         </h1>
         <p className="mt-2" style={{ color: "var(--fg-muted)" }}>
@@ -334,23 +337,18 @@ function Field({
   minLength?: number;
 }) {
   return (
-    <label className="block space-y-1.5 text-sm">
-      <span style={{ color: "var(--fg-muted)" }}>{label}</span>
-      <input
-        className="w-full rounded-lg border px-3 py-2 outline-none"
-        style={{ borderColor: "var(--border)", background: "var(--bg)", color: "var(--fg)" }}
-        type={type}
-        value={value}
-        autoComplete={autoComplete}
-        onChange={(e) => onChange(e.target.value)}
-        required
-        minLength={minLength}
-      />
-      {hint ? (
-        <span className="text-xs" style={{ color: "var(--fg-muted)" }}>
-          {hint}
-        </span>
-      ) : null}
-    </label>
+    <FormField label={label} hint={hint} required>
+      {(props) => (
+        <input
+          {...props}
+          className="ui-field w-full px-3 py-2"
+          type={type}
+          value={value}
+          autoComplete={autoComplete}
+          onChange={(event) => onChange(event.target.value)}
+          minLength={minLength}
+        />
+      )}
+    </FormField>
   );
 }

@@ -1,4 +1,6 @@
 import { FormEvent, MouseEvent, useEffect, useId, useMemo, useState } from "react";
+import { Feedback } from "@/components/Feedback";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { useTranslation } from "react-i18next";
 import { Link, useOutletContext } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
@@ -19,8 +21,7 @@ import {
   wallClockToIso,
 } from "@/lib/timezone";
 
-const field = "mt-1 w-full rounded-md border px-3 py-2";
-const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+const field = "ui-field mt-1 w-full px-3 py-2";
 
 function startOfMonth(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), 1);
@@ -222,6 +223,7 @@ function groupChecksByTeam(checks: Check[], teams: Team[], noTeamLabel: string):
 }
 
 export function MaintenancePage() {
+  const confirmAction = useConfirm();
   const { t, i18n } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const tzListId = useId();
@@ -362,7 +364,7 @@ export function MaintenancePage() {
   }
 
   async function onDelete(id: number) {
-    if (!confirm(t("maintenance.deleteConfirm"))) return;
+    if (!await confirmAction(t("maintenance.deleteConfirm"))) return;
     setBusy(true);
     try {
       await api.deleteMaintenanceWindow(id);
@@ -507,7 +509,7 @@ export function MaintenancePage() {
         }
       />
 
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
       {isAdmin && editing ? (
         <form
@@ -515,7 +517,7 @@ export function MaintenancePage() {
           className="space-y-4 rounded-2xl border p-4"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         >
-          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          <h2 className="text-base font-semibold">
             {editing === "new" ? t("maintenance.newWindow") : t("maintenance.editWindow")}
           </h2>
           <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
@@ -527,7 +529,6 @@ export function MaintenancePage() {
               <input
                 required
                 className={field}
-                style={fieldStyle}
                 value={form.title}
                 onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
               />
@@ -536,7 +537,6 @@ export function MaintenancePage() {
               {t("maintenance.descriptionLabel")}
               <textarea
                 className={field}
-                style={fieldStyle}
                 rows={2}
                 value={form.description}
                 onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
@@ -548,7 +548,6 @@ export function MaintenancePage() {
                 required
                 type="datetime-local"
                 className={field}
-                style={fieldStyle}
                 value={form.startsLocal}
                 onChange={(e) => setForm((f) => ({ ...f, startsLocal: e.target.value }))}
               />
@@ -559,7 +558,6 @@ export function MaintenancePage() {
                 required
                 type="datetime-local"
                 className={field}
-                style={fieldStyle}
                 value={form.endsLocal}
                 onChange={(e) => setForm((f) => ({ ...f, endsLocal: e.target.value }))}
               />
@@ -570,13 +568,7 @@ export function MaintenancePage() {
                 <input
                   className={field}
                   list={tzListId}
-                  style={{
-                    ...fieldStyle,
-                    borderColor:
-                      form.timezone.trim() && !isValidTimeZone(form.timezone)
-                        ? "var(--danger)"
-                        : "var(--border)",
-                  }}
+                  aria-invalid={Boolean(form.timezone.trim()) && !isValidTimeZone(form.timezone)}
                   value={form.timezone}
                   onChange={(e) => setForm((f) => ({ ...f, timezone: e.target.value }))}
                   placeholder="UTC"
@@ -611,7 +603,6 @@ export function MaintenancePage() {
               {t("maintenance.recurrence")}
               <select
                 className={field}
-                style={fieldStyle}
                 value={form.recurrence}
                 onChange={(e) => setForm((f) => ({ ...f, recurrence: e.target.value }))}
               >
@@ -627,7 +618,6 @@ export function MaintenancePage() {
                 <input
                   type="datetime-local"
                   className={field}
-                  style={fieldStyle}
                   value={form.recurrenceUntilLocal}
                   onChange={(e) => setForm((f) => ({ ...f, recurrenceUntilLocal: e.target.value }))}
                 />
@@ -674,7 +664,6 @@ export function MaintenancePage() {
               <input
                 type="search"
                 className={`${field} text-sm`}
-                style={fieldStyle}
                 value={checkQuery}
                 onChange={(e) => setCheckQuery(e.target.value)}
                 placeholder={t("maintenance.checksSearch")}
@@ -750,7 +739,7 @@ export function MaintenancePage() {
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         >
           <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            <h2 className="text-base font-semibold">
               {monthLabel}
             </h2>
             <div className="flex gap-1">
@@ -800,7 +789,7 @@ export function MaintenancePage() {
                   key={`${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`}
                   role="button"
                   tabIndex={0}
-                  className="min-h-16 rounded-md border p-1 text-left text-sm transition"
+                  className="min-h-16 rounded-md border p-1 text-start text-sm transition"
                   style={{
                     borderColor: isSelected ? "var(--accent)" : "var(--border)",
                     background: isSelected
@@ -832,7 +821,7 @@ export function MaintenancePage() {
                         <button
                           key={w.id}
                           type="button"
-                          className="block w-full truncate rounded px-0.5 text-left text-[10px]"
+                          className="block w-full truncate rounded px-0.5 text-start text-[10px]"
                           style={{
                             background: !w.enabled
                               ? "color-mix(in oklab, var(--fg-muted) 10%, transparent)"
@@ -983,7 +972,7 @@ export function MaintenancePage() {
           className="rounded-2xl border p-4"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         >
-          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          <h2 className="text-base font-semibold">
             {t("maintenance.allWindows")}
           </h2>
           {windows == null ? (

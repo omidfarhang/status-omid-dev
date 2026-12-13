@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { PublicDayCell } from "@/lib/api";
 
-function stripCellColor(status: string): string {
+export function historySegmentColor(status: string): string {
   switch (status) {
     case "operational":
       return "var(--ok)";
@@ -10,7 +10,7 @@ function stripCellColor(status: string): string {
     case "incident":
       return "var(--danger)";
     default:
-      return "color-mix(in oklab, var(--fg-muted) 35%, transparent)";
+      return "var(--history-empty)";
   }
 }
 
@@ -33,19 +33,19 @@ export function MiniStatusStrip({ cells }: { cells: PublicDayCell[] }) {
   const { t } = useTranslation();
   if (!cells.length) {
     return (
-      <div className="h-5 w-full min-w-[8rem] rounded-sm" style={{ background: "var(--border)" }} />
+      <div className="h-4 w-full min-w-[8rem] rounded-[1px]" style={{ background: "var(--border)" }} />
     );
   }
   return (
     <div
-      className="flex h-5 w-full min-w-[8rem] gap-px"
+      className="flex h-4 w-full min-w-[8rem] gap-px"
       aria-label={t("checks.cols.status")}
     >
       {cells.map((cell) => (
         <div
           key={cell.date}
-          className="min-w-0 flex-1 rounded-[1px]"
-          style={{ background: stripCellColor(cell.status) }}
+          className="ui-history-segment"
+          style={{ background: historySegmentColor(cell.status) }}
           title={`${formatStripBucket(cell.date)} — ${cell.status}${
             cell.uptime_pct != null ? ` (${cell.uptime_pct.toFixed(1)}%)` : ""
           }`}

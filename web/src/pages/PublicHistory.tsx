@@ -63,15 +63,17 @@ export function PublicStatusHeader({ page, title }: {
   page?: { title: string; logo_url?: string; blurb?: string } | null;
   title?: string;
 }) {
-  const { brandLabel } = useBranding();
+  const { brandLabel, branding } = useBranding();
+  const heading = title ?? page?.title ?? brandLabel;
+  const context = title ? page?.title ?? brandLabel : brandLabel;
   const [theme, setTheme] = useState<Theme>(() => loadStoredTheme());
   return (
     <header className="mb-8">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs uppercase tracking-[0.2em]" style={{ color: "var(--fg-muted)" }}>
-          {title ? page?.title ?? brandLabel : brandLabel}
-        </p>
-        <div className="flex items-center gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        {context !== heading ? (
+          <p className="text-xs font-medium" style={{ color: "var(--fg-muted)" }}>{context}</p>
+        ) : null}
+        <div className="ms-auto flex items-center gap-2">
           <LocaleSwitcher compact />
           <ThemeCycleButton theme={theme} onCycle={() => setTheme(cycleTheme(theme))} />
         </div>
@@ -84,8 +86,8 @@ export function PublicStatusHeader({ page, title }: {
             className="h-10 w-auto max-w-[12rem] object-contain"
           />
         ) : null}
-        <h1 className="text-4xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
-          {title ?? page?.title ?? brandLabel}
+        <h1 className={`min-w-0 break-words text-page font-semibold ${!title && !page?.logo_url && !branding.brand_name.trim() && heading === brandLabel ? "ui-wordmark" : ""}`}>
+          {heading}
         </h1>
       </div>
       {page?.blurb ? (

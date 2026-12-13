@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Feedback } from "@/components/Feedback";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useOutletContext } from "react-router-dom";
 import { BrandAssetField } from "@/components/BrandAssetField";
+import { FormField } from "@/components/FormField";
 import { PageHeader } from "@/components/PageHeader";
 import { api, type SSOConfig } from "@/lib/api";
 import { useBranding } from "@/lib/branding";
 
-const fieldClass = "mt-1 w-full rounded-md border px-3 py-2";
-const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)", color: "var(--fg)" };
+const fieldClass = "ui-field mt-1 w-full px-3 py-2";
 
 const SECRET_PLACEHOLDER = "********";
 
@@ -263,42 +264,38 @@ export function SettingsPage() {
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         onSubmit={(e) => void onSaveSettings(e)}
       >
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           {t("settings.general.title")}
         </h2>
         {settingsLoading ? (
-          <p style={{ color: "var(--fg-muted)" }}>{t("settings.loading")}</p>
+          <Feedback kind="loading">{t("settings.loading")}</Feedback>
         ) : (
           <>
-            <label className="block text-sm">
-              <span style={{ color: "var(--fg-muted)" }}>{t("settings.general.publicUrl")}</span>
-              <input
-                className={fieldClass}
-                style={fieldStyle}
-                type="url"
-                inputMode="url"
-                autoComplete="url"
-                value={publicURL}
-                onChange={(e) => {
-                  markGeneralDirty();
-                  setPublicURL(e.target.value);
-                }}
-                placeholder="https://status.example.com"
-              />
-              <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-                {t("settings.general.publicUrlHint")}
-              </span>
-              {!publicURLValid ? (
-                <span className="mt-1 block text-xs" style={{ color: "var(--danger)" }}>
-                  {t("settings.general.errPublicUrl")}
-                </span>
-              ) : null}
-            </label>
+            <FormField
+              label={t("settings.general.publicUrl")}
+              hint={t("settings.general.publicUrlHint")}
+              error={!publicURLValid ? t("settings.general.errPublicUrl") : undefined}
+            >
+              {(props) => (
+                <input
+                  {...props}
+                  className="ui-field w-full px-3 py-2"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="url"
+                  value={publicURL}
+                  onChange={(event) => {
+                    markGeneralDirty();
+                    setPublicURL(event.target.value);
+                  }}
+                  placeholder="https://status.example.com"
+                />
+              )}
+            </FormField>
             <label className="block text-sm">
               <span style={{ color: "var(--fg-muted)" }}>{t("settings.general.retention")}</span>
               <input
                 className={fieldClass}
-                style={fieldStyle}
                 type="number"
                 min={1}
                 value={retentionDays}
@@ -325,7 +322,7 @@ export function SettingsPage() {
             </div>
 
             <div className="space-y-4 border-t pt-4" style={{ borderColor: "var(--border)" }}>
-              <h3 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+              <h3 className="text-base font-semibold">
                 {t("settings.branding.title")}
               </h3>
               <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -335,7 +332,6 @@ export function SettingsPage() {
                 <span style={{ color: "var(--fg-muted)" }}>{t("settings.branding.brandName")}</span>
                 <input
                   className={fieldClass}
-                  style={fieldStyle}
                   value={brandName}
                   onChange={(e) => {
                     markGeneralDirty();
@@ -366,7 +362,7 @@ export function SettingsPage() {
               />
             </div>
 
-            {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+            {error ? <Feedback kind="error">{error}</Feedback> : null}
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"
@@ -377,9 +373,9 @@ export function SettingsPage() {
                 {saving ? t("settings.saving") : t("settings.general.save")}
               </button>
               {saved ? (
-                <span className="text-sm" style={{ color: "var(--ok)" }}>
+                <Feedback kind="success">
                   {t("settings.saved")}
-                </span>
+                </Feedback>
               ) : generalDirty ? (
                 <span className="text-sm" style={{ color: "var(--fg-muted)" }}>
                   {t("settings.unsaved")}
@@ -396,7 +392,7 @@ export function SettingsPage() {
         onSubmit={(e) => void onSaveSSO(e)}
       >
         <div>
-          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          <h2 className="text-base font-semibold">
             {t("settings.sso.title")}
           </h2>
           <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -408,7 +404,7 @@ export function SettingsPage() {
         </div>
 
         {ssoLoading ? (
-          <p style={{ color: "var(--fg-muted)" }}>{t("settings.loading")}</p>
+          <Feedback kind="loading">{t("settings.loading")}</Feedback>
         ) : sso ? (
           <>
             {!publicURL.trim() || !isAbsoluteHttpUrl(publicURL) ? (
@@ -438,7 +434,6 @@ export function SettingsPage() {
               <span style={{ color: "var(--fg-muted)" }}>{t("settings.sso.defaultRole")}</span>
               <select
                 className={fieldClass}
-                style={fieldStyle}
                 value={sso.default_role}
                 onChange={(e) => patchSso({ ...sso, default_role: e.target.value })}
               >
@@ -479,7 +474,6 @@ export function SettingsPage() {
                     <span style={{ color: "var(--fg-muted)" }}>{t("settings.sso.issuer")}</span>
                     <input
                       className={fieldClass}
-                      style={fieldStyle}
                       type="url"
                       inputMode="url"
                       autoComplete="url"
@@ -494,7 +488,6 @@ export function SettingsPage() {
                     <span style={{ color: "var(--fg-muted)" }}>{t("settings.sso.clientId")}</span>
                     <input
                       className={fieldClass}
-                      style={fieldStyle}
                       value={sso.oidc.client_id}
                       onChange={(e) =>
                         patchSso({ ...sso, oidc: { ...sso.oidc, client_id: e.target.value } })
@@ -505,7 +498,6 @@ export function SettingsPage() {
                     <span style={{ color: "var(--fg-muted)" }}>{t("settings.sso.clientSecret")}</span>
                     <input
                       className={fieldClass}
-                      style={fieldStyle}
                       type="password"
                       value={sso.oidc.client_secret}
                       onChange={(e) =>
@@ -569,7 +561,6 @@ export function SettingsPage() {
                     </span>
                     <input
                       className={fieldClass}
-                      style={fieldStyle}
                       type="url"
                       inputMode="url"
                       value={sso.saml.idp_metadata_url}
@@ -587,7 +578,6 @@ export function SettingsPage() {
                     </summary>
                     <textarea
                       className={`${fieldClass} mt-2`}
-                      style={fieldStyle}
                       rows={4}
                       value={sso.saml.idp_metadata_xml}
                       onChange={(e) =>
@@ -602,7 +592,6 @@ export function SettingsPage() {
                     <span style={{ color: "var(--fg-muted)" }}>{t("settings.sso.spEntityId")}</span>
                     <input
                       className={fieldClass}
-                      style={fieldStyle}
                       value={sso.saml.sp_entity_id}
                       onChange={(e) =>
                         patchSso({
@@ -625,7 +614,7 @@ export function SettingsPage() {
               )}
             </div>
 
-            {ssoError ? <p style={{ color: "var(--danger)" }}>{ssoError}</p> : null}
+            {ssoError ? <Feedback kind="error">{ssoError}</Feedback> : null}
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"
@@ -636,9 +625,9 @@ export function SettingsPage() {
                 {ssoSaving ? t("settings.saving") : t("settings.sso.save")}
               </button>
               {ssoSaved ? (
-                <span className="text-sm" style={{ color: "var(--ok)" }}>
+                <Feedback kind="success">
                   {t("settings.saved")}
-                </span>
+                </Feedback>
               ) : ssoDirty ? (
                 <span className="text-sm" style={{ color: "var(--fg-muted)" }}>
                   {t("settings.unsaved")}

@@ -1,13 +1,7 @@
 import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { FormField } from "@/components/FormField";
 import { api } from "@/lib/api";
-
-const field =
-  "mt-1 w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]";
-const fieldStyle = {
-  borderColor: "var(--border)",
-  background: "var(--bg)",
-  color: "var(--fg)",
-} as const;
 
 type Props = {
   label: string;
@@ -28,6 +22,7 @@ export function BrandAssetField({
   hint,
   preview = "logo",
 }: Props) {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +35,7 @@ export function BrandAssetField({
       const { url } = await api.uploadMedia(file);
       onChange(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "upload failed");
+      setError(err instanceof Error ? err.message : t("brandAsset.uploadFailed"));
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -49,11 +44,12 @@ export function BrandAssetField({
 
   return (
     <div className="block text-sm">
-      <span style={{ color: "var(--fg-muted)" }}>{label}</span>
-      <div className="mt-1 flex flex-wrap items-center gap-2">
+      <FormField label={label} hint={hint} error={error}>
+        {(props) => (
+      <div className="flex flex-wrap items-center gap-2">
         <input
-          className={`${field} mt-0 min-w-0 flex-1`}
-          style={fieldStyle}
+          {...props}
+          className="ui-field min-w-0 flex-1"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
@@ -70,23 +66,14 @@ export function BrandAssetField({
         <button
           type="button"
           disabled={disabled || uploading}
-          className="rounded-md border px-3 py-2 text-sm disabled:opacity-60"
-          style={{ borderColor: "var(--border)", color: "var(--fg)" }}
+          className="ui-button"
           onClick={() => inputRef.current?.click()}
         >
-          {uploading ? "Uploading…" : "Upload"}
+          {t(uploading ? "brandAsset.uploading" : "brandAsset.upload")}
         </button>
       </div>
-      {hint ? (
-        <span className="mt-1 block text-xs" style={{ color: "var(--fg-muted)" }}>
-          {hint}
-        </span>
-      ) : null}
-      {error ? (
-        <span className="mt-1 block text-xs" style={{ color: "var(--danger)" }}>
-          {error}
-        </span>
-      ) : null}
+        )}
+      </FormField>
       {value ? (
         <div className="mt-2">
           {preview === "favicon" ? (

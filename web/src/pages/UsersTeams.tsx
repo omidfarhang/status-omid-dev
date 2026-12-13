@@ -1,15 +1,16 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
-import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Feedback } from "@/components/Feedback";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { useTranslation } from "react-i18next";
+import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { IconMoreVertical } from "@/components/icons";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import { api, type Team, type User } from "@/lib/api";
-import { computeMenuPosition, type MenuCoords } from "@/lib/menuPosition";
-import { usePresence } from "@/lib/presence";
+import { localeMeta } from "@/i18n";
 
-const fieldClass = "mt-1 w-full rounded-md border px-3 py-2";
-const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)", color: "var(--fg)" };
+const fieldClass = "ui-field mt-1 w-full px-3 py-2";
 
 type Ctx = { user: User; isAdmin: boolean };
 
@@ -65,148 +66,54 @@ function UserRowMenu({
   user: User;
   isSelf: boolean;
   onToggleDisabled: () => void;
-  onDelete: () => void;
+  onDelete: (opener: HTMLButtonElement | null) => void;
 }) {
-  const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
-  const menu = usePresence(open);
-  const [coords, setCoords] = useState<MenuCoords | null>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  const menuWidth = 176;
-  const estimatedHeight = isSelf ? 88 : 128;
-
-  useLayoutEffect(() => {
-    if (!open || !buttonRef.current) return;
-    const anchor = buttonRef.current.getBoundingClientRect();
-    const measured = menuRef.current?.getBoundingClientRect();
-    const next = computeMenuPosition({
-      anchor,
-      menu: {
-        width: measured?.width || menuWidth,
-        height: measured?.height || estimatedHeight,
-      },
-    });
-    setCoords((prev) =>
-      prev && prev.top === next.top && prev.left === next.left && prev.placement === next.placement
-        ? prev
-        : next,
-    );
-  }, [open, menu.present, estimatedHeight]);
-
-  useEffect(() => {
-    if (!menu.present) setCoords(null);
-  }, [menu.present]);
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointerDown(e: MouseEvent) {
-      const target = e.target as Node;
-      if (buttonRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    function onReposition() {
-      setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("resize", onReposition);
-    window.addEventListener("scroll", onReposition, true);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", onReposition);
-      window.removeEventListener("scroll", onReposition, true);
-    };
-  }, [open]);
-
+  const { t, i18n } = useTranslation();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const openingConfirmation = useRef(false);
   return (
     <div className="flex justify-end">
-      <button
-        ref={buttonRef}
-        type="button"
-        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border transition hover:opacity-90"
-        style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
-        aria-label={`Actions for ${user.username}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <IconMoreVertical size={16} />
-      </button>
-      {menu.present && coords
-        ? createPortal(
-            <div
-              ref={menuRef}
-              id={menuId}
-              role="menu"
-              className="ui-menu fixed z-50 w-44 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border py-1 shadow-lg"
-              data-open={menu.visible ? "true" : "false"}
-              data-placement={coords.placement}
-              aria-hidden={!menu.visible}
-              style={{
-                top: coords.top,
-                left: coords.left,
-                borderColor: "var(--border)",
-                background: "var(--bg-elevated)",
-                color: "var(--fg)",
-              }}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={menu.visible ? 0 : -1}
-                className="flex w-full cursor-pointer px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)] hover:text-[var(--fg)]"
-                style={{ color: "var(--fg-muted)" }}
-                onClick={() => {
-                  setOpen(false);
-                  navigate(`/admin/users/${user.id}`);
-                }}
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={menu.visible ? 0 : -1}
-                className="flex w-full cursor-pointer px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)] hover:text-[var(--fg)]"
-                style={{ color: "var(--fg-muted)" }}
-                onClick={() => {
-                  setOpen(false);
-                  onToggleDisabled();
-                }}
-              >
-                {user.disabled ? "Enable" : "Disable"}
-              </button>
-              {!isSelf ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabIndex={menu.visible ? 0 : -1}
-                  className="flex w-full cursor-pointer px-3 py-2 text-start text-sm transition-colors hover:bg-[color-mix(in_oklab,var(--fg)_8%,transparent)]"
-                  style={{ color: "var(--danger)" }}
-                  onClick={() => {
-                    setOpen(false);
-                    onDelete();
-                  }}
-                >
-                  Delete
-                </button>
-              ) : null}
-            </div>,
-            document.body,
-          )
-        : null}
+      <DropdownMenu.Root dir={localeMeta(i18n.language).dir} modal={false}>
+        <DropdownMenu.Trigger asChild>
+          <button ref={trigger} type="button" className="ui-button size-8 p-0" aria-label={t("dialogs.userActions", { name: user.username })}>
+            <IconMoreVertical size={16} aria-hidden />
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="end"
+            sideOffset={6}
+            collisionPadding={8}
+            className="ui-menu-surface min-w-36"
+            onCloseAutoFocus={(event) => {
+              if (openingConfirmation.current) event.preventDefault();
+              openingConfirmation.current = false;
+            }}
+          >
+            <DropdownMenu.Item asChild className="ui-menu-item">
+              <Link to={`/admin/users/${user.id}`}>{t("dialogs.edit")}</Link>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className="ui-menu-item" onSelect={onToggleDisabled}>
+              {t(user.disabled ? "dialogs.enable" : "dialogs.disable")}
+            </DropdownMenu.Item>
+            {!isSelf ? (
+              <DropdownMenu.Item className="ui-menu-item ui-menu-danger" onSelect={() => {
+                openingConfirmation.current = true;
+                onDelete(trigger.current);
+              }}>
+                {t("dialogs.delete")}
+              </DropdownMenu.Item>
+            ) : null}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
     </div>
   );
 }
 
 export function UsersPage() {
+  const confirmAction = useConfirm();
+  const { t: translate } = useTranslation();
   const { user: me, isAdmin } = useOutletContext<Ctx>();
   const [users, setUsers] = useState<User[]>([]);
   const [total, setTotal] = useState(0);
@@ -261,9 +168,9 @@ export function UsersPage() {
     }
   }
 
-  async function removeUser(u: User) {
+  async function removeUser(u: User, opener: HTMLButtonElement | null) {
     if (u.id === me.id) return;
-    if (!globalThis.confirm(`Delete user ${u.username}?`)) return;
+    if (!await confirmAction(translate("dialogs.deleteUser", { name: u.username }), { opener })) return;
     setError(null);
     try {
       await api.deleteUser(u.id);
@@ -276,35 +183,35 @@ export function UsersPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Users" subtitle="Invite admins and viewers. SSO users appear after first login." />
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
       <form
         className="space-y-3 rounded-2xl border p-6"
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         onSubmit={(e) => void onCreate(e)}
       >
-        <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+        <h2 className="text-base font-semibold">
           Create local user
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>Username</span>
-            <input className={fieldClass} style={fieldStyle} value={username} onChange={(e) => setUsername(e.target.value)} required />
+            <input className={fieldClass} value={username} onChange={(e) => setUsername(e.target.value)} required />
           </label>
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>Password</span>
-            <input className={fieldClass} style={fieldStyle} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={12} />
+            <input className={fieldClass} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={12} />
           </label>
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>Role</span>
-            <select className={fieldClass} style={fieldStyle} value={role} onChange={(e) => setRole(e.target.value)}>
+            <select className={fieldClass} value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="viewer">Viewer</option>
               <option value="admin">Admin</option>
             </select>
           </label>
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>Email (optional)</span>
-            <input className={fieldClass} style={fieldStyle} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input className={fieldClass} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
         </div>
         <button
@@ -317,9 +224,9 @@ export function UsersPage() {
         </button>
       </form>
 
-      <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--border)" }}>
-        <table className="w-full min-w-[720px] text-left text-sm">
-          <thead style={{ background: "var(--bg-elevated)", color: "var(--fg-muted)" }}>
+      <div className="ui-table-frame">
+        <table className="ui-table min-w-[720px]">
+          <thead>
             <tr>
               <th className="px-4 py-3 font-medium">User</th>
               <th className="px-4 py-3 font-medium">Email</th>
@@ -353,7 +260,7 @@ export function UsersPage() {
                     user={u}
                     isSelf={u.id === me.id}
                     onToggleDisabled={() => void toggleDisabled(u)}
-                    onDelete={() => void removeUser(u)}
+                    onDelete={(opener) => void removeUser(u, opener)}
                   />
                 </td>
               </tr>
@@ -375,6 +282,8 @@ export function UsersPage() {
 }
 
 export function UserEditPage() {
+  const confirmAction = useConfirm();
+  const { t: translate } = useTranslation();
   const { user: me, isAdmin } = useOutletContext<Ctx>();
   const { id: idParam } = useParams();
   const navigate = useNavigate();
@@ -442,7 +351,7 @@ export function UserEditPage() {
 
   async function onDelete() {
     if (!user || user.id === me.id) return;
-    if (!globalThis.confirm(`Delete user ${user.username}?`)) return;
+    if (!await confirmAction(translate("dialogs.deleteUser", { name: user.username }))) return;
     setError(null);
     try {
       await api.deleteUser(user.id);
@@ -462,9 +371,9 @@ export function UserEditPage() {
           { label: user?.username ?? `#${id}` },
         ]}
       />
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
       {!user ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <Feedback kind="loading">Loading…</Feedback>
       ) : (
         <form
           className="space-y-4 rounded-2xl border p-6"
@@ -476,7 +385,6 @@ export function UserEditPage() {
               <span style={{ color: "var(--fg-muted)" }}>Username</span>
               <input
                 className={fieldClass}
-                style={fieldStyle}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
@@ -486,7 +394,6 @@ export function UserEditPage() {
               <span style={{ color: "var(--fg-muted)" }}>Display name</span>
               <input
                 className={fieldClass}
-                style={fieldStyle}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
               />
@@ -495,7 +402,6 @@ export function UserEditPage() {
               <span style={{ color: "var(--fg-muted)" }}>Email</span>
               <input
                 className={fieldClass}
-                style={fieldStyle}
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -503,14 +409,14 @@ export function UserEditPage() {
             </label>
             <label className="block text-sm">
               <span style={{ color: "var(--fg-muted)" }}>Role</span>
-              <select className={fieldClass} style={fieldStyle} value={role} onChange={(e) => setRole(e.target.value)}>
+              <select className={fieldClass} value={role} onChange={(e) => setRole(e.target.value)}>
                 <option value="viewer">Viewer</option>
                 <option value="admin">Admin</option>
               </select>
             </label>
             <label className="block text-sm">
               <span style={{ color: "var(--fg-muted)" }}>Provider</span>
-              <input className={fieldClass} style={fieldStyle} value={user.auth_provider} disabled />
+              <input className={fieldClass} value={user.auth_provider} disabled />
             </label>
             <label className="block text-sm">
               <span style={{ color: "var(--fg-muted)" }}>2Fa</span>
@@ -520,7 +426,6 @@ export function UserEditPage() {
               <span style={{ color: "var(--fg-muted)" }}>New password (optional)</span>
               <input
                 className={fieldClass}
-                style={fieldStyle}
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -573,6 +478,8 @@ export function UserEditPage() {
 }
 
 export function TeamsPage() {
+  const confirmAction = useConfirm();
+  const { t: translate } = useTranslation();
   const { isAdmin } = useOutletContext<Ctx>();
   const [teams, setTeams] = useState<Team[]>([]);
   const [total, setTotal] = useState(0);
@@ -618,7 +525,7 @@ export function TeamsPage() {
 
   async function removeTeam(t: Team) {
     if (!isAdmin) return;
-    if (!globalThis.confirm(`Delete team ${t.name}?`)) return;
+    if (!await confirmAction(translate("dialogs.deleteTeam", { name: t.name }))) return;
     try {
       await api.deleteTeam(t.id);
       await refresh();
@@ -637,7 +544,7 @@ export function TeamsPage() {
         title="Teams"
         subtitle="Optional ownership groups for checks and agents. Unowned resources stay visible to everyone."
       />
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
       {isAdmin ? (
         <form
@@ -645,16 +552,16 @@ export function TeamsPage() {
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
           onSubmit={(e) => void onCreate(e)}
         >
-          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          <h2 className="text-base font-semibold">
             Create team
           </h2>
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>Name</span>
-            <input className={fieldClass} style={fieldStyle} value={name} onChange={(e) => setName(e.target.value)} required />
+            <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} required />
           </label>
           <label className="block text-sm">
             <span style={{ color: "var(--fg-muted)" }}>Description</span>
-            <input className={fieldClass} style={fieldStyle} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <input className={fieldClass} value={description} onChange={(e) => setDescription(e.target.value)} />
           </label>
           <div className="text-sm">
             <div style={{ color: "var(--fg-muted)" }}>Members</div>

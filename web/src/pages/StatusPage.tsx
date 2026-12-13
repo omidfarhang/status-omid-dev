@@ -1,4 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Feedback } from "@/components/Feedback";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { BrandAssetField } from "@/components/BrandAssetField";
@@ -15,8 +17,7 @@ import {
   type StatusPageSettings,
 } from "@/lib/api";
 
-const field = "mt-1 w-full rounded-md border px-3 py-2";
-const fieldStyle = { borderColor: "var(--border)", background: "var(--bg)" };
+const field = "ui-field mt-1 w-full px-3 py-2";
 
 function toggleInList(list: string[], value: string, on: boolean): string[] {
   if (on) {
@@ -58,6 +59,8 @@ function publicPath(page: Pick<StatusPageConfig, "slug" | "is_default">): string
 }
 
 export function StatusPagesList() {
+  const confirmAction = useConfirm();
+  const { t } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const navigate = useNavigate();
   const [pages, setPages] = useState<StatusPageConfig[] | null>(null);
@@ -112,7 +115,7 @@ export function StatusPagesList() {
 
   const onDelete = async (page: StatusPageConfig) => {
     if (!isAdmin || page.is_default) return;
-    if (!globalThis.confirm(`Delete status page “${page.title}”?`)) return;
+    if (!await confirmAction(t("dialogs.deleteStatusPage", { name: page.title }))) return;
     setError(null);
     try {
       await api.deleteStatusPage(page.id);
@@ -128,10 +131,10 @@ export function StatusPagesList() {
         title="Status pages"
         subtitle="Multiple public pages with their own checks, branding, slug, and optional custom host."
       />
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
 
       {!pages ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <Feedback kind="loading">Loading…</Feedback>
       ) : (
         <ul className="space-y-3">
           {pages.map((p) => (
@@ -212,7 +215,7 @@ export function StatusPagesList() {
           className="space-y-3 rounded-2xl border p-6"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         >
-          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          <h2 className="text-base font-semibold">
             New status page
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -220,7 +223,6 @@ export function StatusPagesList() {
               <span style={{ color: "var(--fg-muted)" }}>Title</span>
               <input
                 className={field}
-                style={fieldStyle}
                 value={title}
                 onChange={(e) => {
                   setTitle(e.target.value);
@@ -233,7 +235,6 @@ export function StatusPagesList() {
               <span style={{ color: "var(--fg-muted)" }}>Slug</span>
               <input
                 className={field}
-                style={fieldStyle}
                 value={slug}
                 onChange={(e) => setSlug(slugify(e.target.value))}
                 placeholder="my-service"
@@ -256,6 +257,7 @@ export function StatusPagesList() {
 }
 
 export function StatusPageAdmin() {
+  const confirmAction = useConfirm();
   const { t } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const { id: idParam } = useParams();
@@ -441,7 +443,7 @@ export function StatusPageAdmin() {
 
   const onDelete = async () => {
     if (!isAdmin || !cfg || cfg.is_default) return;
-    if (!globalThis.confirm(`Delete status page “${cfg.title}”?`)) return;
+    if (!await confirmAction(t("dialogs.deleteStatusPage", { name: cfg.title }))) return;
     setError(null);
     try {
       await api.deleteStatusPage(cfg.id);
@@ -487,9 +489,9 @@ export function StatusPageAdmin() {
         }
       />
 
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? <Feedback kind="error">{error}</Feedback> : null}
       {!cfg || !checks ? (
-        <p style={{ color: "var(--fg-muted)" }}>Loading…</p>
+        <Feedback kind="loading">Loading…</Feedback>
       ) : (
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-6">
           <div
@@ -501,7 +503,6 @@ export function StatusPageAdmin() {
                 <span style={{ color: "var(--fg-muted)" }}>Title</span>
                 <input
                   className={field}
-                  style={fieldStyle}
                   value={title}
                   onChange={(e) => {
                     touch();
@@ -515,7 +516,6 @@ export function StatusPageAdmin() {
                 <span style={{ color: "var(--fg-muted)" }}>Slug</span>
                 <input
                   className={field}
-                  style={fieldStyle}
                   value={slug}
                   onChange={(e) => {
                     touch();
@@ -534,7 +534,6 @@ export function StatusPageAdmin() {
               <span style={{ color: "var(--fg-muted)" }}>Blurb (optional)</span>
               <textarea
                 className={field}
-                style={fieldStyle}
                 rows={3}
                 value={blurb}
                 onChange={(e) => {
@@ -561,7 +560,6 @@ export function StatusPageAdmin() {
               <span style={{ color: "var(--fg-muted)" }}>Custom host (optional)</span>
               <input
                 className={field}
-                style={fieldStyle}
                 value={customHost}
                 onChange={(e) => {
                   touch();
@@ -603,7 +601,7 @@ export function StatusPageAdmin() {
             className="space-y-4 rounded-2xl border p-6"
             style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
           >
-            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            <h2 className="text-base font-semibold">
               {t("statusPageEditor.history")}
             </h2>
             <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -617,7 +615,6 @@ export function StatusPageAdmin() {
                 min={10}
                 max={3600}
                 className={field}
-                style={fieldStyle}
                 value={settings.refresh_interval_sec}
                 onChange={(e) =>
                   patchSettings({ refresh_interval_sec: Number(e.target.value) || 30 })
@@ -656,7 +653,6 @@ export function StatusPageAdmin() {
                   <span style={{ color: "var(--fg-muted)" }}>{t("statusPageEditor.defaultWindow")}</span>
                   <select
                     className={field}
-                    style={fieldStyle}
                     value={settings.default_window}
                     disabled={!isAdmin}
                     onChange={(e) => patchSettings({ default_window: e.target.value })}
@@ -679,7 +675,7 @@ export function StatusPageAdmin() {
             className="rounded-2xl border p-6"
             style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
           >
-            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            <h2 className="text-base font-semibold">
               Components
             </h2>
             <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -755,7 +751,7 @@ export function StatusPageAdmin() {
             className="space-y-4 rounded-2xl border p-6"
             style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
           >
-            <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+            <h2 className="text-base font-semibold">
               Groups
             </h2>
             <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -766,7 +762,6 @@ export function StatusPageAdmin() {
             <div className="flex flex-wrap gap-2">
               <input
                 className="rounded-md border px-3 py-2 text-sm"
-                style={fieldStyle}
                 placeholder="New group name"
                 value={newGroupName}
                 disabled={!isAdmin}
@@ -798,7 +793,6 @@ export function StatusPageAdmin() {
                     <div className="flex flex-wrap items-center gap-2">
                       <input
                         className="min-w-[10rem] flex-1 rounded-md border px-2 py-1 text-sm"
-                        style={fieldStyle}
                         value={g.name}
                         disabled={!isAdmin}
                         onChange={(e) => updateGroup(g.id, { name: e.target.value })}
@@ -888,9 +882,7 @@ export function StatusPageAdmin() {
               </button>
             ) : null}
             {saved ? (
-              <span className="text-sm" style={{ color: "var(--ok)" }}>
-                Saved.
-              </span>
+              <Feedback kind="success">{t("settings.saved")}</Feedback>
             ) : null}
             {isAdmin && !cfg.is_default ? (
               <button

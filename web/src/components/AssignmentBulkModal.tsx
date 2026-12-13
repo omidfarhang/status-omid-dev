@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 export type AssignmentPickItem = {
   id: number;
@@ -28,8 +30,11 @@ export function AssignmentBulkModal({
   onConfirm,
   onClose,
 }: Props) {
+  const { t } = useTranslation();
   const [selected, setSelected] = useState<number[]>([]);
   const [filter, setFilter] = useState("");
+  const filterRef = useRef<HTMLInputElement>(null);
+  const opener = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -57,39 +62,46 @@ export function AssignmentBulkModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: "color-mix(in oklab, black 45%, transparent)" }}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="assignment-bulk-title"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[min(32rem,90vh)] w-full max-w-md flex-col rounded-2xl border shadow-lg"
-        style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog.Root open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="ui-dialog-overlay" />
+        <Dialog.Content
+          className="ui-dialog flex flex-col"
+          {...(subtitle ? {} : { "aria-describedby": undefined })}
+          aria-busy={busy}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            filterRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const target = opener.current;
+            if (target?.isConnected && target !== document.body) target.focus();
+            else document.querySelector<HTMLElement>("main h1[tabindex='-1']")?.focus();
+          }}
+          onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
+          onInteractOutside={(event) => { if (busy) event.preventDefault(); }}
+        >
         <div className="border-b px-4 py-3" style={{ borderColor: "var(--border)" }}>
-          <h2 id="assignment-bulk-title" className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+          <Dialog.Title className="text-base font-semibold">
             {title}
-          </h2>
+          </Dialog.Title>
           {subtitle ? (
-            <p className="mt-0.5 text-sm" style={{ color: "var(--fg-muted)" }}>
+            <Dialog.Description className="mt-0.5 text-sm" style={{ color: "var(--fg-muted)" }}>
               {subtitle}
-            </p>
+            </Dialog.Description>
           ) : null}
         </div>
 
         <div className="space-y-2 border-b px-4 py-2" style={{ borderColor: "var(--border)" }}>
           <input
+            ref={filterRef}
             type="search"
-            className="w-full rounded-md border px-2.5 py-1.5 text-sm"
-            style={{ borderColor: "var(--border)", background: "var(--bg)" }}
-            placeholder="Filter…"
+            className="ui-field w-full"
+            aria-label={t("assignment.filter")}
+            placeholder={t("assignment.filter")}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            autoFocus
           />
           {filtered.length > 0 ? (
             <button
@@ -98,7 +110,7 @@ export function AssignmentBulkModal({
               style={{ color: "var(--fg-muted)" }}
               onClick={toggleAllVisible}
             >
-              {filtered.every((it) => selected.includes(it.id)) ? "Clear visible" : "Select visible"}
+              {t(filtered.every((it) => selected.includes(it.id)) ? "assignment.clearVisible" : "assignment.selectVisible")}
             </button>
           ) : null}
         </div>
@@ -106,7 +118,7 @@ export function AssignmentBulkModal({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
           {filtered.length === 0 ? (
             <p className="py-4 text-center text-sm" style={{ color: "var(--fg-muted)" }}>
-              No matches.
+              {t("assignment.noMatches")}
             </p>
           ) : (
             <ul className="space-y-1">
@@ -135,7 +147,7 @@ export function AssignmentBulkModal({
         </div>
 
         {error ? (
-          <p className="px-4 py-2 text-sm" style={{ color: "var(--danger)" }}>
+          <p role="alert" className="px-4 py-2 text-sm" style={{ color: "var(--danger)" }}>
             {error}
           </p>
         ) : null}
@@ -144,26 +156,20 @@ export function AssignmentBulkModal({
           className="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3"
           style={{ borderColor: "var(--border)" }}
         >
+          <Dialog.Close asChild>
+            <button type="button" className="ui-button" disabled={busy}>{t("assignment.cancel")}</button>
+          </Dialog.Close>
           <button
             type="button"
-            className="rounded-md border px-3 py-1.5 text-sm"
-            style={{ borderColor: "var(--border)" }}
-            onClick={onClose}
-            disabled={busy}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-60"
-            style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+            className="ui-button ui-button-primary"
             disabled={busy || selected.length === 0}
             onClick={() => void onConfirm(selected)}
           >
-            {busy ? "Saving…" : confirmLabel}
+            {busy ? t("assignment.saving") : confirmLabel}
           </button>
         </div>
-      </div>
-    </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

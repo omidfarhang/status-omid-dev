@@ -1,3 +1,4 @@
+import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
@@ -20,7 +21,6 @@ import { ThemeCycleButton } from "@/components/ThemeCycleButton";
 import { UserMenu } from "@/components/UserMenu";
 import { api, type User } from "@/lib/api";
 import { useBranding, useDocumentTitle } from "@/lib/branding";
-import { usePresence } from "@/lib/presence";
 import { cycleTheme, normalizeTheme, persistTheme, type Theme } from "@/lib/theme";
 
 type Props = {
@@ -69,7 +69,6 @@ export function AdminShell({ user, onUserPatch }: Props) {
   const [theme, setTheme] = useState<Theme>(() => normalizeTheme(user.theme) ?? "system");
   const [collapsed, setCollapsed] = useState(loadSidebarCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const mobileDrawer = usePresence(mobileOpen, 220);
   const isAdmin = user.role === "admin";
   useDocumentTitle(adminTitleForPath(location.pathname, t));
 
@@ -99,13 +98,11 @@ export function AdminShell({ user, onUserPatch }: Props) {
   }, [location.pathname]);
 
   useEffect(() => {
-    if (!mobileOpen) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMobileOpen(false);
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [mobileOpen]);
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const closeOnDesktop = () => { if (desktop.matches) setMobileOpen(false); };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
 
   useEffect(() => {
     try {
@@ -147,7 +144,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
               }
               style={({ isActive }) =>
                 isActive
-                  ? { background: "color-mix(in oklab, var(--accent) 16%, transparent)", color: "var(--fg)" }
+                  ? { background: "var(--selected)", color: "var(--accent)" }
                   : { color: "var(--fg-muted)" }
               }
             >
@@ -167,21 +164,18 @@ export function AdminShell({ user, onUserPatch }: Props) {
   }
 
   return (
+    <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
     <div className="min-h-screen">
       <header
-        className="sticky top-0 z-20 border-b backdrop-blur"
-        style={{ borderColor: "var(--border)", background: "color-mix(in oklab, var(--bg) 85%, transparent)" }}
+        className="sticky top-0 z-20 border-b"
+        style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
       >
         <div className="flex h-14 items-center gap-3 px-3 sm:px-4">
-          <button
-            type="button"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md border lg:hidden"
-            style={{ borderColor: "var(--border)", color: "var(--fg-muted)" }}
-            aria-label={mobileOpen ? t("nav.closeNav") : t("nav.openNav")}
-            onClick={() => setMobileOpen((v) => !v)}
-          >
-            <IconMenu size={18} />
-          </button>
+          <Dialog.Trigger asChild>
+            <button type="button" className="ui-button size-9 p-0 lg:hidden" aria-label={t("nav.openNav")}>
+              <IconMenu size={18} aria-hidden />
+            </button>
+          </Dialog.Trigger>
           <button
             type="button"
             className="hidden h-9 w-9 items-center justify-center rounded-md border lg:inline-flex"
@@ -203,7 +197,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
                 className="mt-0.5 h-7 w-auto max-w-[10rem] object-contain"
               />
             ) : (
-              <div className="truncate text-lg font-semibold leading-tight" style={{ fontFamily: "var(--font-display)" }}>
+              <div className={`truncate text-lg font-semibold leading-tight ${branding.brand_name.trim() ? "" : "ui-wordmark"}`}>
                 {brandLabel}
               </div>
             )}
@@ -220,36 +214,25 @@ export function AdminShell({ user, onUserPatch }: Props) {
       <div className="flex min-h-[calc(100vh-3.5rem)]">
         {/* Desktop sidebar */}
         <aside
-          className="sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col overflow-hidden border-e transition-[width] duration-200 ease-out lg:flex"
+          className="ui-sidebar sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 flex-col overflow-x-hidden overflow-y-auto border-e transition-[width] duration-200 ease-out lg:flex"
           style={{
             width: sidebarWidth,
             borderColor: "var(--border)",
-            background: "color-mix(in oklab, var(--bg-elevated) 55%, transparent)",
+            background: "var(--bg-elevated)",
           }}
         >
           {renderNav({ compact: collapsed })}
         </aside>
 
         {/* Mobile drawer */}
-        {mobileDrawer.present ? (
-          <div className="fixed inset-0 z-30 lg:hidden" aria-hidden={!mobileDrawer.visible}>
-            <button
-              type="button"
-              className="ui-drawer-backdrop absolute inset-0 bg-black/40"
-              data-open={mobileDrawer.visible ? "true" : "false"}
-              aria-label={t("nav.closeNav")}
-              tabIndex={mobileDrawer.visible ? 0 : -1}
-              onClick={() => setMobileOpen(false)}
-            />
-            <aside
-              className="ui-drawer-panel absolute inset-y-0 start-0 flex w-[min(18rem,85vw)] flex-col border-e shadow-xl"
-              data-open={mobileDrawer.visible ? "true" : "false"}
-              style={{
-                borderColor: "var(--border)",
-                background: "var(--bg-elevated)",
-              }}
-            >
-              <div className="flex h-14 items-center border-b px-4" style={{ borderColor: "var(--border)" }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="ui-dialog-overlay lg:hidden" />
+          <Dialog.Content
+            className="fixed inset-y-0 start-0 z-50 flex w-[min(18rem,85vw)] flex-col overflow-y-auto border-e border-[var(--border)] bg-[var(--bg-elevated)] shadow-xl lg:hidden"
+            aria-describedby={undefined}
+          >
+              <Dialog.Title className="sr-only">{t("nav.aria")}</Dialog.Title>
+              <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4" style={{ borderColor: "var(--border)" }}>
                 {branding.logo_url ? (
                   <img
                     src={branding.logo_url}
@@ -257,15 +240,19 @@ export function AdminShell({ user, onUserPatch }: Props) {
                     className="h-7 w-auto max-w-[10rem] object-contain"
                   />
                 ) : (
-                  <div className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                  <div className={`text-lg font-semibold ${branding.brand_name.trim() ? "" : "ui-wordmark"}`}>
                     {brandLabel}
                   </div>
                 )}
+                <Dialog.Close asChild>
+                  <button type="button" className="ui-button size-9 p-0" aria-label={t("nav.closeNav")}>
+                    <IconMenu size={18} aria-hidden />
+                  </button>
+                </Dialog.Close>
               </div>
               {renderNav({ compact: false, onNavigate: () => setMobileOpen(false) })}
-            </aside>
-          </div>
-        ) : null}
+          </Dialog.Content>
+        </Dialog.Portal>
 
         <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6">
           <div className="mx-auto max-w-7xl">
@@ -274,5 +261,6 @@ export function AdminShell({ user, onUserPatch }: Props) {
         </main>
       </div>
     </div>
+    </Dialog.Root>
   );
 }

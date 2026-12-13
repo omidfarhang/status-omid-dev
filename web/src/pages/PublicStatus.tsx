@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { historySegmentColor } from "@/components/MiniStatusStrip";
 import {
   api,
   sortStatusWindows,
@@ -23,7 +24,6 @@ function overallColor(overall: string): string {
     case "operational":
       return "var(--ok)";
     case "degraded":
-    case "maintenance":
       return "var(--warn)";
     case "partial_outage":
     case "major_outage":
@@ -49,19 +49,6 @@ function componentLabelKey(status: string): string {
       return "public.unknown";
     default:
       return "";
-  }
-}
-
-function dayColor(status: string): string {
-  switch (status) {
-    case "operational":
-      return "var(--ok)";
-    case "degraded":
-      return "var(--warn)";
-    case "incident":
-      return "var(--danger)";
-    default:
-      return "color-mix(in oklab, var(--fg-muted) 35%, transparent)";
   }
 }
 
@@ -126,8 +113,8 @@ function HistoryStrip({
           <button
             key={cell.date}
             type="button"
-            className="h-8 min-w-0 flex-1 rounded-[1px] transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1"
-            style={{ background: dayColor(cell.status) }}
+            className="ui-history-segment relative h-6 hover:opacity-80 focus-visible:z-10"
+            style={{ background: historySegmentColor(cell.status) }}
             aria-label={`${formatBucket(cell.date)} — ${cell.status}${
               cell.uptime_pct != null ? ` (${cell.uptime_pct.toFixed(1)}%)` : ""
             }`}
@@ -144,7 +131,7 @@ function HistoryStrip({
       {tip
         ? createPortal(
             <div
-              className="pointer-events-none fixed z-50 max-w-xs rounded-md border px-2 py-1 text-xs shadow-md"
+              className="pointer-events-none fixed z-50 max-w-xs rounded-md border px-2 py-1 text-xs"
               style={{
                 left: tip.x,
                 top: tip.y - 8,
@@ -405,7 +392,7 @@ export function PublicStatusPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-12 sm:py-16">
+    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-8 sm:px-6 sm:py-12">
       <PublicStatusHeader page={data} />
 
       {error ? (
@@ -414,9 +401,42 @@ export function PublicStatusPage() {
         <p style={{ color: "var(--fg-muted)" }}>{t("loading")}</p>
       ) : (
         <>
+          <section className="mb-6 border-y py-4" style={{ borderColor: "var(--border)" }}>
+            <div className="text-xs font-medium" style={{ color: "var(--fg-muted)" }}>
+              {t("overview.overallHealth")}
+            </div>
+            <h2 className="mt-1 flex items-center gap-2 text-lg font-semibold" style={{ color: overallColor(data.overall) }}>
+              <span className="size-2 shrink-0 rounded-full bg-current" aria-hidden />
+              {data.overall_label || data.overall}
+            </h2>
+            {data.message ? (
+              <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
+                {data.message}
+              </p>
+            ) : null}
+            {data.generated_at ? (
+              <p className="mt-2 text-xs" style={{ color: "var(--fg-muted)" }}>
+                {t("public.asOf", { time: new Date(data.generated_at).toLocaleString() })}
+              </p>
+            ) : null}
+          </section>
+
+          {activeIncidents.length > 0 ? (
+            <section className="mb-6 rounded-xl border px-4 py-3" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
+              <h2 className="text-base font-semibold">{t("public.activeIncidents")}</h2>
+              {activeIncidents.map((incident) => <IncidentBlock key={incident.id} incident={incident} />)}
+            </section>
+          ) : null}
+
+          {scheduledMaintenance.length > 0 ? (
+            <section className="mb-6 rounded-xl border px-4 py-3" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
+              <h2 className="text-base font-semibold">{t("public.scheduledMaintenance")}</h2>
+              {scheduledMaintenance.map((item) => <MaintenanceBlock key={item.id} item={item} />)}
+            </section>
+          ) : null}
+
           <div
-            className="mb-6 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm"
-            style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+            className="mb-3 flex flex-wrap items-center gap-2 text-sm"
           >
             {showGroupFilter ? (
               <select
@@ -452,7 +472,7 @@ export function PublicStatusPage() {
             <div className="ms-auto flex items-center gap-1">
               <button
                 type="button"
-                className="rounded border px-2 py-1 text-xs disabled:opacity-40"
+                className="rounded-md border px-2 py-1 text-xs disabled:opacity-40"
                 style={{ borderColor: "var(--border)" }}
                 onClick={() => seek(-1)}
                 disabled={!canSeekBack}
@@ -461,7 +481,7 @@ export function PublicStatusPage() {
               </button>
               <button
                 type="button"
-                className="rounded border px-2 py-1 text-xs disabled:opacity-40"
+                className="rounded-md border px-2 py-1 text-xs disabled:opacity-40"
                 style={{ borderColor: "var(--border)" }}
                 onClick={() => seek(1)}
                 disabled={!end}
@@ -470,7 +490,7 @@ export function PublicStatusPage() {
               </button>
               <button
                 type="button"
-                className="rounded border px-2 py-1 text-xs disabled:opacity-40"
+                className="rounded-md border px-2 py-1 text-xs disabled:opacity-40"
                 style={{ borderColor: "var(--border)" }}
                 onClick={() => seek(0)}
                 disabled={!end}
@@ -481,56 +501,15 @@ export function PublicStatusPage() {
           </div>
 
           <section
-            className="mb-8 rounded-2xl border px-5 py-6"
-            style={{
-              borderColor: "var(--border)",
-              background: "var(--bg-elevated)",
-              borderInlineStartWidth: 4,
-              borderInlineStartColor: overallColor(data.overall),
-            }}
-          >
-            <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-              {t("overview.overallHealth")}
-            </div>
-            <div className="mt-1 text-2xl font-semibold" style={{ color: overallColor(data.overall) }}>
-              {data.overall_label || data.overall}
-            </div>
-            {data.message ? (
-              <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
-                {data.message}
-              </p>
-            ) : null}
-            {data.generated_at ? (
-              <p className="mt-2 text-xs" style={{ color: "var(--fg-muted)" }}>
-                {t("public.asOf", { time: new Date(data.generated_at).toLocaleString() })}
-              </p>
-            ) : null}
-          </section>
-
-          {activeIncidents.length > 0 ? (
-            <section className="mb-8 rounded-2xl border px-5 py-4" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
-              <h2 className="text-sm font-medium">{t("public.activeIncidents")}</h2>
-              {activeIncidents.map((incident) => <IncidentBlock key={incident.id} incident={incident} />)}
-            </section>
-          ) : null}
-
-          {scheduledMaintenance.length > 0 ? (
-            <section className="mb-8 rounded-2xl border px-5 py-4" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
-              <h2 className="text-sm font-medium">{t("public.scheduledMaintenance")}</h2>
-              {scheduledMaintenance.map((item) => <MaintenanceBlock key={item.id} item={item} />)}
-            </section>
-          ) : null}
-
-          <section
             className="mb-10 overflow-hidden rounded-2xl border"
             style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
           >
-            <div
-              className="border-b px-5 py-3 text-sm font-medium"
+            <h2
+              className="border-b px-5 py-3 text-base font-semibold"
               style={{ borderColor: "var(--border)" }}
             >
               {t("public.components")}
-            </div>
+            </h2>
             {visibleComponents.length === 0 ? (
               <p className="px-5 py-8 text-sm" style={{ color: "var(--fg-muted)" }}>
                 {t("public.noComponents")}
@@ -576,7 +555,7 @@ export function PublicStatusPage() {
 
       <section>
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-xl font-semibold">{t("public.statusHistory")}</h2>
+          <h2 className="text-base font-semibold">{t("public.statusHistory")}</h2>
           <Link to={publicHistoryPath(slug)} className="text-sm underline underline-offset-2" style={{ color: "var(--accent)" }}>
             {t("public.viewFullHistory")}
           </Link>
