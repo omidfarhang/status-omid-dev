@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.7] - 2026-12-14
+
 ### Changed
 
 - Refresh the main admin and public UI with flat graphite surfaces, muted blue controls, shared status and table styles, and locally served English and Persian fonts.
