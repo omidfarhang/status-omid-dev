@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.10] - 2026-12-15
+
 ### Added
 
 - Preview and download Docker Compose and environment files when adding an agent, rotating its token, or upgrading it. The Docker Run tab offers the copyable command.
