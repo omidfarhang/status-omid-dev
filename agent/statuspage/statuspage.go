@@ -248,11 +248,12 @@ h1 { font-size: 1.75rem; margin: 0 0 .35rem; letter-spacing: -0.02em; }
 <script>
 const color = (s) => ({
   operational: "var(--ok)", degraded: "var(--warn)", maintenance: "var(--warn)",
-  partial_outage: "var(--danger)", major_outage: "var(--danger)"
+  partial_outage: "var(--warn)", major_outage: "var(--danger)"
 }[s] || "var(--muted)");
 const label = (s) => ({
   operational: "Operational", degraded: "Degraded", maintenance: "Maintenance",
-  partial_outage: "Partial outage", major_outage: "Major outage", unknown: "Unknown"
+  partial_outage: "Partial outage", major_outage: "Major outage", unknown: "No data",
+  limited_data: "Limited monitoring data"
 }[s] || s);
 let pollMs = 30000;
 let pollTimer = null;
@@ -298,7 +299,7 @@ async function load() {
       }).join("");
       return '<div class="row"><div><div>' + escapeHtml(name) +
         '</div><div class="strip">' + cells + '</div></div>' +
-        '<span class="badge" style="color:' + color(status) + '">' + label(status) + '</span></div>';
+        '<span class="badge" style="color:' + color(status) + '">' + (status === "major_outage" ? "Down" : label(status)) + '</span></div>';
     };
     let body = "";
     const locations = data.locations || [];

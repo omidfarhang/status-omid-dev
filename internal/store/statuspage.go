@@ -636,11 +636,7 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 		return nil, err
 	}
 
-	publishedIDs := make([]int64, 0, len(checks))
-	for _, c := range checks {
-		publishedIDs = append(publishedIDs, c.ID)
-	}
-	agentViewsByCheck, err := s.publicAgentViewsForChecks(ctx, publishedIDs, interval, rangeStart, rangeEnd)
+	agentViewsByCheck, err := s.publicAgentViewsForChecks(ctx, checks, interval, now, rangeStart, rangeEnd)
 	if err != nil {
 		return nil, err
 	}
@@ -666,12 +662,34 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 			comp.DayStrip = emptyHistoryStrip(interval, rangeStart, rangeEnd)
 		}
 		if agents := agentViewsByCheck[c.ID]; len(agents) >= 1 {
+			if state == models.StateMaintenance {
+				for idx := range agents {
+					agents[idx].State = models.StateMaintenance
+					agents[idx].Status = models.PublicMaintenance
+				}
+			}
 			comp.Agents = agents
 		}
 		out.Components = append(out.Components, comp)
 	}
 
-	out.Locations = buildPublicLocations(out.Components, agentViewsByCheck)
+	locationComponents := out.Components
+	for _, group := range cfg.Settings.Groups {
+		if group.ID == opts.Group {
+			groupChecks := make(map[int64]bool, len(group.CheckIDs))
+			for _, checkID := range group.CheckIDs {
+				groupChecks[checkID] = true
+			}
+			locationComponents = make([]models.PublicComponent, 0, len(group.CheckIDs))
+			for _, component := range out.Components {
+				if groupChecks[component.ID] {
+					locationComponents = append(locationComponents, component)
+				}
+			}
+			break
+		}
+	}
+	out.Locations = buildPublicLocations(locationComponents)
 	out.Overall, out.OverallLabel, out.Message = rollupOverall(out.Components)
 
 	if opts.SkipEvents {
@@ -711,28 +729,8 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 	return out, nil
 }
 
-func (s *Store) publicAgentViews(
-	ctx context.Context,
-	checkID int64,
-	interval string,
-	rangeStart, rangeEnd time.Time,
-) ([]models.PublicAgentView, error) {
-	byCheck, err := s.publicAgentViewsForChecks(ctx, []int64{checkID}, interval, rangeStart, rangeEnd)
-	if err != nil {
-		return nil, err
-	}
-	out := byCheck[checkID]
-	if out == nil {
-		out = []models.PublicAgentView{}
-	}
-	return out, nil
-}
-
 // buildPublicLocations inverts check→agent views into location→checks for the public page.
-func buildPublicLocations(
-	components []models.PublicComponent,
-	agentViewsByCheck map[int64][]models.PublicAgentView,
-) []models.PublicLocation {
+func buildPublicLocations(components []models.PublicComponent) []models.PublicLocation {
 	type locAcc struct {
 		id     int64
 		name   string
@@ -742,7 +740,7 @@ func buildPublicLocations(
 	byID := map[int64]*locAcc{}
 
 	for _, c := range components {
-		for _, a := range agentViewsByCheck[c.ID] {
+		for _, a := range c.Agents {
 			acc, ok := byID[a.ID]
 			if !ok {
 				acc = &locAcc{id: a.ID, name: a.Name}
@@ -762,23 +760,20 @@ func buildPublicLocations(
 	out := make([]models.PublicLocation, 0, len(order))
 	for _, id := range order {
 		acc := byID[id]
-		state := rollupLocationState(acc.checks)
+		status, state := RollupPublicLocation(acc.checks)
 		out = append(out, models.PublicLocation{
 			ID:     acc.id,
 			Name:   acc.name,
 			State:  state,
-			Status: mapCheckStateToPublic(state),
+			Status: status,
 			Checks: acc.checks,
 		})
 	}
 	return out
 }
 
-func rollupLocationState(checks []models.PublicLocationCheck) string {
-	if len(checks) == 0 {
-		return models.StateUnknown
-	}
-	var down, warn, unknown, maint, up int
+func RollupPublicLocation(checks []models.PublicLocationCheck) (status, state string) {
+	var down, warn, unknown, maint int
 	for _, c := range checks {
 		switch c.State {
 		case models.StateDown:
@@ -786,7 +781,6 @@ func rollupLocationState(checks []models.PublicLocationCheck) string {
 		case models.StateWarn:
 			warn++
 		case models.StateUp:
-			up++
 		case models.StateMaintenance:
 			maint++
 		default:
@@ -794,32 +788,42 @@ func rollupLocationState(checks []models.PublicLocationCheck) string {
 		}
 	}
 	switch {
+	case len(checks) == 0, unknown == len(checks):
+		return models.PublicUnknown, models.StateUnknown
+	case down == len(checks):
+		return models.PublicMajorOutage, models.StateDown
 	case down > 0:
-		return models.StateDown
+		return models.PublicPartialOutage, models.StateWarn
 	case warn > 0:
-		return models.StateWarn
-	case unknown > 0 && up == 0 && maint == 0:
-		return models.StateUnknown
+		return models.PublicDegraded, models.StateWarn
 	case unknown > 0:
-		return models.StateWarn
+		return models.PublicLimitedData, models.StateUnknown
 	case maint == len(checks):
-		return models.StateMaintenance
+		return models.PublicMaintenance, models.StateMaintenance
 	default:
-		return models.StateUp
+		return models.PublicOperational, models.StateUp
 	}
+}
+
+func PublicCheckResultIsFresh(checkedAt, now time.Time, intervalSec int) bool {
+	return !checkedAt.IsZero() && now.Sub(checkedAt) < 3*time.Duration(max(intervalSec, 1))*time.Second
 }
 
 // publicAgentViewsForChecks builds per-agent history strips for many checks with batched queries.
 // History strips are fetched once per distinct agent across the check set.
 func (s *Store) publicAgentViewsForChecks(
 	ctx context.Context,
-	checkIDs []int64,
+	checks []models.Check,
 	interval string,
-	rangeStart, rangeEnd time.Time,
+	now, rangeStart, rangeEnd time.Time,
 ) (map[int64][]models.PublicAgentView, error) {
-	out := make(map[int64][]models.PublicAgentView, len(checkIDs))
-	if len(checkIDs) == 0 {
+	out := make(map[int64][]models.PublicAgentView, len(checks))
+	if len(checks) == 0 {
 		return out, nil
+	}
+	checkIDs := make([]int64, 0, len(checks))
+	for _, check := range checks {
+		checkIDs = append(checkIDs, check.ID)
 	}
 
 	assignments, err := s.checkAgentIDsByCheckIDs(ctx, checkIDs)
@@ -855,7 +859,8 @@ func (s *Store) publicAgentViewsForChecks(
 		stripsByAgent[aid] = strips
 	}
 
-	for _, checkID := range checkIDs {
+	for _, check := range checks {
+		checkID := check.ID
 		agentIDs := assignments[checkID]
 		runtimes := runtimesByCheck[checkID]
 		byID := map[int64]models.CheckRuntime{}
@@ -866,7 +871,7 @@ func (s *Store) publicAgentViewsForChecks(
 		for _, aid := range agentIDs {
 			rt, hasRT := byID[aid]
 			state := models.StateUnknown
-			if hasRT && rt.LastOK != nil {
+			if hasRT && rt.LastOK != nil && rt.LastCheckedAt != nil && PublicCheckResultIsFresh(*rt.LastCheckedAt, now, check.IntervalSec) {
 				if *rt.LastOK {
 					state = models.StateUp
 					if rt.LastMessage != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(*rt.LastMessage)), "ssl_warn") {

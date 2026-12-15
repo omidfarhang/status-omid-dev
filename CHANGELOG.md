@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.9] - 2026-12-15
+
+### Fixed
+
+- Show partial outages, degraded checks, and missing monitoring data separately in public location summaries. Reserve major outages for locations where every displayed check is down.
+
 ## [1.6.8] - 2026-12-14
 
 ### Added

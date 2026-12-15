@@ -542,6 +542,7 @@ const (
 	PublicMajorOutage   = "major_outage"
 	PublicMaintenance   = "maintenance"
 	PublicUnknown       = "unknown"
+	PublicLimitedData   = "limited_data"
 )
 
 // Day-strip cell statuses.

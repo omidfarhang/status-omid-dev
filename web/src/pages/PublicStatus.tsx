@@ -211,7 +211,9 @@ function LocationCheckRow({
   hintId: string;
 }) {
   const { t } = useTranslation();
-  const labelKey = componentLabelKey(check.status);
+  const labelKey = check.status === "unknown" ? "public.noData"
+    : check.status === "major_outage" ? "public.down"
+    : componentLabelKey(check.status);
   return (
     <div
       className="border-b px-4 py-4 last:border-b-0 sm:px-5"
@@ -240,7 +242,9 @@ function LocationSection({
   hintId: string;
 }) {
   const { t } = useTranslation();
-  const labelKey = componentLabelKey(location.status);
+  const labelKey = location.status === "unknown" ? "public.noData"
+    : location.status === "limited_data" ? "public.limitedData"
+    : componentLabelKey(location.status);
   const [open, setOpen] = useState(false);
   return (
     <details
@@ -336,16 +340,7 @@ export function PublicStatusPage() {
     return comps.filter((c) => activeCheckIds.has(c.id));
   }, [data?.components, activeCheckIds]);
 
-  const visibleLocations = useMemo(() => {
-    const locs = data?.locations ?? [];
-    if (!activeCheckIds) return locs;
-    return locs
-      .map((loc) => ({
-        ...loc,
-        checks: loc.checks.filter((c) => activeCheckIds.has(c.id)),
-      }))
-      .filter((loc) => loc.checks.length > 0);
-  }, [data?.locations, activeCheckIds]);
+  const visibleLocations = data?.locations ?? [];
 
 
   const rangeLabel = useMemo(() => {

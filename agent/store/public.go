@@ -149,7 +149,6 @@ func buildLocalLocations(name string, components []models.PublicComponent) []mod
 		return []models.PublicLocation{}
 	}
 	checks := make([]models.PublicLocationCheck, 0, len(components))
-	var down, warn, unknown, maint, up int
 	for _, c := range components {
 		checks = append(checks, models.PublicLocationCheck{
 			ID:       c.ID,
@@ -158,43 +157,8 @@ func buildLocalLocations(name string, components []models.PublicComponent) []mod
 			State:    c.State,
 			DayStrip: c.DayStrip,
 		})
-		switch c.State {
-		case models.StateDown:
-			down++
-		case models.StateWarn:
-			warn++
-		case models.StateUp:
-			up++
-		case models.StateMaintenance:
-			maint++
-		default:
-			unknown++
-		}
 	}
-	state := models.StateUp
-	switch {
-	case down > 0:
-		state = models.StateDown
-	case warn > 0:
-		state = models.StateWarn
-	case unknown > 0 && up == 0 && maint == 0:
-		state = models.StateUnknown
-	case unknown > 0:
-		state = models.StateWarn
-	case maint == len(components):
-		state = models.StateMaintenance
-	}
-	status := models.PublicOperational
-	switch state {
-	case models.StateDown:
-		status = models.PublicMajorOutage
-	case models.StateWarn:
-		status = models.PublicDegraded
-	case models.StateUnknown:
-		status = models.PublicUnknown
-	case models.StateMaintenance:
-		status = models.PublicMaintenance
-	}
+	status, state := mainstore.RollupPublicLocation(checks)
 	return []models.PublicLocation{{
 		ID:     1,
 		Name:   name,
@@ -215,7 +179,7 @@ func (s *Store) publicComponent(
 	if err != nil {
 		return models.PublicComponent{}, err
 	}
-	status, state := localComponentStatus(latest, c)
+	status, state := localComponentStatus(latest, c, now)
 	strip, err := s.historyStrip(ctx, c.ID, interval, rangeStart, rangeEnd)
 	if err != nil {
 		return models.PublicComponent{}, err
@@ -229,11 +193,11 @@ func (s *Store) publicComponent(
 	}, nil
 }
 
-func localComponentStatus(latest *Result, c models.Check) (status, state string) {
-	if c.MuteUntil != nil && c.MuteUntil.After(time.Now().UTC()) {
+func localComponentStatus(latest *Result, c models.Check, now time.Time) (status, state string) {
+	if c.MuteUntil != nil && c.MuteUntil.After(now) {
 		return models.PublicMaintenance, models.StateMaintenance
 	}
-	if latest == nil {
+	if latest == nil || !mainstore.PublicCheckResultIsFresh(latest.CheckedAt, now, c.IntervalSec) {
 		return models.PublicUnknown, models.StateUnknown
 	}
 	if latest.OK {
@@ -385,7 +349,9 @@ func rollupLocalOverall(components []models.PublicComponent) (overall, label, me
 	case maint > 0 && up == 0 && unknown == 0:
 		return models.PublicMaintenance, "Under maintenance", ""
 	case unknown == len(components):
-		return models.PublicUnknown, "Status unknown", ""
+		return models.PublicUnknown, "No data", ""
+	case unknown > 0:
+		return models.PublicLimitedData, "Limited monitoring data", ""
 	default:
 		return models.PublicOperational, "All systems operational", ""
 	}

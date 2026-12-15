@@ -401,6 +401,8 @@
     "historyFor": "Uptime history for {{name}}",
     "historyHint": "Tap a segment for details. Use the arrow keys to move between segments.",
     "noData": "No data",
+    "limitedData": "Limited monitoring data",
+    "down": "Down",
     "allOperational": "All systems operational",
     "monitoringSetup": "Monitoring is being configured.",
     "statusDelayed": "Status updates are delayed. Showing the last available status.",
