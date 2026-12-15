@@ -1,4 +1,4 @@
-# Multi-stage build for the remote agent (CGO-free).
+# Multi-stage build for the remote agent (CGO-free); use the repository root as context.
 FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 ENV GOTOOLCHAIN=auto

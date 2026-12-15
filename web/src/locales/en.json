@@ -132,6 +132,31 @@
     "intervalCol": "Interval"
   },
   "agents": {
+    "deployment": {
+      "method": "Agent deployment method",
+      "compose": "Docker Compose",
+      "run": "Docker Run",
+      "download": "Download",
+      "downloadFile": "Download {{filename}}",
+      "command": "Command to run on the agent host",
+      "runningVersion": "Running version: {{version}}.",
+      "expectedVersion": "Expected version: {{version}}.",
+      "dismiss": "Dismiss",
+      "composeHelp": {
+        "install": "Save both files in a dedicated directory on the agent host, then run the command there. The .env file contains your enrollment token.",
+        "rotate": "To switch from Docker Run to Compose, save both files together and run the command there. It recreates the container with the new token and keeps its data volume.",
+        "update": "To switch from Docker Run to Compose, save both files together and run the command there. It copies the existing token into .env before recreating the container and keeps its data volume."
+      },
+      "existingCompose": {
+        "rotate": "Already using Compose? Set STATUS_TOKEN to the new token in your existing environment file, then run docker compose up -d with your usual options. Keep your current volume configuration.",
+        "update": "Already using Compose? Set your existing configuration to use {{image}}, then run docker compose pull and docker compose up -d with your usual options. Keep your current token and volume configuration."
+      },
+      "runHelp": {
+        "install": "Run this command on the agent host to install the agent.",
+        "rotate": "Recreates the status-agent container with the new token and keeps its data volume.",
+        "update": "Pulls the expected image, reuses the existing token, and recreates the status-agent container with its data volume."
+      }
+    },
     "health": {
       "title": "Health",
       "unreported": "No samples",

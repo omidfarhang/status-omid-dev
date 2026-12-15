@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState, Feedback } from "@/components/Feedback";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useTranslation } from "react-i18next";
@@ -9,6 +9,7 @@ import { LiveBadge } from "@/components/LiveBadge";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import { AgentHealthDetails, AgentHealthSummary } from "./AgentHealth";
+import { AGENT_COMPOSE_FILE, AGENT_ENV_FILE, AGENT_IMAGE, agentCompose } from "@/lib/agentCompose";
 import {
   api,
   STATUS_INTERVALS,
@@ -137,8 +138,6 @@ function LabelChips({ labelsJson }: { labelsJson?: string | null }) {
   );
 }
 
-const AGENT_IMAGE = "ghcr.io/omidfarhang/status-omid-dev/agent";
-
 /** GHCR tag for the expected agent build (mirrors internal/version.ImageTag). */
 function agentImageTag(expectedVersion?: string | null): string {
   const v = (expectedVersion || "").trim();
@@ -235,6 +234,122 @@ docker run -d --restart unless-stopped \\
   ${image}`;
 }
 
+function DeploymentSnippet({ label, content, filename }: { label: string; content: string; filename?: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopied(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function download() {
+    const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename ?? "";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-medium" dir={filename ? "ltr" : undefined}>{label}</span>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="ui-button ui-button-quiet" onClick={() => void copy()}>
+            {t(copied ? "settings.copy.copied" : "settings.copy.copy")}
+          </button>
+          {filename ? (
+            <button type="button" className="ui-button" onClick={download}
+              aria-label={t("agents.deployment.downloadFile", { filename })}>
+              {t("agents.deployment.download")}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <pre dir="ltr" className="mt-1 overflow-x-auto rounded-md border border-[var(--border)] bg-[var(--bg)] p-3 text-left text-xs">
+        {content}
+      </pre>
+    </div>
+  );
+}
+
+const deploymentTabs = ["compose", "run"] as const;
+
+function AgentDeployment({
+  files,
+  snippet,
+  mode,
+  image,
+}: {
+  files: ReturnType<typeof agentCompose>;
+  snippet: string;
+  mode: "install" | "rotate" | "update";
+  image: string;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [active, setActive] = useState<(typeof deploymentTabs)[number]>("compose");
+  const tabList = useRef<HTMLDivElement>(null);
+
+  return (
+    <div className="space-y-3">
+      <div ref={tabList} role="tablist" aria-label={t("agents.deployment.method")} className="flex flex-wrap gap-2">
+        {deploymentTabs.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            id={`${id}-${tab}-tab`}
+            role="tab"
+            aria-selected={active === tab}
+            aria-controls={`${id}-${tab}-panel`}
+            tabIndex={active === tab ? 0 : -1}
+            className={`ui-button ${active === tab ? "ui-button-primary" : ""}`}
+            onClick={() => setActive(tab)}
+            onKeyDown={(event) => {
+              const next = event.key === "Home" ? "compose" : event.key === "End" ? "run"
+                : event.key === "ArrowLeft" || event.key === "ArrowRight"
+                  ? (tab === "compose" ? "run" : "compose") : null;
+              if (!next) return;
+              event.preventDefault();
+              setActive(next);
+              tabList.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[deploymentTabs.indexOf(next)]?.focus();
+            }}
+          >
+            {t(`agents.deployment.${tab}`)}
+          </button>
+        ))}
+      </div>
+      <div id={`${id}-compose-panel`} role="tabpanel" aria-labelledby={`${id}-compose-tab`}
+        hidden={active !== "compose"} tabIndex={0} className="space-y-3">
+        {mode !== "install" ? (
+          <p className="text-sm text-[var(--fg-muted)]">
+            {t(`agents.deployment.existingCompose.${mode}`, { image })}
+          </p>
+        ) : null}
+        <p className="text-sm text-[var(--fg-muted)]">{t(`agents.deployment.composeHelp.${mode}`)}</p>
+        <DeploymentSnippet label={AGENT_COMPOSE_FILE} filename={AGENT_COMPOSE_FILE} content={files.config} />
+        <DeploymentSnippet label={AGENT_ENV_FILE} filename={AGENT_ENV_FILE} content={files.env} />
+        <DeploymentSnippet label={t("agents.deployment.command")} content={files.command} />
+      </div>
+      <div id={`${id}-run-panel`} role="tabpanel" aria-labelledby={`${id}-run-tab`}
+        hidden={active !== "run"} tabIndex={0} className="space-y-3">
+        <DeploymentSnippet label={t("agents.deployment.command")} content={snippet} />
+        <p className="text-sm text-[var(--fg-muted)]">{t(`agents.deployment.runHelp.${mode}`)}</p>
+      </div>
+    </div>
+  );
+}
+
 function TokenReveal({
   token,
   publicURL,
@@ -242,6 +357,7 @@ function TokenReveal({
   direction = "main_to_agent",
   controlListen,
   replaceExisting = false,
+  expectedVersion,
 }: {
   token: string;
   publicURL: string;
@@ -249,19 +365,15 @@ function TokenReveal({
   direction?: AgentControlDirection;
   controlListen?: string;
   replaceExisting?: boolean;
+  expectedVersion?: string | null;
 }) {
-  const snippet = installSnippet(publicURL, token, direction, controlListen, replaceExisting);
-  const [copied, setCopied] = useState<"token" | "snippet" | null>(null);
-
-  async function copy(kind: "token" | "snippet", text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(kind);
-      window.setTimeout(() => setCopied(null), 2000);
-    } catch {
-      /* ignore */
-    }
-  }
+  const mode = replaceExisting ? "rotate" : "install";
+  const imageTag = agentImageTag(expectedVersion);
+  const snippet = installSnippet(publicURL, token, direction, controlListen, replaceExisting, imageTag);
+  const files = agentCompose({
+    mode, direction, controlListen, imageTag, token,
+    baseURL: (publicURL || window.location.origin).replace(/\/$/, ""),
+  });
 
   return (
     <div
@@ -277,58 +389,12 @@ function TokenReveal({
         </p>
       </div>
 
-      <div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            STATUS_TOKEN
-          </span>
-          <button
-            type="button"
-            className="text-xs hover:underline"
-            style={{ color: "var(--accent)" }}
-            onClick={() => void copy("token", token)}
-          >
-            {copied === "token" ? "Copied" : "Copy"}
-          </button>
-        </div>
-        <code
-          className="mt-1 block break-all rounded-md border px-3 py-2 text-sm"
-          style={{ borderColor: "var(--border)", background: "var(--bg)" }}
-        >
-          {token}
-        </code>
-      </div>
+      <DeploymentSnippet label="STATUS_TOKEN" content={token} />
 
+      <AgentDeployment files={files} snippet={snippet} mode={mode} image={`${AGENT_IMAGE}:${imageTag}`} />
       <div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            {replaceExisting ? "Replace snippet" : "Install snippet"}
-          </span>
-          <button
-            type="button"
-            className="text-xs hover:underline"
-            style={{ color: "var(--accent)" }}
-            onClick={() => void copy("snippet", snippet)}
-          >
-            {copied === "snippet" ? "Copied" : "Copy"}
-          </button>
-        </div>
-        <pre
-          className="mt-1 overflow-x-auto rounded-md border p-3 text-xs"
-          style={{ borderColor: "var(--border)", background: "var(--bg)" }}
-        >
-          {snippet}
-        </pre>
         <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
-          {replaceExisting ? (
-            <>
-              Stops and removes the existing <code>status-agent</code> container, then starts a
-              new one with the rotated token.{" "}
-            </>
-          ) : null}
-          Or use optional{" "}
-          <code>deploy/docker-compose.agent.yml</code> /{" "}
-          <code>.env.agent</code>, or the agent binary with{" "}
+          For the agent binary, use{" "}
           {direction === "main_to_agent" ? (
             <>
               <code>STATUS_CONTROL_LISTEN</code> (prefer{" "}
@@ -392,19 +458,13 @@ function UpdateReveal({
   controlListen?: string;
   onClose?: () => void;
 }) {
+  const { t } = useTranslation();
   const snippet = updateSnippet(publicURL, direction, expectedVersion, controlListen);
-  const image = `${AGENT_IMAGE}:${agentImageTag(expectedVersion)}`;
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(snippet);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* ignore */
-    }
-  }
+  const imageTag = agentImageTag(expectedVersion);
+  const files = agentCompose({
+    mode: "update", direction, controlListen, imageTag,
+    baseURL: (publicURL || window.location.origin).replace(/\/$/, ""),
+  });
 
   return (
     <div
@@ -414,17 +474,11 @@ function UpdateReveal({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold">
-            Update agent
+            {t("agents.detail.update")}
           </h2>
           <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
-            Running <code>{currentVersion || "—"}</code>
-            {expectedVersion ? (
-              <>
-                ; expected <code>{expectedVersion}</code>
-              </>
-            ) : null}
-            . Pulls <code>{image}</code>, keeps the existing <code>STATUS_TOKEN</code> from the
-            container, then recreates <code>status-agent</code>.
+            {t("agents.deployment.runningVersion", { version: currentVersion || "—" })}{" "}
+            {expectedVersion ? t("agents.deployment.expectedVersion", { version: expectedVersion }) : null}
           </p>
         </div>
         {onClose ? (
@@ -434,41 +488,12 @@ function UpdateReveal({
             style={{ color: "var(--fg-muted)" }}
             onClick={onClose}
           >
-            Dismiss
+            {t("agents.deployment.dismiss")}
           </button>
         ) : null}
       </div>
 
-      <div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Update snippet
-          </span>
-          <button
-            type="button"
-            className="text-xs hover:underline"
-            style={{ color: "var(--accent)" }}
-            onClick={() => void copy()}
-          >
-            {copied ? "Copied" : "Copy"}
-          </button>
-        </div>
-        <pre
-          className="mt-1 overflow-x-auto rounded-md border p-3 text-xs"
-          style={{ borderColor: "var(--border)", background: "var(--bg)" }}
-        >
-          {snippet}
-        </pre>
-        <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>
-          Run on the agent host. Data volume <code>status-agent-data</code> is kept. Compose
-          installs:{" "}
-          <code>
-            docker compose -f docker-compose.agent.yml pull && docker compose -f
-            docker-compose.agent.yml up -d
-          </code>
-          .
-        </p>
-      </div>
+      <AgentDeployment files={files} snippet={snippet} mode="update" image={`${AGENT_IMAGE}:${imageTag}`} />
     </div>
   );
 }
@@ -1410,6 +1435,7 @@ export function AgentDetailPage() {
           direction={agent.control_direction || "main_to_agent"}
           controlListen="0.0.0.0:8091"
           replaceExisting
+          expectedVersion={agent.expected_version}
         />
       ) : null}
 

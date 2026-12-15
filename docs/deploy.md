@@ -10,7 +10,7 @@ Operations guide for Status **1.6.9** (control plane and agents).
 |------|----------|
 | No compile-on-server for production | Pull pre-built images |
 | Main Compose on the control-plane host | [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) |
-| Optional agent Compose on remote hosts | [`deploy/docker-compose.agent.yml`](../deploy/docker-compose.agent.yml) |
+| Optional agent Compose on remote hosts | [`deploy/agent/docker-compose.yml`](../deploy/agent/docker-compose.yml) |
 | Publish HTTP only on localhost | `127.0.0.1:${APP_PORT:-8080}` |
 | TLS at host nginx (main) | [`docs/nginx-reverse-proxy.conf.example`](nginx-reverse-proxy.conf.example) |
 | TLS at host nginx (agent control) | [`docs/nginx-agent-control.conf.example`](nginx-agent-control.conf.example) |
@@ -54,7 +54,7 @@ Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 Dockerfiles:
 
 - [`deploy/Dockerfile.server`](../deploy/Dockerfile.server) — Node builds SPA → Go embeds `internal/ui/dist` → `status-server`
-- [`deploy/Dockerfile.agent`](../deploy/Dockerfile.agent) — Go `status-agent` (optional status-page port 8090)
+- [`deploy/agent/Dockerfile`](../deploy/agent/Dockerfile) — Go `status-agent` (optional status-page port 8090)
 
 ### Server deploy steps
 
@@ -110,7 +110,7 @@ Run the automated gates from `deploy/` after filling `.env`:
 | 5 | **Schedule backups** | SQLite: cron [`./backup-status-data.sh`](../deploy/backup-status-data.sh). Postgres: [`./backup-postgres.sh`](../deploy/backup-postgres.sh) plus media/`status-data`. Copy `.env` / KEK off-box; **test a restore once** — see [Backup and restore](#backup-and-restore) |
 | 6 | **External monitor** | Probe `GET /healthz` and the public status URL from **outside** this host — see [External monitoring](#external-monitoring) |
 
-Public origin: `PUBLIC_URL=https://…` (Secure cookies forced when the URL is https). Agent hosts: copy [`deploy/.env.agent.example`](../deploy/.env.agent.example) → `.env.agent`, pin `IMAGE_TAG`, set `STATUS_TOKEN` and exactly one of `STATUS_URL` / `STATUS_CONTROL_LISTEN`.
+Public origin: `PUBLIC_URL=https://…` (Secure cookies forced when the URL is https).
 ### Env
 
 See [`deploy/.env.example`](../deploy/.env.example):
@@ -373,7 +373,7 @@ Agents are **not** part of the main Compose stack on `status.omid.dev`. They run
 | Method | When |
 |--------|------|
 | **`docker run`** | Preferred when the host already runs Docker |
-| **Docker Compose** | Optional; same image via [`docker-compose.agent.yml`](../deploy/docker-compose.agent.yml) |
+| **Docker Compose** | Optional; same image via [`deploy/agent/docker-compose.yml`](../deploy/agent/docker-compose.yml) |
 | **Static binary + systemd** | Lightweight hosts; env depends on control direction (below) |
 
 Control direction (set on the agent in admin UI):
@@ -448,16 +448,21 @@ The UI install snippet already publishes `-p 127.0.0.1:8090:8090`. Keep the stat
 
 ### Docker Compose agent (optional)
 
-From the `deploy/` directory on the **agent host** (not the main Compose file):
+When you add an agent, rotate its token, or open the update instructions for an outdated agent, the **Docker Compose** tab lets you preview and download `docker-compose.yml` and `.env`. Save both files in a dedicated directory on the agent host and follow the command in that tab. For an agent already managed by Compose, follow the instructions for your existing configuration so you keep its data volume.
+
+To configure the repository templates by hand, run these steps on the **agent host**:
 
 ```bash
-cp .env.agent.example .env.agent
+cd deploy/agent
+cp .env.example .env
 # pin IMAGE_TAG; set STATUS_TOKEN and either STATUS_URL or STATUS_CONTROL_LISTEN
-docker compose -f docker-compose.agent.yml --env-file .env.agent pull
-docker compose -f docker-compose.agent.yml --env-file .env.agent up -d
+docker compose pull
+docker compose up -d
 ```
 
-Files: [`deploy/docker-compose.agent.yml`](../deploy/docker-compose.agent.yml), [`deploy/.env.agent.example`](../deploy/.env.agent.example). Caps include `NET_RAW` for ICMP. Uncomment ports for main→agent control and/or the optional status page.
+Files: [`deploy/agent/docker-compose.yml`](../deploy/agent/docker-compose.yml), [`deploy/agent/.env.example`](../deploy/agent/.env.example). Caps include `NET_RAW` for ICMP. Uncomment ports for main→agent control and/or the optional status page.
+
+If you move an existing agent stack to this directory, carry over its current environment values and any Compose customizations. Use `docker compose ls` to find its project name and set `COMPOSE_PROJECT_NAME` in the new `.env` to that name (typically `deploy` for the old layout). This keeps the stack attached to its existing named volume.
 
 ### Binary + systemd
 
@@ -486,7 +491,7 @@ Upgrade main and the agents to a build that supports managed health settings. On
 | Resource scope | Select Host for a native Linux process or Container for a Linux container. Memory and CPU use Linux pressure stall information (PSI); container pressure requires readable cgroup v2 metrics. Memory alerts at 10% stall time and CPU at 20%, using the one-minute average for five consecutive samples. |
 | Filesystems | With a scope selected, list up to 16 absolute paths separated by commas (e.g. `/data,/`). Each monitored path alerts with less than 10% space available to an unprivileged process. Container paths refer to mounts visible inside the container. |
 
-If your Compose deployment used health environment variables, copy those settings into the admin UI before recreating the containers with the updated Compose files. You can then remove the old variables from `.env.agent` and `.env`. Previously saved per-agent channel selections in the admin UI are migrated to alert rules.
+If your Compose deployment used health environment variables, copy those settings into the admin UI before recreating the containers with the updated Compose files. You can then remove the old variables from the deployment's environment file. Previously saved per-agent channel selections in the admin UI are migrated to alert rules.
 
 Main sends one failure and one recovery per agent condition and channel for each episode. Missing, unsupported, or stale metrics leave the previous episode open until a healthy sample arrives. Check alert rules and check mute windows apply to checks only.
 

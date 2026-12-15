@@ -8,9 +8,9 @@
 #   STATUS_CONTROL_LISTEN + STATUS_TOKEN, publish the control port
 #
 # From this directory:
-#   cp .env.agent.example .env.agent
-#   docker compose -f docker-compose.agent.yml --env-file .env.agent pull
-#   docker compose -f docker-compose.agent.yml --env-file .env.agent up -d
+#   cp .env.example .env
+#   docker compose pull
+#   docker compose up -d
 
 services:
   agent:
@@ -20,7 +20,7 @@ services:
       # Set exactly one control mode:
       STATUS_URL: ${STATUS_URL:-}
       STATUS_CONTROL_LISTEN: ${STATUS_CONTROL_LISTEN:-}
-      STATUS_TOKEN: ${STATUS_TOKEN:?set STATUS_TOKEN in .env.agent}
+      STATUS_TOKEN: ${STATUS_TOKEN:?set STATUS_TOKEN in .env}
       DATA_DIR: /data
       STATUS_RETENTION: ${STATUS_RETENTION:-24h}
       STATUS_LABELS: ${STATUS_LABELS:-}

@@ -70,7 +70,7 @@ docker run -d --restart unless-stopped \
 
 (Main→agent snippets also publish `127.0.0.1:8091:8091`. Status page listen in admin must be `0.0.0.0:8090` for Docker `-p` to work.)
 
-Optional Compose: `deploy/docker-compose.agent.yml` + [`deploy/.env.agent.example`](deploy/.env.agent.example) — see [`docs/deploy.md`](docs/deploy.md).
+Optional Compose: [`deploy/agent/docker-compose.yml`](deploy/agent/docker-compose.yml) + [`deploy/agent/.env.example`](deploy/agent/.env.example) — see [`docs/deploy.md`](docs/deploy.md).
 
 Images: `ghcr.io/omidfarhang/status-omid-dev/{server,agent}`.
 

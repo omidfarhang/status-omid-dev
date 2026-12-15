@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Preview and download Docker Compose and environment files when adding an agent, rotating its token, or upgrading it. The Docker Run tab offers the copyable command.
+
+### Changed
+
+- Group remote agent deployment files under `deploy/agent/`, with standard Compose and environment filenames.
+
 ## [1.6.9] - 2026-12-15
 
 ### Fixed

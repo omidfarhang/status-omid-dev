@@ -110,7 +110,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: deploy/Dockerfile.agent
+          file: deploy/agent/Dockerfile
           push: true
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
