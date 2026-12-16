@@ -424,6 +424,8 @@ export type AgentHealthSample = {
   https_host?: string;
   gateway?: boolean;
   gateway_address?: string;
+  gateway_ipv6?: boolean;
+  gateway_ipv6_address?: string;
   scope?: "host" | "container";
   cpu?: boolean;
   cpu_percent?: number;

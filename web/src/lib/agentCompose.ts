@@ -25,6 +25,19 @@ export function agentCompose(options: AgentComposeOptions) {
 ${inbound ? '      - "127.0.0.1:8091:8091"\n' : ""}      - "127.0.0.1:8090:8090"
     volumes:
       - agent-data:/data
+      - type: bind
+        source: /proc/1/net/route
+        target: /run/status-host-route
+        read_only: true
+        bind:
+          create_host_path: false
+      # For automatic detection when IPv6 is enabled on the host:
+      # - type: bind
+      #   source: /proc/1/net/ipv6_route
+      #   target: /run/status-host-ipv6-route
+      #   read_only: true
+      #   bind:
+      #     create_host_path: false
     cap_add:
       - NET_RAW
 

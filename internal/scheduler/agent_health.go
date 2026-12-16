@@ -93,6 +93,13 @@ func sweepAgentHealth(ctx context.Context, dispatcher *alerts.Dispatcher, channe
 				diagnostic = " (gateway ping succeeded)"
 			}
 		}
+		if sample.GatewayIPv6 != nil {
+			if *sample.GatewayIPv6 {
+				diagnostic += " (IPv6 gateway ping succeeded)"
+			} else {
+				diagnostic += " (IPv6 gateway ping failed or unavailable)"
+			}
+		}
 		if sample.DNS != nil && (*sample.DNS || target.DNSFailures >= dnsThreshold) {
 			if err := observe("dns", !*sample.DNS, "DNS lookup failed"+diagnostic, "DNS lookup recovered"); err != nil {
 				return err

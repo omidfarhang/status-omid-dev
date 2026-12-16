@@ -96,7 +96,7 @@ func TestAgentHealthSettingsSync(t *testing.T) {
 	}
 	session := firstCookie(rec, "status_session")
 	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/api/agents/%d/health-settings", agent.ID),
-		strings.NewReader(`{"scope":"container","filesystems":["/data/"],"dns_name":"example.test","dns_resolver":"192.0.2.53","gateway":"192.0.2.1"}`))
+		strings.NewReader(`{"scope":"container","filesystems":["/data/"],"dns_name":"example.test","dns_resolver":"192.0.2.53","gateway":"fe80::1%eth0"}`))
 	addSession(req, session)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -117,7 +117,7 @@ func TestAgentHealthSettingsSync(t *testing.T) {
 		snapshot.ConfigVersion <= agent.ConfigVersion || snapshot.HealthConfig == nil ||
 		snapshot.HealthConfig.Revision != settings.Revision || len(snapshot.HealthConfig.Filesystems) != 1 ||
 		snapshot.HealthConfig.Filesystems[0] != "/data" || snapshot.HealthConfig.DNSResolver != "192.0.2.53" ||
-		snapshot.HealthConfig.Gateway != "192.0.2.1" || snapshot.HealthConfig.DefaultHTTPSURL != dataStore.PublicURL {
+		snapshot.HealthConfig.Gateway != "fe80::1%eth0" || snapshot.HealthConfig.DefaultHTTPSURL != dataStore.PublicURL {
 		t.Fatalf("snapshot: %s, %v", rec.Body, err)
 	}
 	healthy := true

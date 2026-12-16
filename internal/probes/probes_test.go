@@ -269,14 +269,23 @@ func TestSSLRunner(t *testing.T) {
 }
 
 func TestICMPRunnerLocalhost(t *testing.T) {
-	cfg, _ := json.Marshal(probes.ICMPConfig{Host: "127.0.0.1", Count: 1})
+	for _, host := range []string{"127.0.0.1", "::1"} {
+		t.Run(host, func(t *testing.T) { testICMPLoopback(t, host) })
+	}
+}
+
+func testICMPLoopback(t *testing.T, host string) {
+	t.Helper()
+	cfg, _ := json.Marshal(probes.ICMPConfig{Host: host, Count: 1})
 	out := probes.Run(context.Background(), "icmp", string(cfg), 2000, 0)
 	if out.OK {
 		return
 	}
 	// Permission failures are acceptable in restricted CI/sandbox environments.
 	if strings.Contains(out.Message, "CAP_NET_RAW") || strings.Contains(out.Message, "permission") ||
-		strings.Contains(out.Message, "not permitted") || strings.Contains(out.Message, "no ICMP reply") {
+		strings.Contains(out.Message, "not permitted") || strings.Contains(out.Message, "no ICMP reply") ||
+		(host == "::1" && (strings.Contains(out.Message, "address family not supported") ||
+			strings.Contains(out.Message, "cannot assign requested address"))) {
 		t.Logf("icmp not available in this environment: %s", out.Message)
 		return
 	}

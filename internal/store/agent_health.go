@@ -29,7 +29,7 @@ func (s *Store) ApplyAgentReport(ctx context.Context, id int64, version string, 
 			return nil
 		}
 	}
-	for _, target := range []string{sample.DNSName, sample.HTTPSHost, sample.GatewayAddress} {
+	for _, target := range []string{sample.DNSName, sample.HTTPSHost, sample.GatewayAddress, sample.GatewayIPv6Address} {
 		if len(target) > 256 || strings.ContainsFunc(target, unicode.IsControl) {
 			return nil
 		}

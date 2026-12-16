@@ -97,9 +97,13 @@ func NormalizeConfig(cfg models.AgentHealthConfig) (models.AgentHealthConfig, er
 	}
 	if cfg.Gateway != "" {
 		addr, err := netip.ParseAddr(cfg.Gateway)
-		if err != nil || !addr.Is4() {
-			return cfg, fmt.Errorf("health gateway must be an IPv4 address")
+		if err != nil || len(cfg.Gateway) > 256 || strings.ContainsFunc(cfg.Gateway, unicode.IsControl) {
+			return cfg, fmt.Errorf("health gateway must be an IPv4 or IPv6 address")
 		}
+		if addr.Is6() && addr.IsLinkLocalUnicast() && addr.Zone() == "" {
+			return cfg, fmt.Errorf("a link-local IPv6 health gateway requires an interface, e.g. fe80::1%%eth0")
+		}
+		cfg.Gateway = addr.Unmap().String()
 	}
 	if cfg.Scope != "" && cfg.Scope != "host" && cfg.Scope != "container" {
 		return cfg, fmt.Errorf("health resource scope must be host or container")
@@ -162,8 +166,9 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 		ConfigRevision: s.revision,
 	}
 	resolver := net.DefaultResolver
+	canPingIPv6 := false
 	if s.discover {
-		servers, gateway := systemNetwork()
+		servers, gateway, ipv6Gateway, ipv6Reachable := systemNetwork()
 		if s.dnsResolver != "" {
 			servers = []string{s.dnsResolver}
 			resolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
@@ -173,6 +178,8 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 		sample.DNSResolvers = servers
 		if sample.GatewayAddress == "" {
 			sample.GatewayAddress = gateway
+			sample.GatewayIPv6Address = ipv6Gateway
+			canPingIPv6 = ipv6Reachable
 		}
 	}
 	for _, dir := range s.filesystems {
@@ -210,13 +217,20 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 		sample.HTTPS = &result
 	}
 	if sample.GatewayAddress != "" {
-		cfg, _ := json.Marshal(probes.ICMPConfig{Host: sample.GatewayAddress, Count: 1})
-		probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
-		result := (probes.ICMPRunner{}).Run(probeCtx, string(cfg), probeTimeout).OK
-		cancel()
-		sample.Gateway = &result
+		sample.Gateway = pingGateway(ctx, sample.GatewayAddress)
+	}
+	if sample.GatewayIPv6Address != "" && canPingIPv6 {
+		sample.GatewayIPv6 = pingGateway(ctx, sample.GatewayIPv6Address)
 	}
 	return sample
+}
+
+func pingGateway(ctx context.Context, address string) *bool {
+	cfg, _ := json.Marshal(probes.ICMPConfig{Host: address, Count: 1})
+	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	result := (probes.ICMPRunner{}).Run(probeCtx, string(cfg), probeTimeout).OK
+	return &result
 }
 
 func (s *Sampler) httpsOK(ctx context.Context) bool {

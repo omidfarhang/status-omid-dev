@@ -179,6 +179,7 @@ docker rm status-agent
   -p 127.0.0.1:8091:8091 \\
   -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
+  --mount type=bind,src=/proc/1/net/route,dst=/run/status-host-route,readonly \\
   --cap-add=NET_RAW \\
   ${image}`;
   }
@@ -189,6 +190,7 @@ docker rm status-agent
   -e DATA_DIR=/data \\
   -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
+  --mount type=bind,src=/proc/1/net/route,dst=/run/status-host-route,readonly \\
   --cap-add=NET_RAW \\
   ${image}`;
 }
@@ -216,6 +218,7 @@ docker run -d --restart unless-stopped \\
   -p 127.0.0.1:8091:8091 \\
   -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
+  --mount type=bind,src=/proc/1/net/route,dst=/run/status-host-route,readonly \\
   --cap-add=NET_RAW \\
   ${image}`;
   }
@@ -230,6 +233,7 @@ docker run -d --restart unless-stopped \\
   -e DATA_DIR=/data \\
   -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
+  --mount type=bind,src=/proc/1/net/route,dst=/run/status-host-route,readonly \\
   --cap-add=NET_RAW \\
   ${image}`;
 }
@@ -1195,7 +1199,7 @@ export function AgentEditPage() {
               ["dns_name", "dnsTarget", "www.google.com", "text", undefined, undefined],
               ["dns_resolver", "dnsResolver", "192.0.2.53", "text", "dnsResolverHint", healthSample?.dns_resolvers?.join(", ")],
               ["https_url", "https", isLocal ? "https://www.google.com/" : "https://", "url", isLocal ? "httpsLocalHint" : "httpsRemoteHint", healthSample?.https_host],
-              ["gateway", "gatewayAddress", "192.0.2.1", "text", "gatewayAddressHint", healthSample?.gateway_address],
+              ["gateway", "gatewayAddress", "192.0.2.1 / fe80::1%eth0", "text", "gatewayAddressHint", [healthSample?.gateway_address, healthSample?.gateway_ipv6_address].filter(Boolean).join(", ")],
             ] as const).map(([key, label, placeholder, type, hint, reported]) => (
               <label key={key} className="block text-sm">
                 {t(`agents.health.${label}`)}

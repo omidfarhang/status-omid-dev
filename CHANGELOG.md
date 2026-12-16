@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Detect and report IPv6 default gateways alongside IPv4, and accept IPv6 addresses in agent health settings.
+
+### Fixed
+
+- Detect the Linux host’s default gateway in agent containers with the host route file mounted, and leave automatic detection unavailable without it.
+
 ## [1.6.10] - 2026-12-15
 
 ### Added

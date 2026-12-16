@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"strings"
 	"time"
 
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
+	"golang.org/x/net/ipv6"
 )
 
 // ICMPConfig is the JSON config for icmp checks.
@@ -38,12 +40,16 @@ func (ICMPRunner) Run(ctx context.Context, configJSON string, timeout time.Durat
 		count = 20
 	}
 
-	ipAddr, err := net.ResolveIPAddr("ip4", cfg.Host)
+	family := "ip4"
+	if literal, err := netip.ParseAddr(cfg.Host); err == nil && literal.Is6() && !literal.Is4In6() {
+		family = "ip6"
+	}
+	ipAddr, err := net.ResolveIPAddr(family, cfg.Host)
 	if err != nil {
 		return Outcome{OK: false, Message: fmt.Sprintf("resolve host: %v", err)}
 	}
 
-	c, network, err := openICMPConn()
+	c, network, err := openICMPConn(family)
 	if err != nil {
 		return Outcome{OK: false, Message: icmpPrivilegeMessage(err)}
 	}
@@ -87,7 +93,14 @@ func (ICMPRunner) Run(ctx context.Context, configJSON string, timeout time.Durat
 	}
 }
 
-func openICMPConn() (*icmp.PacketConn, string, error) {
+func openICMPConn(family string) (*icmp.PacketConn, string, error) {
+	if family == "ip6" {
+		if conn, err := icmp.ListenPacket("udp6", "::"); err == nil {
+			return conn, "udp6", nil
+		}
+		conn, err := icmp.ListenPacket("ip6:ipv6-icmp", "::")
+		return conn, "ip6:ipv6-icmp", err
+	}
 	// Prefer unprivileged ICMP (udp4) so CAP_NET_RAW is not always required on Linux.
 	if c, err := icmp.ListenPacket("udp4", "0.0.0.0"); err == nil {
 		return c, "udp4", nil
@@ -100,8 +113,13 @@ func openICMPConn() (*icmp.PacketConn, string, error) {
 }
 
 func pingOnce(ctx context.Context, c *icmp.PacketConn, network string, dst *net.IPAddr, seq int, timeout time.Duration) (time.Duration, error) {
+	protocol := 1
+	var request, reply icmp.Type = ipv4.ICMPTypeEcho, ipv4.ICMPTypeEchoReply
+	if network == "udp6" || network == "ip6:ipv6-icmp" {
+		protocol, request, reply = 58, ipv6.ICMPTypeEchoRequest, ipv6.ICMPTypeEchoReply
+	}
 	msg := icmp.Message{
-		Type: ipv4.ICMPTypeEcho,
+		Type: request,
 		Code: 0,
 		Body: &icmp.Echo{
 			ID:   os.Getpid() & 0xffff,
@@ -115,8 +133,8 @@ func pingOnce(ctx context.Context, c *icmp.PacketConn, network string, dst *net.
 	}
 
 	var writeAddr net.Addr = dst
-	if network == "udp4" {
-		writeAddr = &net.UDPAddr{IP: dst.IP}
+	if network == "udp4" || network == "udp6" {
+		writeAddr = &net.UDPAddr{IP: dst.IP, Zone: dst.Zone}
 	}
 
 	deadline := time.Now().Add(timeout)
@@ -136,11 +154,11 @@ func pingOnce(ctx context.Context, c *icmp.PacketConn, network string, dst *net.
 		if err != nil {
 			return 0, err
 		}
-		rm, err := icmp.ParseMessage(1, rb[:n])
+		rm, err := icmp.ParseMessage(protocol, rb[:n])
 		if err != nil {
 			continue
 		}
-		if rm.Type != ipv4.ICMPTypeEchoReply {
+		if rm.Type != reply {
 			continue
 		}
 		echo, ok := rm.Body.(*icmp.Echo)

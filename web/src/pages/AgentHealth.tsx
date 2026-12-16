@@ -160,6 +160,9 @@ export function AgentHealthDetails({ agent }: { agent: Agent }) {
     { label: t("agents.health.dns"), target: sample?.dns_name, result: sample?.dns, resolvers: sample?.dns_resolvers },
     { label: t("agents.health.https"), target: sample?.https_host, result: sample?.https },
     { label: t("agents.health.gateway"), target: sample?.gateway_address, result: sample?.gateway },
+    ...(sample?.gateway_ipv6_address ? [
+      { label: t("agents.health.gatewayIPv6"), target: sample.gateway_ipv6_address, result: sample.gateway_ipv6 },
+    ] : []),
   ];
   const chart = { history, scope: sample?.scope, end: Math.max(Date.now(), Date.parse(sample?.sampled_at ?? "") || 0) };
   return (
