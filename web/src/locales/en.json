@@ -171,7 +171,7 @@
       "dnsResolver": "DNS resolver",
       "dnsResolverHint": "Leave blank to use the system resolver, or enter an IPv4 or IPv6 address to override it.",
       "gatewayAddress": "Gateway address",
-      "gatewayAddressHint": "Leave blank to detect the Linux host’s default gateways. Containers need access to the host’s routing tables. Enter an IPv4 or IPv6 address to override detection; include the interface for link-local IPv6 (e.g. fe80::1%eth0).",
+      "gatewayAddressHint": "Native Linux agents detect the default gateways when this is blank. For Docker agents, enter a reachable IPv4 or IPv6 address. Include the interface for link-local IPv6 (e.g. fe80::1%eth0).",
       "httpsLocalHint": "Leave blank to test https://www.google.com/.",
       "httpsRemoteHint": "Leave blank to test the HTTPS address of Main, when available.",
       "failThresholds": "Alert failure thresholds",

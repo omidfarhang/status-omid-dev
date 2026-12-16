@@ -411,7 +411,6 @@ docker run -d --restart unless-stopped \
   -p 127.0.0.1:8091:8091 \
   -p 127.0.0.1:8090:8090 \
   -v status-agent-data:/data \
-  --mount type=bind,src=/proc/1/net/route,dst=/run/status-host-route,readonly \
   --cap-add=NET_RAW \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
@@ -441,7 +440,6 @@ docker run -d --restart unless-stopped \
   -e STATUS_RETENTION=24h \
   -p 127.0.0.1:8090:8090 \
   -v status-agent-data:/data \
-  --mount type=bind,src=/proc/1/net/route,dst=/run/status-host-route,readonly \
   --cap-add=NET_RAW \
   ghcr.io/omidfarhang/status-omid-dev/agent:latest
 ```
@@ -488,16 +486,18 @@ Upgrade main and the agents to a build that supports managed health settings. On
 |---------|------------------|
 | DNS resolver | Leave blank to use the same system lookup path as ICMP hostname probes. Enter an IPv4 or IPv6 address to use a specific resolver instead. The test hostname defaults to `www.google.com`. |
 | Outbound HTTPS | Defaults to the agent's HTTPS address for Main (or Main's public URL for main→agent) and `https://www.google.com/` for Local. Supply an HTTPS URL if Main has no HTTPS address or you want a different target. Requires a 2xx response and valid TLS; does not follow redirects. |
-| Gateway ping | Pings the configured IPv4 or IPv6 address, or detects both Linux default gateways when blank. For a link-local IPv6 address, include the interface (e.g. `fe80::1%eth0`). Gateway results help diagnose DNS or HTTPS failures and do not open a separate alert. |
+| Gateway ping | Pings the configured IPv4 or IPv6 address. Native Linux agents detect default gateways when blank. For a link-local IPv6 address, include the interface (e.g. `fe80::1%eth0`). Gateway results help diagnose DNS or HTTPS failures and do not open a separate alert. |
 | Alert failure thresholds | Set DNS and outbound HTTPS separately to 1–30 consecutive failed samples. Each defaults to 3. A successful or unavailable result breaks the failure streak; a successful result also recovers an open alert. |
 | Resource scope | Select Host for a native Linux process or Container for a Linux container. Memory and CPU use Linux pressure stall information (PSI); container pressure requires readable cgroup v2 metrics. Memory alerts at 10% stall time and CPU at 20%, using the one-minute average for five consecutive samples. |
 | Filesystems | With a scope selected, list up to 16 absolute paths separated by commas (e.g. `/data,/`). Each monitored path alerts with less than 10% space available to an unprivileged process. Container paths refer to mounts visible inside the container. |
 
 If your Compose deployment used health environment variables, copy those settings into the admin UI before recreating the containers with the updated Compose files. You can then remove the old variables from the deployment's environment file. Previously saved per-agent channel selections in the admin UI are migrated to alert rules.
 
-For automatic gateway detection on Linux Docker hosts, recreate existing agent containers with the updated Docker Run or Compose config. For a custom deployment (including a containerized Local agent), bind-mount `/proc/1/net/route` from the host at `/run/status-host-route` in the container, read-only. The ping still runs from the container. If the route file is unavailable, set **Gateway address** explicitly in Health settings or leave the gateway check unavailable.
+For Docker agents, set **Gateway address** in Health settings to an address reachable from the container. To find the host’s default gateways, run `ip -4 route show default` and `ip -6 route show default` on the agent host. If you leave the field blank, the default Docker deployment shows the gateway check as unavailable. A host’s link-local IPv6 gateway typically requires a native agent or host networking; the ping uses the agent’s own network namespace.
 
-For IPv6 auto-detection on Docker hosts with `/proc/1/net/ipv6_route`, uncomment the IPv6 bind mount in the Compose file or add `--mount type=bind,src=/proc/1/net/ipv6_route,dst=/run/status-host-ipv6-route,readonly` to the Docker Run command. A bridge container can display the host’s link-local IPv6 gateway, but can only ping it if the gateway is on a link the container can access. Use a native agent or Docker host networking to ping the host’s link-local router. With host networking, remove the Docker port mappings and bind the control listener to the intended host address.
+If an older Compose file fails to start with a mount error for `/proc/1/net/route` or `/proc/1/net/ipv6_route`, remove the entire bind mount entries for those files and run `docker compose up -d`. Keep the existing data volume and token.
+
+For a custom Docker deployment that needs default gateway discovery, export the host’s `/proc/net/route` or `/proc/net/ipv6_route` to readable regular files on the host. Bind-mount the exported files read-only at `/run/status-host-route` and `/run/status-host-ipv6-route`, respectively. Create the files before starting Docker, omit IPv6 if unavailable, and refresh the files in place when routes change. Do not bind-mount the live procfs files directly.
 
 Main sends one failure and one recovery per agent condition and channel for each episode. Missing, unsupported, or stale metrics leave the previous episode open until a healthy sample arrives. Check alert rules and check mute windows apply to checks only.
 

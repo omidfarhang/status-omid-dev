@@ -179,7 +179,6 @@ docker rm status-agent
   -p 127.0.0.1:8091:8091 \\
   -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
-  --mount type=bind,src=/proc/1/net/route,dst=/run/status-host-route,readonly \\
   --cap-add=NET_RAW \\
   ${image}`;
   }
@@ -190,7 +189,6 @@ docker rm status-agent
   -e DATA_DIR=/data \\
   -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
-  --mount type=bind,src=/proc/1/net/route,dst=/run/status-host-route,readonly \\
   --cap-add=NET_RAW \\
   ${image}`;
 }
@@ -218,7 +216,6 @@ docker run -d --restart unless-stopped \\
   -p 127.0.0.1:8091:8091 \\
   -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
-  --mount type=bind,src=/proc/1/net/route,dst=/run/status-host-route,readonly \\
   --cap-add=NET_RAW \\
   ${image}`;
   }
@@ -233,7 +230,6 @@ docker run -d --restart unless-stopped \\
   -e DATA_DIR=/data \\
   -p 127.0.0.1:8090:8090 \\
   -v status-agent-data:/data \\
-  --mount type=bind,src=/proc/1/net/route,dst=/run/status-host-route,readonly \\
   --cap-add=NET_RAW \\
   ${image}`;
 }

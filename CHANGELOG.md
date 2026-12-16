@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Remove direct host route mounts from agent Docker configurations so a route mount failure cannot prevent startup.
+
 ## [1.7.0] - 2026-12-16
 
 ### Added
