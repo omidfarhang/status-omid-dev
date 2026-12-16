@@ -210,11 +210,15 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 	}
 	if s.dnsName != "" && (!s.discover || len(sample.DNSResolvers) > 0) {
 		probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
+		start := time.Now()
 		addresses, err := resolver.LookupIP(probeCtx, "ip4", s.dnsName)
+		latency := int(time.Since(start).Milliseconds())
 		cancel()
 		result := err == nil && len(addresses) > 0
 		sample.DNS = &result
-		if !result {
+		if result {
+			sample.DNSLatencyMs = &latency
+		} else {
 			sample.DNSFailure = probeFailure(err, models.AgentProbeDNS)
 			if err == nil {
 				sample.DNSFailure = models.AgentProbeNoAddress
@@ -222,38 +226,43 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 		}
 	}
 	if s.endpoint != "" {
+		start := time.Now()
 		failure, status := s.httpsResult(ctx)
 		result := failure == ""
 		sample.HTTPS = &result
 		sample.HTTPSFailure, sample.HTTPSStatus = failure, status
+		if result {
+			latency := int(time.Since(start).Milliseconds())
+			sample.HTTPSLatencyMs = &latency
+		}
 	}
 	if sample.GatewayAddress != "" {
-		sample.Gateway, sample.GatewayFailure = pingGateway(ctx, sample.GatewayAddress)
+		sample.Gateway, sample.GatewayFailure, sample.GatewayLatencyMs = pingGateway(ctx, sample.GatewayAddress)
 	}
 	if sample.GatewayIPv6Address != "" && canPingIPv6 {
-		sample.GatewayIPv6, sample.GatewayIPv6Failure = pingGateway(ctx, sample.GatewayIPv6Address)
+		sample.GatewayIPv6, sample.GatewayIPv6Failure, sample.GatewayIPv6LatencyMs = pingGateway(ctx, sample.GatewayIPv6Address)
 	}
 	return sample
 }
 
-func pingGateway(ctx context.Context, address string) (*bool, models.AgentProbeFailure) {
+func pingGateway(ctx context.Context, address string) (*bool, models.AgentProbeFailure, *int) {
 	cfg, _ := json.Marshal(probes.ICMPConfig{Host: address, Count: 1})
 	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	outcome := (probes.ICMPRunner{}).Run(probeCtx, string(cfg), probeTimeout)
 	result := outcome.OK
 	if result {
-		return &result, ""
+		return &result, "", &outcome.LatencyMs
 	}
 	switch message := strings.ToLower(outcome.Message); {
 	case strings.Contains(message, "cap_net_raw"):
-		return &result, models.AgentProbePermission
+		return &result, models.AgentProbePermission, nil
 	case strings.Contains(message, "unreachable"):
-		return &result, models.AgentProbeUnreachable
+		return &result, models.AgentProbeUnreachable, nil
 	case strings.Contains(message, "timeout") || strings.Contains(message, "deadline") || message == "no icmp reply":
-		return &result, models.AgentProbeNoReply
+		return &result, models.AgentProbeNoReply, nil
 	default:
-		return &result, models.AgentProbeConnection
+		return &result, models.AgentProbeConnection, nil
 	}
 }
 

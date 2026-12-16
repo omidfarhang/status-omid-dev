@@ -186,6 +186,15 @@ function probeStatusKey(status: ProbeState) {
   return `agents.health.${probeStates.find(([key]) => key === status)?.[1] ?? "unavailable"}`;
 }
 
+function probeLatency(sample: AgentHealthSample, name: ProbeName) {
+  return sample[name] === true ? sample[`${name}_latency_ms`] : undefined;
+}
+
+function latencyText(value: number, locale: string) {
+  const format = new Intl.NumberFormat(locale, { style: "unit", unit: "millisecond", maximumFractionDigits: 1 });
+  return value < 1 ? `<${format.format(1)}` : format.format(value);
+}
+
 function probeCells(history: AgentHealthSample[], name: ProbeName, start: number, end: number) {
   const sampleInterval = 30_000;
   const interval = Math.ceil((end - start) / (60 * sampleInterval)) * sampleInterval;
@@ -193,7 +202,7 @@ function probeCells(history: AgentHealthSample[], name: ProbeName, start: number
   const cells = Array.from({ length: Math.ceil((end - alignedStart) / interval) }, (_, index) => {
     const boundary = alignedStart + index * interval;
     return { date: String(boundary), start: Math.max(start, boundary), end: Math.min(end, boundary + interval),
-      status: "no_data" as ProbeState, total: 0, failed: 0 };
+      status: "no_data" as ProbeState, total: 0, failed: 0, timed: 0, latencyTotal: 0 };
   });
   for (const entry of history) {
     const time = Date.parse(entry.sampled_at);
@@ -204,6 +213,11 @@ function probeCells(history: AgentHealthSample[], name: ProbeName, start: number
     cell.total++;
     if (!result) cell.failed++;
     cell.status = cell.failed ? "incident" : "operational";
+    const latency = probeLatency(entry, name);
+    if (latency != null && latency >= 0) {
+      cell.timed++;
+      cell.latencyTotal += latency;
+    }
   }
   return cells;
 }
@@ -224,7 +238,9 @@ function ProbeHistory({ title, name, history, end, minutes, hintId }: {
     const status = cell.total > 1 && cell.failed
       ? t("agents.health.failedSamples", { failed: number.format(cell.failed), total: number.format(cell.total) })
       : t(probeStatusKey(cell.status));
-    return `${time.formatRange(cell.start, cell.end)} · ${status}`;
+    const latency = cell.timed ? latencyText(cell.latencyTotal / cell.timed, i18n.language) : null;
+    return [time.formatRange(cell.start, cell.end), status, latency && (cell.timed > 1
+      ? t("agents.health.averageLatency", { latency }) : latency)].filter(Boolean).join(" · ");
   };
   return (
     <figure className="min-w-0 space-y-1 rounded-xl border p-3" style={panel}>
@@ -313,11 +329,15 @@ export function AgentHealthDetails({ agent }: { agent: Agent }) {
           <dl className="grid gap-3 sm:grid-cols-3">
             {healthProbes.filter(({ name }) => name !== "gateway_ipv6" || sample.gateway_ipv6_address).map(({ name, label, address }) => {
               const status = probeState(sample[name]);
+              const latency = probeLatency(sample, name);
               const color = agent.health_stale || status === "no_data" ? muted : { color: historySegmentColor(status) };
               return (
                 <div className="min-w-0" key={name}>
                   <dt className="text-sm font-medium">{t(`agents.health.${label}`)}</dt>
-                  <dd className="text-sm" style={color}>{t(probeStatusKey(status))}</dd>
+                  <dd className="text-sm" style={color}>
+                    {t(probeStatusKey(status))}
+                    {latency != null && latency >= 0 && <> · <bdi>{latencyText(latency, locale)}</bdi></>}
+                  </dd>
                   {sample[address] && <dd className="break-all text-xs" style={muted}><bdi>{sample[address]}</bdi></dd>}
                   {name === "dns" && sample.dns_resolvers?.length ? (
                     <dd className="break-all text-xs" style={muted}>{t("agents.health.resolvers")}: <bdi>{sample.dns_resolvers.join(", ")}</bdi></dd>
@@ -332,7 +352,7 @@ export function AgentHealthDetails({ agent }: { agent: Agent }) {
                 <h3 id="agent-health-resources" className="text-sm font-semibold">{t("agents.health.resources", { scope: t(`agents.health.${sample.scope}`) })}</h3>
                 <HealthWindow value={resourceWindow} onChange={setResourceWindow} />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 <HealthTrend {...chart} title={t("agents.health.cpu")} capacity={100} expandScale
                   current={sample.cpu_percent == null ? missing : formatPercent(sample.cpu_percent)}
                   state={state(sample.scope === "host" && sample.cpu_percent != null ? sample.cpu_percent / 100 : undefined,

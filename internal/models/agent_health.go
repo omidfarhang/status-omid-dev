@@ -27,31 +27,35 @@ type AgentHealthSettings struct {
 }
 
 type AgentHealthSample struct {
-	ConfigRevision     string            `json:"config_revision,omitempty"`
-	SampledAt          time.Time         `json:"sampled_at"`
-	DNS                *bool             `json:"dns,omitempty"`
-	HTTPS              *bool             `json:"https,omitempty"`
-	Gateway            *bool             `json:"gateway,omitempty"`
-	Scope              string            `json:"scope,omitempty"`
-	Disks              []AgentHealthDisk `json:"disks,omitempty"`
-	Memory             *bool             `json:"memory,omitempty"`
-	CPU                *bool             `json:"cpu,omitempty"`
-	CPUPercent         *float64          `json:"cpu_percent,omitempty"`
-	CPUPressure        *float64          `json:"cpu_pressure,omitempty"`
-	MemoryPressure     *float64          `json:"memory_pressure,omitempty"`
-	RAM                *AgentHealthUsage `json:"ram,omitempty"`
-	Swap               *AgentHealthUsage `json:"swap,omitempty"`
-	DNSName            string            `json:"dns_name,omitempty"`
-	DNSResolvers       []string          `json:"dns_resolvers,omitempty"`
-	HTTPSHost          string            `json:"https_host,omitempty"`
-	GatewayAddress     string            `json:"gateway_address,omitempty"`
-	GatewayIPv6Address string            `json:"gateway_ipv6_address,omitempty"`
-	GatewayIPv6        *bool             `json:"gateway_ipv6,omitempty"`
-	DNSFailure         AgentProbeFailure `json:"dns_failure,omitempty"`
-	HTTPSFailure       AgentProbeFailure `json:"https_failure,omitempty"`
-	HTTPSStatus        int               `json:"https_status,omitempty"`
-	GatewayFailure     AgentProbeFailure `json:"gateway_failure,omitempty"`
-	GatewayIPv6Failure AgentProbeFailure `json:"gateway_ipv6_failure,omitempty"`
+	ConfigRevision       string            `json:"config_revision,omitempty"`
+	SampledAt            time.Time         `json:"sampled_at"`
+	DNS                  *bool             `json:"dns,omitempty"`
+	HTTPS                *bool             `json:"https,omitempty"`
+	Gateway              *bool             `json:"gateway,omitempty"`
+	Scope                string            `json:"scope,omitempty"`
+	Disks                []AgentHealthDisk `json:"disks,omitempty"`
+	Memory               *bool             `json:"memory,omitempty"`
+	CPU                  *bool             `json:"cpu,omitempty"`
+	CPUPercent           *float64          `json:"cpu_percent,omitempty"`
+	CPUPressure          *float64          `json:"cpu_pressure,omitempty"`
+	MemoryPressure       *float64          `json:"memory_pressure,omitempty"`
+	RAM                  *AgentHealthUsage `json:"ram,omitempty"`
+	Swap                 *AgentHealthUsage `json:"swap,omitempty"`
+	DNSName              string            `json:"dns_name,omitempty"`
+	DNSResolvers         []string          `json:"dns_resolvers,omitempty"`
+	HTTPSHost            string            `json:"https_host,omitempty"`
+	GatewayAddress       string            `json:"gateway_address,omitempty"`
+	GatewayIPv6Address   string            `json:"gateway_ipv6_address,omitempty"`
+	GatewayIPv6          *bool             `json:"gateway_ipv6,omitempty"`
+	DNSFailure           AgentProbeFailure `json:"dns_failure,omitempty"`
+	HTTPSFailure         AgentProbeFailure `json:"https_failure,omitempty"`
+	HTTPSStatus          int               `json:"https_status,omitempty"`
+	GatewayFailure       AgentProbeFailure `json:"gateway_failure,omitempty"`
+	GatewayIPv6Failure   AgentProbeFailure `json:"gateway_ipv6_failure,omitempty"`
+	DNSLatencyMs         *int              `json:"dns_latency_ms,omitempty"`
+	HTTPSLatencyMs       *int              `json:"https_latency_ms,omitempty"`
+	GatewayLatencyMs     *int              `json:"gateway_latency_ms,omitempty"`
+	GatewayIPv6LatencyMs *int              `json:"gateway_ipv6_latency_ms,omitempty"`
 }
 
 type AgentProbeFailure string

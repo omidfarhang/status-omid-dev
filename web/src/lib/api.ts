@@ -426,6 +426,10 @@ export type AgentHealthSample = {
   gateway_address?: string;
   gateway_ipv6?: boolean;
   gateway_ipv6_address?: string;
+  dns_latency_ms?: number;
+  https_latency_ms?: number;
+  gateway_latency_ms?: number;
+  gateway_ipv6_latency_ms?: number;
   dns_failure?: string;
   https_failure?: string;
   https_status?: number;

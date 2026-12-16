@@ -68,16 +68,18 @@ func TestAgentHealthInventoryAndHistory(t *testing.T) {
 		*expected.HealthHistory[1].CPUPercent != 25 {
 		t.Fatalf("unexpected detail: %+v", expected)
 	}
-	failed := false
+	failed, passed, gatewayLatency := false, true, 0
 	if err := dataStore.ApplyAgentReport(ctx, agent.ID, "", nil, nil, &models.AgentHealthSample{
 		SampledAt: now.Add(2 * time.Second), HTTPS: &failed, HTTPSFailure: models.AgentProbeHTTPStatus, HTTPSStatus: 503,
+		Gateway: &passed, GatewayLatencyMs: &gatewayLatency,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	var delta models.Agent
 	get(fmt.Sprintf("%s&health_since=%d", detailURL, now.Add(1500*time.Millisecond).UnixMilli()), &delta)
 	if len(delta.HealthHistory) != 1 || delta.HealthHistory[0].HTTPSFailure != models.AgentProbeHTTPStatus ||
-		delta.HealthHistory[0].HTTPSStatus != 503 || delta.HealthHistory[0].CPUPercent != nil {
+		delta.HealthHistory[0].HTTPSStatus != 503 || delta.HealthHistory[0].CPUPercent != nil ||
+		delta.HealthHistory[0].GatewayLatencyMs == nil || *delta.HealthHistory[0].GatewayLatencyMs != 0 {
 		t.Fatalf("expected the connectivity-only failure in history: %+v", delta.HealthHistory)
 	}
 	var inventory struct{ Items []models.Agent }

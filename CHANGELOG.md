@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Separate agent resource charts from connectivity status timelines, with independent time ranges up to 24 hours and recent connectivity failure reasons.
+- Show DNS, HTTPS, and gateway latency in the agent health summary and connectivity timeline details.
 
 ### Added
 

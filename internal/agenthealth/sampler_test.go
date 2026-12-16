@@ -39,10 +39,15 @@ func TestConnectivitySignalsAreIndependent(t *testing.T) {
 	if sample.DNS == nil || !*sample.DNS || sample.HTTPS == nil || !*sample.HTTPS || sample.Gateway != nil {
 		t.Fatalf("unexpected initial health sample: %#v", sample)
 	}
+	if sample.DNSLatencyMs == nil || *sample.DNSLatencyMs < 0 ||
+		sample.HTTPSLatencyMs == nil || *sample.HTTPSLatencyMs < 0 || sample.GatewayLatencyMs != nil {
+		t.Fatalf("expected latency only for completed DNS and HTTPS probes: %#v", sample)
+	}
 	sampler.endpoint = server.URL + "/redirect"
 	sample = sampler.sample(context.Background(), time.Now(), &memory, &cpu, &usage)
 	if sample.DNS == nil || !*sample.DNS || sample.HTTPS == nil || *sample.HTTPS ||
-		sample.HTTPSFailure != models.AgentProbeHTTPStatus || sample.HTTPSStatus != http.StatusFound {
+		sample.HTTPSFailure != models.AgentProbeHTTPStatus || sample.HTTPSStatus != http.StatusFound ||
+		sample.HTTPSLatencyMs != nil {
 		t.Fatalf("expected healthy DNS and failed HTTPS, got %#v", sample)
 	}
 }
