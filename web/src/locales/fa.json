@@ -179,6 +179,7 @@
       "resolvers": "حل‌کننده‌های DNS",
       "dockerResolver": "ارسال‌کنندهٔ درخواست‌های DNS داکر",
       "dnsUpstreams": "سرورهای بالادستی DNS",
+      "hostResolvers": "سرورهای DNS میزبان",
       "settingsError": "تنظیمات سلامت ذخیره نشد. مقصدهای شبکه، آستانه‌های خرابی و مسیرهای سیستم فایل را بررسی کنید.",
       "resourceScope": "دامنهٔ منابع",
       "resourcesOff": "خاموش",

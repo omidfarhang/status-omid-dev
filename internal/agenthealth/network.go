@@ -17,20 +17,26 @@ import (
 const hostRouteFile = "/run/status-host-route"
 const hostIPv6RouteFile = "/run/status-host-ipv6-route"
 const localIPv6RouteFile = "/proc/net/ipv6_route"
+const hostResolverFile = "/run/status-host-resolv.conf"
+const systemdResolverFile = "/run/systemd/resolve/resolv.conf"
 
-func systemNetwork() ([]string, []string, string, string, bool) {
+func systemNetwork() ([]string, []string, []string, string, string, bool) {
 	var resolvers, upstreams []string
 	if file, err := os.Open("/etc/resolv.conf"); err == nil {
 		resolvers, upstreams = readResolvers(file)
 		file.Close()
 	}
 	container := containerNetwork()
+	hostResolvers := readHostResolvers(hostResolverFile)
+	if len(hostResolvers) == 0 && !container {
+		hostResolvers = readHostResolvers(systemdResolverFile)
+	}
 	ipv4 := detectGateway(hostRouteFile, "/proc/net/route", container, readGateway)
 	ipv6 := detectGateway(hostIPv6RouteFile, localIPv6RouteFile, container, readIPv6Gateway)
 	address, _ := netip.ParseAddr(ipv6)
 	canPingIPv6 := !container || !address.IsLinkLocalUnicast() ||
 		ipv6 == detectGateway(localIPv6RouteFile, "", true, readIPv6Gateway)
-	return resolvers, upstreams, ipv4, ipv6, canPingIPv6
+	return resolvers, upstreams, hostResolvers, ipv4, ipv6, canPingIPv6
 }
 
 func containerNetwork() bool {
@@ -75,18 +81,41 @@ func readResolvers(input io.Reader) ([]string, []string) {
 			}
 			continue
 		}
-		line, _, _ := strings.Cut(raw, "#")
-		fields := strings.Fields(line)
-		if len(servers) < 3 && len(fields) >= 2 && fields[0] == "nameserver" {
-			if addr, err := netip.ParseAddr(fields[1]); err == nil {
-				servers = append(servers, addr.String())
-			}
+		if addr := nameserverAddress(raw); len(servers) < 3 && addr != "" {
+			servers = append(servers, addr)
 		}
 	}
 	if !slices.Contains(servers, "127.0.0.11") {
 		upstreams = nil
 	}
 	return servers, upstreams
+}
+
+func readHostResolvers(filename string) []string {
+	file, err := os.Open(filename)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	var servers []string
+	scanner := bufio.NewScanner(file)
+	for len(servers) < models.AgentHealthMaxHostDNSResolvers && scanner.Scan() {
+		if addr := nameserverAddress(scanner.Text()); addr != "" && !slices.Contains(servers, addr) {
+			servers = append(servers, addr)
+		}
+	}
+	return servers
+}
+
+func nameserverAddress(raw string) string {
+	line, _, _ := strings.Cut(raw, "#")
+	fields := strings.Fields(line)
+	if len(fields) >= 2 && fields[0] == "nameserver" {
+		if addr, err := netip.ParseAddr(fields[1]); err == nil {
+			return addr.String()
+		}
+	}
+	return ""
 }
 
 func readGateway(input io.Reader) string {

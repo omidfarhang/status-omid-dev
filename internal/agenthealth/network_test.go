@@ -67,6 +67,23 @@ func TestReadDockerDNSUpstreams(t *testing.T) {
 	}
 }
 
+func TestReadHostResolvers(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "resolv.conf")
+	if got := readHostResolvers(filename); len(got) != 0 {
+		t.Fatalf("missing host resolver file yielded %v", got)
+	}
+	input := "nameserver 8.8.8.8\nnameserver 1.1.1.1\nnameserver 217.218.127.127\n" +
+		"nameserver 217.218.155.155 # fourth server\nnameserver 2001:db8::53\n" +
+		"nameserver invalid\nnameserver 1.1.1.1\n# ExtServers: [192.0.2.53]\n"
+	if err := os.WriteFile(filename, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"8.8.8.8", "1.1.1.1", "217.218.127.127", "217.218.155.155", "2001:db8::53"}
+	if got := readHostResolvers(filename); !slices.Equal(got, want) {
+		t.Fatalf("host resolvers = %v, want %v", got, want)
+	}
+}
+
 func TestReadSystemGateway(t *testing.T) {
 	input := "Iface Destination Gateway Flags RefCnt Use Metric Mask\n" +
 		"eth0 00000000 010200C0 0003 0 0 100 00000000\n" +

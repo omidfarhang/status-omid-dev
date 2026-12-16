@@ -34,10 +34,11 @@ func (s *Store) ApplyAgentReport(ctx context.Context, id int64, version string, 
 			return nil
 		}
 	}
-	if len(sample.DNSResolvers) > 3 || len(sample.DNSUpstreams) > models.AgentHealthMaxDNSUpstreams {
+	if len(sample.DNSResolvers) > 3 || len(sample.DNSUpstreams) > models.AgentHealthMaxDNSUpstreams ||
+		len(sample.HostDNSResolvers) > models.AgentHealthMaxHostDNSResolvers {
 		return nil
 	}
-	for _, servers := range [][]string{sample.DNSResolvers, sample.DNSUpstreams} {
+	for _, servers := range [][]string{sample.DNSResolvers, sample.DNSUpstreams, sample.HostDNSResolvers} {
 		for _, resolver := range servers {
 			if len(resolver) > 256 {
 				return nil

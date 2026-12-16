@@ -421,6 +421,7 @@ export type AgentHealthSample = {
   dns_name?: string;
   dns_resolvers?: string[];
   dns_upstreams?: string[];
+  host_dns_resolvers?: string[];
   https?: boolean;
   https_host?: string;
   gateway?: boolean;

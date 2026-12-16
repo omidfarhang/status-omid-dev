@@ -180,6 +180,7 @@
       "resolvers": "Resolvers",
       "dockerResolver": "Docker DNS forwarder",
       "dnsUpstreams": "Upstream DNS servers",
+      "hostResolvers": "Host DNS servers",
       "resourceScope": "Resource scope",
       "resourcesOff": "Off",
       "filesystems": "Filesystems",

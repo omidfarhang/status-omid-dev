@@ -350,6 +350,11 @@ export function AgentHealthDetails({ agent }: { agent: Agent }) {
                       {t("agents.health.dnsUpstreams")}: <bdi>{sample.dns_upstreams.join(", ")}</bdi>
                     </dd>
                   ) : null}
+                  {name === "dns" && sample.host_dns_resolvers?.length ? (
+                    <dd className="break-all text-xs" style={muted}>
+                      {t("agents.health.hostResolvers")}: <bdi>{sample.host_dns_resolvers.join(", ")}</bdi>
+                    </dd>
+                  ) : null}
                 </div>
               );
             })}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -69,9 +70,11 @@ func TestAgentHealthInventoryAndHistory(t *testing.T) {
 		t.Fatalf("unexpected detail: %+v", expected)
 	}
 	failed, passed, gatewayLatency := false, true, 0
+	hostResolvers := []string{"8.8.8.8", "1.1.1.1", "217.218.127.127", "217.218.155.155"}
 	if err := dataStore.ApplyAgentReport(ctx, agent.ID, "", nil, nil, &models.AgentHealthSample{
 		SampledAt: now.Add(2 * time.Second), HTTPS: &failed, HTTPSFailure: models.AgentProbeHTTPStatus, HTTPSStatus: 503,
 		Gateway: &passed, GatewayLatencyMs: &gatewayLatency,
+		DNSResolvers: []string{"127.0.0.11"}, DNSUpstreams: []string{"127.0.0.53"}, HostDNSResolvers: hostResolvers,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +84,11 @@ func TestAgentHealthInventoryAndHistory(t *testing.T) {
 		delta.HealthHistory[0].HTTPSStatus != 503 || delta.HealthHistory[0].CPUPercent != nil ||
 		delta.HealthHistory[0].GatewayLatencyMs == nil || *delta.HealthHistory[0].GatewayLatencyMs != 0 {
 		t.Fatalf("expected the connectivity-only failure in history: %+v", delta.HealthHistory)
+	}
+	if delta.Health == nil || !slices.Equal(delta.Health.DNSResolvers, []string{"127.0.0.11"}) ||
+		!slices.Equal(delta.Health.DNSUpstreams, []string{"127.0.0.53"}) ||
+		!slices.Equal(delta.Health.HostDNSResolvers, hostResolvers) {
+		t.Fatalf("expected all three resolver lists in the latest sample: %+v", delta.Health)
 	}
 	var inventory struct{ Items []models.Agent }
 	get("/api/agents?health=1&limit=50", &inventory)

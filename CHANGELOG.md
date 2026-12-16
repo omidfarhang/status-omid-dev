@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-16
+
+### Added
+
+- Show configured host DNS servers in agent health when the host resolver file is available, alongside the existing container resolver details.
+
 ## [1.7.1] - 2026-12-16
 
 ### Fixed
