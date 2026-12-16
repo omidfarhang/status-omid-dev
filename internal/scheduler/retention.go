@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/omidfarhang/status-omid-dev/internal/models"
 	"github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
@@ -18,7 +19,7 @@ const (
 // table has no valid retention_days. Blocks until ctx is cancelled.
 func StartRetentionPruner(ctx context.Context, st *store.Store, defaultDays int) {
 	run := func() {
-		if err := st.PruneAgentHealthHistory(ctx, time.Now().Add(-time.Hour)); err != nil {
+		if err := st.PruneAgentHealthHistory(ctx, time.Now().Add(-models.AgentHealthHistoryRetention)); err != nil {
 			log.Printf("retention pruner: agent health history: %v", err)
 		}
 		days := st.RetentionDays(ctx, defaultDays)

@@ -1291,18 +1291,33 @@ export function AgentDetailPage() {
         setChecks(checkPage.items);
         setPublicURL(settings.public_url || "");
       });
-    const loadAgent = () =>
-      api
-        .getAgent(id, true)
-        .then((a) => {
-          if (!cancelled) {
-            setAgent(a);
-            setError(null);
-          }
-        })
-        .catch((e: Error) => {
-          if (!cancelled) setError(e.message);
-        });
+    let loadingAgent = false;
+    let history: AgentHealthSample[] = [];
+    let cursor: "24h" | number = "24h";
+    const loadAgent = async () => {
+      if (loadingAgent) return;
+      loadingAgent = true;
+      try {
+        const next = await api.getAgent(id, true, cursor);
+        if (cancelled) return;
+        const cutoff = Date.now() - 24 * 60 * 60_000;
+        if (next.health_history?.length) {
+          const firstBucket = Math.floor(Date.parse(next.health_history[0].sampled_at) / 30_000);
+          history = [...history.filter((entry) => Math.floor(Date.parse(entry.sampled_at) / 30_000) < firstBucket),
+            ...next.health_history];
+          cursor = Date.parse(history[history.length - 1].sampled_at) + 1;
+        }
+        if (history.length && Date.parse(history[0].sampled_at) < cutoff) {
+          history = history.filter((entry) => Date.parse(entry.sampled_at) >= cutoff);
+        }
+        setAgent({ ...next, health_history: history });
+        setError(null);
+      } catch (error) {
+        if (!cancelled) setError((error as Error).message);
+      } finally {
+        loadingAgent = false;
+      }
+    };
 
     void loadMeta().catch((e: Error) => {
       if (!cancelled) setError(e.message);
@@ -1511,7 +1526,7 @@ export function AgentDetailPage() {
         </div>
       </div>
 
-      <AgentHealthDetails agent={agent} />
+      <AgentHealthDetails key={agent.id} agent={agent} />
 
       <section
         className="rounded-2xl border p-4"

@@ -5,6 +5,7 @@ import "time"
 const AgentHealthFreshness = 2 * time.Minute
 const AgentHealthMaxDisks = 16
 const AgentHealthSampleInterval = 30 * time.Second
+const AgentHealthHistoryRetention = 24 * time.Hour
 const AgentHealthDefaultFailThreshold = 3
 const AgentHealthMaxFailThreshold = 30
 
@@ -46,6 +47,37 @@ type AgentHealthSample struct {
 	GatewayAddress     string            `json:"gateway_address,omitempty"`
 	GatewayIPv6Address string            `json:"gateway_ipv6_address,omitempty"`
 	GatewayIPv6        *bool             `json:"gateway_ipv6,omitempty"`
+	DNSFailure         AgentProbeFailure `json:"dns_failure,omitempty"`
+	HTTPSFailure       AgentProbeFailure `json:"https_failure,omitempty"`
+	HTTPSStatus        int               `json:"https_status,omitempty"`
+	GatewayFailure     AgentProbeFailure `json:"gateway_failure,omitempty"`
+	GatewayIPv6Failure AgentProbeFailure `json:"gateway_ipv6_failure,omitempty"`
+}
+
+type AgentProbeFailure string
+
+const (
+	AgentProbeTimeout     AgentProbeFailure = "timeout"
+	AgentProbeNameMissing AgentProbeFailure = "nameMissing"
+	AgentProbeNoAddress   AgentProbeFailure = "noAddress"
+	AgentProbeDNS         AgentProbeFailure = "dns"
+	AgentProbeTLS         AgentProbeFailure = "tls"
+	AgentProbeRefused     AgentProbeFailure = "refused"
+	AgentProbeUnreachable AgentProbeFailure = "unreachable"
+	AgentProbeConnection  AgentProbeFailure = "connection"
+	AgentProbeHTTPStatus  AgentProbeFailure = "httpStatus"
+	AgentProbePermission  AgentProbeFailure = "permission"
+	AgentProbeNoReply     AgentProbeFailure = "noReply"
+)
+
+func (failure AgentProbeFailure) Valid() bool {
+	switch failure {
+	case "", AgentProbeTimeout, AgentProbeNameMissing, AgentProbeNoAddress, AgentProbeDNS, AgentProbeTLS,
+		AgentProbeRefused, AgentProbeUnreachable, AgentProbeConnection, AgentProbeHTTPStatus, AgentProbePermission, AgentProbeNoReply:
+		return true
+	default:
+		return false
+	}
 }
 
 type AgentHealthUsage struct {

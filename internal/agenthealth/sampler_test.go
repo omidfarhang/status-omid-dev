@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
 func TestConnectivitySignalsAreIndependent(t *testing.T) {
@@ -39,7 +41,8 @@ func TestConnectivitySignalsAreIndependent(t *testing.T) {
 	}
 	sampler.endpoint = server.URL + "/redirect"
 	sample = sampler.sample(context.Background(), time.Now(), &memory, &cpu, &usage)
-	if sample.DNS == nil || !*sample.DNS || sample.HTTPS == nil || *sample.HTTPS {
+	if sample.DNS == nil || !*sample.DNS || sample.HTTPS == nil || *sample.HTTPS ||
+		sample.HTTPSFailure != models.AgentProbeHTTPStatus || sample.HTTPSStatus != http.StatusFound {
 		t.Fatalf("expected healthy DNS and failed HTTPS, got %#v", sample)
 	}
 }

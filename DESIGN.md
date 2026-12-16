@@ -121,6 +121,8 @@ Multi-agent rollup: failing everywhere online → down; failing at some location
 
 Agent resource charts use these status colors for the current reading, line, and fill, with a text label for the state. Use a neutral grid with visible scale limits. Stale or unknown states stay muted.
 
+Agent connectivity charts use the status history strip for passed, failed, and unavailable intervals. Show a shared legend and let operators inspect the time and status of each segment.
+
 ## i18n & a11y
 
 - User-facing strings through `react-i18next`; add **en** and **fa** together. Persian sets RTL on the document.

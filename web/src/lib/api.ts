@@ -426,6 +426,11 @@ export type AgentHealthSample = {
   gateway_address?: string;
   gateway_ipv6?: boolean;
   gateway_ipv6_address?: string;
+  dns_failure?: string;
+  https_failure?: string;
+  https_status?: number;
+  gateway_failure?: string;
+  gateway_ipv6_failure?: string;
   scope?: "host" | "container";
   cpu?: boolean;
   cpu_percent?: number;
@@ -933,7 +938,10 @@ export const api = {
     const qs = q.toString();
     return request<Page<Agent>>(`/api/agents${qs ? `?${qs}` : ""}`);
   },
-  getAgent: (id: number, health = false) => request<Agent>(`/api/agents/${id}${health ? "?health=1" : ""}`),
+  getAgent: (id: number, health = false, history?: "24h" | number) =>
+    request<Agent>(`/api/agents/${id}${health ? "?health=1" : ""}${
+      history === "24h" ? "&health_window=24h" : history == null ? "" : `&health_since=${history}`
+    }`),
   getAgentHealthSettings: (id: number) =>
     request<AgentHealthSettings | null>(`/api/agents/${id}/health-settings`),
   updateAgentHealthSettings: (id: number, settings: AgentHealthSettings) =>

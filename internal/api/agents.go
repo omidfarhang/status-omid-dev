@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,7 +88,23 @@ func (s *Server) HandleGetAgent(w http.ResponseWriter, r *http.Request) {
 		}
 		a = &list[0]
 		if a.Health != nil {
-			a.HealthHistory, err = s.Store.AgentHealthHistory(r.Context(), id, now.Add(-time.Hour))
+			since := now.Add(-time.Hour)
+			oldest := now.Add(-models.AgentHealthHistoryRetention)
+			if r.URL.Query().Get("health_window") == "24h" {
+				since = oldest
+			}
+			if cursor := r.URL.Query().Get("health_since"); cursor != "" {
+				millis, parseErr := strconv.ParseInt(cursor, 10, 64)
+				if parseErr != nil {
+					writeError(w, http.StatusBadRequest, "invalid health history cursor")
+					return
+				}
+				since = time.UnixMilli(millis)
+				if since.Before(oldest) {
+					since = oldest
+				}
+			}
+			a.HealthHistory, err = s.Store.AgentHealthHistory(r.Context(), id, since)
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, "failed to load agent health history")
 				return

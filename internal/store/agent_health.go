@@ -45,6 +45,14 @@ func (s *Store) ApplyAgentReport(ctx context.Context, id int64, version string, 
 			return nil
 		}
 	}
+	for _, failure := range []models.AgentProbeFailure{sample.DNSFailure, sample.HTTPSFailure, sample.GatewayFailure, sample.GatewayIPv6Failure} {
+		if !failure.Valid() {
+			return nil
+		}
+	}
+	if sample.HTTPSStatus != 0 && (sample.HTTPSStatus < 100 || sample.HTTPSStatus > 999) {
+		return nil
+	}
 	sampledAt := sample.SampledAt.UnixMilli()
 	payload, err := json.Marshal(sample)
 	if err != nil {
@@ -79,7 +87,7 @@ func (s *Store) ApplyAgentReport(ctx context.Context, id int64, version string, 
 	if err != nil {
 		return err
 	}
-	if updated > 0 && (sample.CPUPercent != nil || sample.RAM != nil || sample.Swap != nil || len(sample.Disks) > 0) {
+	if updated > 0 {
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO agent_health_samples (agent_id, bucket, sample_json)
 			VALUES (?, ?, ?)

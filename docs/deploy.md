@@ -501,7 +501,7 @@ For IPv6 auto-detection on Docker hosts with `/proc/1/net/ipv6_route`, uncomment
 
 Main sends one failure and one recovery per agent condition and channel for each episode. Missing, unsupported, or stale metrics leave the previous episode open until a healthy sample arrives. Check alert rules and check mute windows apply to checks only.
 
-Health sampling also feeds the authenticated Agents pages, even when no alert channels are selected. The inventory highlights conditions that need attention. Each agent detail shows the last probe results and one hour of CPU, RAM, swap, and selected filesystem trends. Host CPU is shown as a share of total CPU capacity. Container CPU is shown relative to one core and may exceed 100%; container RAM and swap use readable cgroup v2 counters. Older agents may report only probe and alert states until upgraded.
+Health sampling also feeds the authenticated Agents pages, even when no alert channels are selected. The inventory highlights conditions that need attention. Each agent detail has separate resource and connectivity charts, each with a time range from 2 minutes to 24 hours. The page also shows the latest 20 connectivity failures within the retained 24-hour history, with reasons when the agent reports them. Host CPU is shown as a share of total CPU capacity. Container CPU is shown relative to one core and may exceed 100%; container RAM and swap use readable cgroup v2 counters. Older agents may report only probe and alert states until upgraded.
 
 ### ICMP / `setcap`
 

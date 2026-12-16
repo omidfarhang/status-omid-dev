@@ -2,7 +2,9 @@ package agenthealth
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 	"path"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -211,41 +214,90 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 		cancel()
 		result := err == nil && len(addresses) > 0
 		sample.DNS = &result
+		if !result {
+			sample.DNSFailure = probeFailure(err, models.AgentProbeDNS)
+			if err == nil {
+				sample.DNSFailure = models.AgentProbeNoAddress
+			}
+		}
 	}
 	if s.endpoint != "" {
-		result := s.httpsOK(ctx)
+		failure, status := s.httpsResult(ctx)
+		result := failure == ""
 		sample.HTTPS = &result
+		sample.HTTPSFailure, sample.HTTPSStatus = failure, status
 	}
 	if sample.GatewayAddress != "" {
-		sample.Gateway = pingGateway(ctx, sample.GatewayAddress)
+		sample.Gateway, sample.GatewayFailure = pingGateway(ctx, sample.GatewayAddress)
 	}
 	if sample.GatewayIPv6Address != "" && canPingIPv6 {
-		sample.GatewayIPv6 = pingGateway(ctx, sample.GatewayIPv6Address)
+		sample.GatewayIPv6, sample.GatewayIPv6Failure = pingGateway(ctx, sample.GatewayIPv6Address)
 	}
 	return sample
 }
 
-func pingGateway(ctx context.Context, address string) *bool {
+func pingGateway(ctx context.Context, address string) (*bool, models.AgentProbeFailure) {
 	cfg, _ := json.Marshal(probes.ICMPConfig{Host: address, Count: 1})
 	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	result := (probes.ICMPRunner{}).Run(probeCtx, string(cfg), probeTimeout).OK
-	return &result
+	outcome := (probes.ICMPRunner{}).Run(probeCtx, string(cfg), probeTimeout)
+	result := outcome.OK
+	if result {
+		return &result, ""
+	}
+	switch message := strings.ToLower(outcome.Message); {
+	case strings.Contains(message, "cap_net_raw"):
+		return &result, models.AgentProbePermission
+	case strings.Contains(message, "unreachable"):
+		return &result, models.AgentProbeUnreachable
+	case strings.Contains(message, "timeout") || strings.Contains(message, "deadline") || message == "no icmp reply":
+		return &result, models.AgentProbeNoReply
+	default:
+		return &result, models.AgentProbeConnection
+	}
 }
 
-func (s *Sampler) httpsOK(ctx context.Context) bool {
+func (s *Sampler) httpsResult(ctx context.Context) (models.AgentProbeFailure, int) {
 	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(probeCtx, http.MethodGet, s.endpoint, nil)
 	if err != nil {
-		return false
+		return models.AgentProbeConnection, 0
 	}
 	response, err := s.client.Do(request)
 	if err != nil {
-		return false
+		return probeFailure(err, models.AgentProbeConnection), 0
 	}
 	defer response.Body.Close()
-	return response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return models.AgentProbeHTTPStatus, response.StatusCode
+	}
+	return "", 0
+}
+
+func probeFailure(err error, fallback models.AgentProbeFailure) models.AgentProbeFailure {
+	var timeout net.Error
+	var dns *net.DNSError
+	var certificate *tls.CertificateVerificationError
+	var record tls.RecordHeaderError
+	var alert tls.AlertError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()):
+		return models.AgentProbeTimeout
+	case errors.As(err, &dns):
+		if dns.IsNotFound {
+			return models.AgentProbeNameMissing
+		}
+		return models.AgentProbeDNS
+	case errors.As(err, &certificate), errors.As(err, &record), errors.As(err, &alert):
+		return models.AgentProbeTLS
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return models.AgentProbeRefused
+	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
+		return models.AgentProbeUnreachable
+	default:
+		return fallback
+	}
 }
 
 type sustained struct {
