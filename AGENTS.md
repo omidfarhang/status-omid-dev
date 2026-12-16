@@ -1,6 +1,6 @@
 # AGENTS.md — Status
 
-Self-hosted uptime and network monitoring: a **main** control plane plus lightweight **agents**. Production: [https://status.omid.dev](https://status.omid.dev). Current product line: **1.7.0**.
+Self-hosted uptime and network monitoring: a **main** control plane plus lightweight **agents**. Production: [https://status.omid.dev](https://status.omid.dev). Current product line: **1.7.1**.
 
 ## Read first (by task)
 
