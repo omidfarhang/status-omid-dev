@@ -340,7 +340,15 @@ export function AgentHealthDetails({ agent }: { agent: Agent }) {
                   </dd>
                   {sample[address] && <dd className="break-all text-xs" style={muted}><bdi>{sample[address]}</bdi></dd>}
                   {name === "dns" && sample.dns_resolvers?.length ? (
-                    <dd className="break-all text-xs" style={muted}>{t("agents.health.resolvers")}: <bdi>{sample.dns_resolvers.join(", ")}</bdi></dd>
+                    <dd className="break-all text-xs" style={muted}>
+                      {t(sample.dns_resolvers.includes("127.0.0.11") ? "agents.health.dockerResolver" : "agents.health.resolvers")}:{" "}
+                      <bdi>{sample.dns_resolvers.join(", ")}</bdi>
+                    </dd>
+                  ) : null}
+                  {name === "dns" && sample.dns_upstreams?.length ? (
+                    <dd className="break-all text-xs" style={muted}>
+                      {t("agents.health.dnsUpstreams")}: <bdi>{sample.dns_upstreams.join(", ")}</bdi>
+                    </dd>
                   ) : null}
                 </div>
               );

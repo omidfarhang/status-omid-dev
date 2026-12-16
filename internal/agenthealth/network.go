@@ -7,18 +7,21 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
 const hostRouteFile = "/run/status-host-route"
 const hostIPv6RouteFile = "/run/status-host-ipv6-route"
 const localIPv6RouteFile = "/proc/net/ipv6_route"
 
-func systemNetwork() ([]string, string, string, bool) {
-	var resolvers []string
+func systemNetwork() ([]string, []string, string, string, bool) {
+	var resolvers, upstreams []string
 	if file, err := os.Open("/etc/resolv.conf"); err == nil {
-		resolvers = readResolvers(file)
+		resolvers, upstreams = readResolvers(file)
 		file.Close()
 	}
 	container := containerNetwork()
@@ -27,7 +30,7 @@ func systemNetwork() ([]string, string, string, bool) {
 	address, _ := netip.ParseAddr(ipv6)
 	canPingIPv6 := !container || !address.IsLinkLocalUnicast() ||
 		ipv6 == detectGateway(localIPv6RouteFile, "", true, readIPv6Gateway)
-	return resolvers, ipv4, ipv6, canPingIPv6
+	return resolvers, upstreams, ipv4, ipv6, canPingIPv6
 }
 
 func containerNetwork() bool {
@@ -51,19 +54,39 @@ func detectGateway(hostRoute, localRoute string, container bool, parse func(io.R
 	return parse(file)
 }
 
-func readResolvers(input io.Reader) []string {
-	var servers []string
+func readResolvers(input io.Reader) ([]string, []string) {
+	var servers, upstreams []string
 	scanner := bufio.NewScanner(input)
-	for scanner.Scan() && len(servers) < 3 {
-		line, _, _ := strings.Cut(scanner.Text(), "#")
+	for scanner.Scan() {
+		raw := strings.TrimSpace(scanner.Text())
+		if comment, ok := strings.CutPrefix(raw, "# ExtServers: ["); ok {
+			if entries, ok := strings.CutSuffix(comment, "]"); ok {
+				for _, entry := range strings.Fields(entries) {
+					if len(upstreams) == models.AgentHealthMaxDNSUpstreams {
+						break
+					}
+					if host, ok := strings.CutPrefix(entry, "host("); ok {
+						entry, _ = strings.CutSuffix(host, ")")
+					}
+					if addr, err := netip.ParseAddr(entry); err == nil && !slices.Contains(upstreams, addr.String()) {
+						upstreams = append(upstreams, addr.String())
+					}
+				}
+			}
+			continue
+		}
+		line, _, _ := strings.Cut(raw, "#")
 		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[0] == "nameserver" {
+		if len(servers) < 3 && len(fields) >= 2 && fields[0] == "nameserver" {
 			if addr, err := netip.ParseAddr(fields[1]); err == nil {
 				servers = append(servers, addr.String())
 			}
 		}
 	}
-	return servers
+	if !slices.Contains(servers, "127.0.0.11") {
+		upstreams = nil
+	}
+	return servers, upstreams
 }
 
 func readGateway(input io.Reader) string {

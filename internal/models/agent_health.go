@@ -4,6 +4,7 @@ import "time"
 
 const AgentHealthFreshness = 2 * time.Minute
 const AgentHealthMaxDisks = 16
+const AgentHealthMaxDNSUpstreams = 16
 const AgentHealthSampleInterval = 30 * time.Second
 const AgentHealthHistoryRetention = 24 * time.Hour
 const AgentHealthDefaultFailThreshold = 3
@@ -43,6 +44,7 @@ type AgentHealthSample struct {
 	Swap                 *AgentHealthUsage `json:"swap,omitempty"`
 	DNSName              string            `json:"dns_name,omitempty"`
 	DNSResolvers         []string          `json:"dns_resolvers,omitempty"`
+	DNSUpstreams         []string          `json:"dns_upstreams,omitempty"`
 	HTTPSHost            string            `json:"https_host,omitempty"`
 	GatewayAddress       string            `json:"gateway_address,omitempty"`
 	GatewayIPv6Address   string            `json:"gateway_ipv6_address,omitempty"`

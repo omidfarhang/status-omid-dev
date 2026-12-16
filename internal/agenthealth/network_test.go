@@ -48,11 +48,22 @@ func TestReadIPv6Gateway(t *testing.T) {
 
 func TestReadSystemResolvers(t *testing.T) {
 	input := "# managed by system\nnameserver invalid\nnameserver 127.0.0.11 # Docker stub\nnameserver fe80::1%eth0\nnameserver 192.0.2.53\nnameserver 192.0.2.54\n"
-	if got := readResolvers(strings.NewReader(input)); !slices.Equal(got, []string{"127.0.0.11", "fe80::1%eth0", "192.0.2.53"}) {
-		t.Fatalf("resolvers = %v", got)
+	if resolvers, upstreams := readResolvers(strings.NewReader(input)); !slices.Equal(resolvers, []string{"127.0.0.11", "fe80::1%eth0", "192.0.2.53"}) || len(upstreams) != 0 {
+		t.Fatalf("resolvers = %v, upstreams = %v", resolvers, upstreams)
 	}
-	if got := readResolvers(strings.NewReader("search example.test\n")); len(got) != 0 {
-		t.Fatalf("expected no detected resolvers, got %v", got)
+	if resolvers, upstreams := readResolvers(strings.NewReader("search example.test\n# ExtServers: [8.8.8.8]\n")); len(resolvers) != 0 || len(upstreams) != 0 {
+		t.Fatalf("expected no detected resolvers or upstreams, got %v and %v", resolvers, upstreams)
+	}
+}
+
+func TestReadDockerDNSUpstreams(t *testing.T) {
+	input := "nameserver 127.0.0.11\noptions ndots:0\n\n" +
+		"# ExtServers: [host(8.8.8.8) 1.1.1.1 217.218.127.127 217.218.155.155 invalid 1.1.1.1]\n" +
+		"# Overrides: [nameservers]\n"
+	resolvers, upstreams := readResolvers(strings.NewReader(input))
+	if !slices.Equal(resolvers, []string{"127.0.0.11"}) ||
+		!slices.Equal(upstreams, []string{"8.8.8.8", "1.1.1.1", "217.218.127.127", "217.218.155.155"}) {
+		t.Fatalf("resolvers = %v, upstreams = %v", resolvers, upstreams)
 	}
 }
 

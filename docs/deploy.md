@@ -493,6 +493,8 @@ Upgrade main and the agents to a build that supports managed health settings. On
 
 If your Compose deployment used health environment variables, copy those settings into the admin UI before recreating the containers with the updated Compose files. You can then remove the old variables from the deployment's environment file. Previously saved per-agent channel selections in the admin UI are migrated to alert rules.
 
+On a Docker Compose network, the default DNS probe may report Docker’s DNS forwarder at `127.0.0.11`. When Docker publishes the upstream addresses in the `# ExtServers:` line of the container’s `/etc/resolv.conf`, the health page lists those addresses separately. The probe still tests DNS through the forwarder. To probe a particular upstream server directly, set its address in **Health settings → DNS resolver**.
+
 For Docker agents, set **Gateway address** in Health settings to an address reachable from the container. To find the host’s default gateways, run `ip -4 route show default` and `ip -6 route show default` on the agent host. If you leave the field blank, the default Docker deployment shows the gateway check as unavailable. A host’s link-local IPv6 gateway typically requires a native agent or host networking; the ping uses the agent’s own network namespace.
 
 If an older Compose file fails to start with a mount error for `/proc/1/net/route` or `/proc/1/net/ipv6_route`, remove the entire bind mount entries for those files and run `docker compose up -d`. Keep the existing data volume and token.

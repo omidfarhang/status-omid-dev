@@ -171,14 +171,16 @@ func (s *Sampler) sample(ctx context.Context, now time.Time, memoryState, cpuSta
 	resolver := net.DefaultResolver
 	canPingIPv6 := false
 	if s.discover {
-		servers, gateway, ipv6Gateway, ipv6Reachable := systemNetwork()
+		servers, upstreams, gateway, ipv6Gateway, ipv6Reachable := systemNetwork()
 		if s.dnsResolver != "" {
 			servers = []string{s.dnsResolver}
+			upstreams = nil
 			resolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 				return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(s.dnsResolver, "53"))
 			}}
 		}
 		sample.DNSResolvers = servers
+		sample.DNSUpstreams = upstreams
 		if sample.GatewayAddress == "" {
 			sample.GatewayAddress = gateway
 			sample.GatewayIPv6Address = ipv6Gateway

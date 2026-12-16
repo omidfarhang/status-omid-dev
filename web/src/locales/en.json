@@ -178,6 +178,8 @@
       "failThresholdHint": "Number of consecutive failed samples before an alert. Samples run every 30 seconds. Leave blank to use 3; set to 1 to alert on the first failure.",
       "reportedTarget": "Last reported:",
       "resolvers": "Resolvers",
+      "dockerResolver": "Docker DNS forwarder",
+      "dnsUpstreams": "Upstream DNS servers",
       "resourceScope": "Resource scope",
       "resourcesOff": "Off",
       "filesystems": "Filesystems",

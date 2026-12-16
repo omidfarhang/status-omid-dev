@@ -34,15 +34,17 @@ func (s *Store) ApplyAgentReport(ctx context.Context, id int64, version string, 
 			return nil
 		}
 	}
-	if len(sample.DNSResolvers) > 3 {
+	if len(sample.DNSResolvers) > 3 || len(sample.DNSUpstreams) > models.AgentHealthMaxDNSUpstreams {
 		return nil
 	}
-	for _, resolver := range sample.DNSResolvers {
-		if len(resolver) > 256 {
-			return nil
-		}
-		if _, err := netip.ParseAddr(resolver); err != nil || strings.ContainsFunc(resolver, unicode.IsControl) {
-			return nil
+	for _, servers := range [][]string{sample.DNSResolvers, sample.DNSUpstreams} {
+		for _, resolver := range servers {
+			if len(resolver) > 256 {
+				return nil
+			}
+			if _, err := netip.ParseAddr(resolver); err != nil || strings.ContainsFunc(resolver, unicode.IsControl) {
+				return nil
+			}
 		}
 	}
 	for _, failure := range []models.AgentProbeFailure{sample.DNSFailure, sample.HTTPSFailure, sample.GatewayFailure, sample.GatewayIPv6Failure} {

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Show Docker’s upstream DNS servers in agent health when Docker exposes them in the container’s resolver file.
+
 - Remove direct host route mounts from agent Docker configurations so a route mount failure cannot prevent startup.
 
 ## [1.7.0] - 2026-12-16
