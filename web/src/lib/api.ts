@@ -128,6 +128,11 @@ export type PublicComponent = {
 
 export type IncidentSeverity = "minor" | "major";
 
+export type CheckFailureScope = {
+  locations: string[];
+  assigned_count: number;
+};
+
 export function displayedIncidentSeverity(incident: { status: string; severity: IncidentSeverity; peak_severity: IncidentSeverity }): IncidentSeverity {
   return (incident.status === "resolved" ? incident.peak_severity : incident.severity) ?? "major";
 }
@@ -143,6 +148,7 @@ export type PublicIncident = {
   resolved_at?: string | null;
   summary?: string;
   description?: string;
+  failure_scope?: CheckFailureScope;
   updates: IncidentUpdate[];
 };
 
@@ -538,6 +544,7 @@ export type Incident = {
   opened_at: string;
   resolved_at?: string | null;
   summary?: string;
+  failure_scope?: CheckFailureScope;
   duration_sec?: number;
   confirming_agents?: string[];
 };

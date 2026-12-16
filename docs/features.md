@@ -45,7 +45,7 @@ Features are split into **1.7.2** and **Later**. The 1.7.2 set is implemented in
 - Agents list is live-reactive (same polling cadence) for online/offline and last seen, with **limit/offset pagination** (50 per page)
 - Per-check detail: current state, overall uptime history + averaged latency (warn/down bands), per-location (agent) uptime + latency chart pairs and outcomes, incident links
 - Uptime % / history windows: **24h / 7d / 30d / 90d / 1y** on overview and check detail (longer ranges need matching result retention); checks list mini strips stay aggregated across agents
-- Incident list + dedicated incident detail routes (paginated). A confirmed partial failure opens a Minor incident; an overall Down check opens or escalates to Major. Severity changes stay on the same incident, and resolved incidents show their peak severity.
+- Incident list + dedicated incident detail routes (paginated). A confirmed partial failure opens a Minor incident; an overall Down check opens or escalates to Major. Titles show the latest confirmed failing locations, or all monitored locations when every assignee confirms failure. Resolved incidents show the last recorded scope at their peak severity.
 - **Log incidents** on the check form defaults to on. Turning it off prevents new incident records for the check; existing incidents can still resolve, and probes and Down/Recovery alerts keep running.
 - Other admin lists (alerts, delivery, status pages, users, teams) use the same page envelope; maintenance calendar still loads the full window set
 - Agent health view (connectivity and version)
@@ -75,6 +75,7 @@ Rules:
 - Notify on DOWN
 - Notify on recovery
 - Optional notification when a Minor incident opens
+- Down and Minor notifications identify the failing locations. Recovery notifications name any locations still confirmed down. Generic webhooks include the location list and assigned count in `failure_scope` when there are confirmed failures.
 - Optional SSL warning/critical
 - Deduplication and cooldown so one outage does not flood channels
 

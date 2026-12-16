@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -111,6 +113,86 @@ func TestWebhookAlertOnDownAndRecovery(t *testing.T) {
 	}
 	if hits.Load() != 2 {
 		t.Fatalf("expected recovery alert, hits=%d", hits.Load())
+	}
+}
+
+func TestWebhookAlertNamesFailingLocations(t *testing.T) {
+	st, eng, _, checkID, localID := setupAlertEnv(t)
+	ctx := context.Background()
+	edge, err := st.CreateAgent(ctx, store.CreateAgentInput{Name: "Frankfurt", ControlDirection: models.ControlDirectionAgentToMain})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.TouchAgentHeartbeat(ctx, edge.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.UpdateCheck(ctx, checkID, store.UpdateCheckInput{
+		Name: "probe", Type: models.CheckTypeHTTP, Config: []byte(`{"url":"http://127.0.0.1:1"}`),
+		IntervalSec: 60, TimeoutMs: 1000, FailThreshold: 1, AgentIDs: []int64{localID, edge.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type notification struct {
+		Text         string                    `json:"text"`
+		Message      string                    `json:"message"`
+		FailureScope *models.CheckFailureScope `json:"failure_scope"`
+	}
+	received := make(chan notification, 8)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var msg notification
+		if err := json.NewDecoder(req.Body).Decode(&msg); err != nil {
+			t.Error(err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		received <- msg
+	}))
+	t.Cleanup(srv.Close)
+	channel, err := st.CreateAlertChannel(ctx, store.CreateAlertChannelInput{
+		Type: models.AlertChannelWebhook, Name: "hook", Config: json.RawMessage(`{"url":"` + srv.URL + `"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateAlertRule(ctx, store.CreateAlertRuleInput{
+		Name: "incidents", Enabled: true, ChannelIDs: []int64{channel.ID},
+		Triggers: []string{models.TriggerMinor, models.TriggerDown, models.TriggerRecovery},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().UTC()
+	for index, outcome := range []struct {
+		agentID int64
+		ok      bool
+	}{
+		{localID, true}, {edge.ID, false}, {localID, false}, {localID, true},
+	} {
+		if err := eng.IngestOutcome(ctx, checkID, outcome.agentID, outcome.ok, 0, "probe result", now.Add(time.Duration(index)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(received)
+	var messages []notification
+	for msg := range received {
+		messages = append(messages, msg)
+	}
+	if len(messages) != 3 {
+		t.Fatalf("expected minor, down, and recovery notifications, got %+v", messages)
+	}
+	for index, want := range []string{"Down in Frankfurt", "Down at all monitored locations", "Still down in Frankfurt"} {
+		msg := messages[index]
+		if !strings.Contains(msg.Text, want) || msg.Message != "probe result" {
+			t.Errorf("notification %d: %q, probe message %q", index, msg.Text, msg.Message)
+		}
+		scope := msg.FailureScope
+		if scope == nil || scope.AssignedCount != 2 ||
+			(index == 1 && !scope.AllLocationsDown()) ||
+			(index != 1 && !slices.Equal(scope.Locations, []string{"Frankfurt"})) {
+			t.Errorf("notification %d has incorrect scope: %+v", index, scope)
+		}
 	}
 }
 

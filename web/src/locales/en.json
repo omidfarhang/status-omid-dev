@@ -253,6 +253,7 @@
     "viewAgent": "View agent",
     "editTitle": "Edit agent",
     "editSubtitle": "Update name, labels, probe address, and control direction.",
+    "editLocalSubtitle": "Name this location as it should appear on status pages, incidents, and alerts.",
     "addTitle": "Add agent",
     "addSubtitle": "Create a remote agent and get a one-time enrollment token.",
     "status": {
@@ -373,6 +374,12 @@
     "label": "Severity",
     "minor": "Minor",
     "major": "Major"
+  },
+  "incidentTitle": {
+    "allLocations": "{{name}} — Outage at all monitored locations",
+    "namedLocations": "{{name}} — Outage in {{locations}}",
+    "minor": "{{name}} — Partial outage",
+    "major": "{{name}} — Major outage"
   },
   "checks": {
     "incidentLogging": "Log incidents",

@@ -3,6 +3,7 @@ package scheduler_test
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -225,6 +226,9 @@ func TestMultiAgentIncidentChangesSeverityAndRecovers(t *testing.T) {
 	if len(incs) != 1 || incs[0].Severity != models.IncidentMinor || incs[0].Status != models.IncidentOpen {
 		t.Fatalf("expected one open minor incident, got %#v", incs)
 	}
+	if scope := incs[0].FailureScope; scope == nil || scope.AssignedCount != 2 || !slices.Equal(scope.Locations, []string{"edge"}) {
+		t.Fatalf("unexpected partial failure scope: %+v", scope)
+	}
 	incidentID := incs[0].ID
 
 	if err := eng.IngestOutcome(ctx, checkID, localID, false, 10, "fail", now.Add(2*time.Second)); err != nil {
@@ -244,6 +248,9 @@ func TestMultiAgentIncidentChangesSeverityAndRecovers(t *testing.T) {
 	if len(incs) != 1 || incs[0].ID != incidentID || incs[0].Status != models.IncidentOpen || incs[0].Severity != models.IncidentMajor {
 		t.Fatalf("expected original incident to become major, got %#v", incs)
 	}
+	if scope := incs[0].FailureScope; !scope.AllLocationsDown() {
+		t.Fatalf("expected all locations down: %+v", scope)
+	}
 	if err := eng.IngestOutcome(ctx, checkID, localID, true, 10, "ok", now.Add(3*time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -251,12 +258,18 @@ func TestMultiAgentIncidentChangesSeverityAndRecovers(t *testing.T) {
 	if err != nil || incident.Status != models.IncidentOpen || incident.Severity != models.IncidentMinor {
 		t.Fatalf("expected original incident to stay open as minor, got %#v, %v", incident, err)
 	}
+	if scope := incident.FailureScope; scope == nil || !slices.Equal(scope.Locations, []string{"edge"}) {
+		t.Fatalf("expected only the remaining failure: %+v", scope)
+	}
 	if err := eng.IngestOutcome(ctx, checkID, remote.ID, true, 10, "ok", now.Add(4*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	detail, err := st.GetIncidentDetail(ctx, incidentID)
 	if err != nil || detail.Status != models.IncidentResolved || detail.PeakSeverity != models.IncidentMajor {
 		t.Fatalf("expected resolved incident with major peak, got %#v, %v", detail, err)
+	}
+	if scope := detail.FailureScope; !scope.AllLocationsDown() {
+		t.Fatalf("expected resolved incident to retain its peak scope: %+v", scope)
 	}
 	want := []string{models.IncidentMinor, models.IncidentMajor, models.IncidentMinor, ""}
 	if len(detail.Updates) != len(want) {

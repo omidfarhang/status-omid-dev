@@ -138,4 +138,7 @@ func TestSweepOfflineEscalatesConfirmedFailure(t *testing.T) {
 	if err != nil || len(incidents) != 1 || incidents[0].ID != incidentID || incidents[0].Severity != models.IncidentMajor {
 		t.Fatalf("expected sweep to escalate the existing incident: %#v, %v", incidents, err)
 	}
+	if scope := incidents[0].FailureScope; scope == nil || scope.AssignedCount != 2 || len(scope.Locations) != 1 || scope.AllLocationsDown() {
+		t.Fatalf("offline location must not count as failing: %+v", scope)
+	}
 }

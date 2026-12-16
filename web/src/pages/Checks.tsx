@@ -31,12 +31,12 @@ import {
   type Check,
   type CheckDetail,
   type CheckInput,
-  displayedIncidentSeverity,
   type CheckLocationStats,
   type CheckRuntime,
   type HistoryBucket,
   type LatencyPoint,
 } from "@/lib/api";
+import { incidentTitle } from "@/lib/incidentTitle";
 
 function runtimeState(rt?: CheckRuntime | null): string {
   if (!rt || rt.last_ok == null) return "unknown";
@@ -1989,7 +1989,7 @@ function CheckLatencyChart({
 
 export function CheckDetailPage() {
   const confirmAction = useConfirm();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -2787,9 +2787,9 @@ export function CheckDetailPage() {
                 >
                   <div className="font-medium">
                     <Link to={`/admin/incidents/${inc.id}`} className="hover:underline">
-                      #{inc.id}
+                      {incidentTitle(inc, t, i18n.language)}
                     </Link>{" "}
-                    · {t(`incidentSeverity.${displayedIncidentSeverity(inc)}`)} · {inc.status}
+                    · {t(inc.status === "resolved" ? "public.incidentResolved" : "public.incidentOpen")}
                     {inc.duration_sec != null ? ` · ${formatDuration(inc.duration_sec)}` : ""}
                   </div>
                   <div style={{ color: "var(--fg-muted)" }}>

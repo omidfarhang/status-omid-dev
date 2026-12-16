@@ -357,18 +357,28 @@ type Result struct {
 	CreatedAt time.Time `json:"created_at,omitempty"`
 }
 
+type CheckFailureScope struct {
+	Locations     []string `json:"locations"`
+	AssignedCount int      `json:"assigned_count"`
+}
+
+func (scope *CheckFailureScope) AllLocationsDown() bool {
+	return scope != nil && scope.AssignedCount > 0 && len(scope.Locations) == scope.AssignedCount
+}
+
 // Incident is an outage window for a check.
 type Incident struct {
-	ID           int64      `json:"id"`
-	CheckID      int64      `json:"check_id"`
-	CheckName    string     `json:"check_name,omitempty"`
-	Status       string     `json:"status"`
-	Severity     string     `json:"severity"`
-	PeakSeverity string     `json:"peak_severity"`
-	OpenedAt     time.Time  `json:"opened_at"`
-	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
-	Summary      string     `json:"summary,omitempty"`
-	Description  string     `json:"description,omitempty"`
+	ID           int64              `json:"id"`
+	CheckID      int64              `json:"check_id"`
+	CheckName    string             `json:"check_name,omitempty"`
+	Status       string             `json:"status"`
+	Severity     string             `json:"severity"`
+	PeakSeverity string             `json:"peak_severity"`
+	OpenedAt     time.Time          `json:"opened_at"`
+	ResolvedAt   *time.Time         `json:"resolved_at,omitempty"`
+	Summary      string             `json:"summary,omitempty"`
+	Description  string             `json:"description,omitempty"`
+	FailureScope *CheckFailureScope `json:"failure_scope,omitempty"`
 	// DurationSec is resolved_at-opened_at, or now-opened_at when still open.
 	DurationSec int64 `json:"duration_sec,omitempty"`
 	// ConfirmingAgents are agents that reported failures during the incident window.
@@ -667,17 +677,18 @@ type PublicComponent struct {
 
 // PublicIncident is a past/open incident for the public page.
 type PublicIncident struct {
-	ID           int64            `json:"id"`
-	CheckID      int64            `json:"check_id"`
-	CheckName    string           `json:"check_name"`
-	Status       string           `json:"status"`
-	Severity     string           `json:"severity"`
-	PeakSeverity string           `json:"peak_severity"`
-	OpenedAt     time.Time        `json:"opened_at"`
-	ResolvedAt   *time.Time       `json:"resolved_at,omitempty"`
-	Summary      string           `json:"summary,omitempty"`
-	Description  string           `json:"description,omitempty"`
-	Updates      []IncidentUpdate `json:"updates"`
+	ID           int64              `json:"id"`
+	CheckID      int64              `json:"check_id"`
+	CheckName    string             `json:"check_name"`
+	Status       string             `json:"status"`
+	Severity     string             `json:"severity"`
+	PeakSeverity string             `json:"peak_severity"`
+	OpenedAt     time.Time          `json:"opened_at"`
+	ResolvedAt   *time.Time         `json:"resolved_at,omitempty"`
+	Summary      string             `json:"summary,omitempty"`
+	Description  string             `json:"description,omitempty"`
+	FailureScope *CheckFailureScope `json:"failure_scope,omitempty"`
+	Updates      []IncidentUpdate   `json:"updates"`
 }
 
 // PublicStatusViewSettings is the visitor-facing subset of admin settings.

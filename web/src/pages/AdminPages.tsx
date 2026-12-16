@@ -20,13 +20,13 @@ import {
   ADMIN_STATS_WINDOWS,
   CHECK_LIST_WINDOWS,
   api,
-  displayedIncidentSeverity,
   type Check,
   type Overview,
 } from "@/lib/api";
+import { incidentTitle } from "@/lib/incidentTitle";
 
 export function OverviewPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [histWindow, setHistWindow] = useState("7d");
   const [stripWindow, setStripWindow] = useState<string>("60m");
   const [data, setData] = useState<Overview | null>(null);
@@ -130,10 +130,10 @@ export function OverviewPage() {
                   style={{ borderColor: "var(--border)" }}
                 >
                   <Link to={`/admin/incidents/${inc.id}`} className="font-medium hover:underline">
-                    {inc.check_name || t("common.check", { id: inc.check_id })}
+                    {incidentTitle(inc, t, i18n.language)}
                   </Link>
                   <span className="mx-1.5" style={{ color: "var(--fg-muted)" }}>
-                    · {t(`incidentSeverity.${displayedIncidentSeverity(inc)}`)} · {t(inc.status === "resolved" ? "public.incidentResolved" : "public.incidentOpen")}
+                    · {t(inc.status === "resolved" ? "public.incidentResolved" : "public.incidentOpen")}
                   </span>
                   <div className="text-xs" style={{ color: "var(--fg-muted)" }}>
                     {new Date(inc.opened_at).toLocaleString()}

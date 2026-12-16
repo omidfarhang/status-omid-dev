@@ -79,7 +79,7 @@ Motion signals presence and hierarchy. Menus, confirmations, the assignment dial
 - History strips stay full-width. A shared legend explains each color; segments show localized details on hover, tap, or focus. Each strip has one tab stop, with arrow keys moving between segments.
 - Locations summarize the checks shown for the selected group. Use Major outage when all are down, Partial outage when some are down, and Degraded for warnings. When no problems are confirmed, use No data if every result is missing or stale, and Limited monitoring data if only some results are missing or stale. Expand a location to see its checks and strips.
 - Keep the last successful public snapshot visible when a refresh fails. Show when it was generated and flag delayed status or event updates where visitors look for them.
-- Lead active incidents with the service and latest update. Link the service name to the public incident timeline.
+- Lead active incidents with the service, the confirmed failing locations, and the latest update. Use “all monitored locations” when every assignee confirms failure. Link the incident title to the public incident timeline.
 - History events use labeled, tinted type badges: red with a warning triangle for incidents, muted purple with a wrench for maintenance. Stage icons sit next to their text labels: investigating follows incident severity, monitoring uses amber, resolved and completed use green, and scheduled or active maintenance stays muted.
 
 ### Forms & lists

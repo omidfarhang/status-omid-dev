@@ -1378,7 +1378,7 @@ func (s *Store) publicIncidents(ctx context.Context, checkIDs []int64, rangeStar
 			WHERE i.check_id IN (%s)
 			  AND (i.status = 'open' OR (i.opened_at < ? AND i.resolved_at >= ?))
 		)
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description
+		SELECT `+incidentColumns+`
 		FROM visible i JOIN checks c ON c.id = i.check_id
 		WHERE i.position <= 50
 		ORDER BY COALESCE(i.resolved_at, i.opened_at) DESC, i.id DESC
@@ -1426,6 +1426,7 @@ func (s *Store) publicIncidentDetail(ctx context.Context, inc models.Incident) (
 		ResolvedAt:   inc.ResolvedAt,
 		Summary:      inc.Summary,
 		Description:  inc.Description,
+		FailureScope: inc.FailureScope,
 		Updates:      updates,
 	}, nil
 }

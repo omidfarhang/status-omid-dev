@@ -7,6 +7,7 @@ import { FilterBar, FilterSelect } from "@/components/FilterBar";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import { api, displayedIncidentSeverity, type Agent, type Check, type Incident, type IncidentDetail } from "@/lib/api";
+import { incidentTitle } from "@/lib/incidentTitle";
 
 function formatDuration(sec?: number): string {
   if (sec == null || sec < 0) return "—";
@@ -18,7 +19,7 @@ function formatDuration(sec?: number): string {
 }
 
 export function IncidentsListPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [status, setStatus] = useState("");
   const [checkId, setCheckId] = useState("");
   const [agentId, setAgentId] = useState("");
@@ -135,7 +136,7 @@ export function IncidentsListPage() {
           <table className="ui-table min-w-[720px]">
             <thead>
               <tr>
-                <th className="px-4 py-3 font-medium">Check</th>
+                <th className="px-4 py-3 font-medium">{t("public.incident")}</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">{t("incidentSeverity.label")}</th>
                 <th className="px-4 py-3 font-medium">Opened</th>
@@ -148,7 +149,7 @@ export function IncidentsListPage() {
                 <tr key={inc.id} className="border-t" style={{ borderColor: "var(--border)" }}>
                   <td className="px-4 py-3">
                     <Link to={`/admin/incidents/${inc.id}`} className="font-medium hover:underline">
-                      {inc.check_name || `Check #${inc.check_id}`}
+                      {incidentTitle(inc, t, i18n.language)}
                     </Link>
                   </td>
                   <td className="px-4 py-3">{inc.status}</td>
@@ -189,7 +190,7 @@ export function IncidentDetailPage() {
 
 function IncidentDetailView({ incidentId }: { incidentId: number }) {
   const confirmAction = useConfirm();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [detail, setDetail] = useState<IncidentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -332,8 +333,8 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Incident #${detail.id}`}
-        subtitle={`${detail.check_name || `Check #${detail.check_id}`} · ${detail.status} · ${t(`incidentSeverity.${displayedIncidentSeverity(detail)}`)}`}
+        title={incidentTitle(detail, t, i18n.language)}
+        subtitle={t(detail.status === "resolved" ? "public.incidentResolved" : "public.incidentOpen")}
         crumbs={[
           { label: t("nav.incidents"), to: "/admin/incidents" },
           { label: t("breadcrumb.incident", { id: detail.id }) },

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -229,6 +230,7 @@ func (s *Store) SetCheckState(ctx context.Context, checkID int64, state string) 
 // AssignmentAgentState is one assignee's online + streak + last message for rollup.
 type AssignmentAgentState struct {
 	AgentID     int64
+	Name        string
 	Online      bool
 	Fail        int
 	Succ        int
@@ -238,7 +240,7 @@ type AssignmentAgentState struct {
 // AssignmentAgentStates returns online flags for assignees.
 func (s *Store) AssignmentAgentStates(ctx context.Context, checkID int64) ([]AssignmentAgentState, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT a.id, a.online,
+		SELECT a.id, a.name, a.online,
 		       COALESCE(r.consecutive_failures, 0),
 		       COALESCE(r.consecutive_successes, 0),
 		       COALESCE(r.last_message, '')
@@ -256,12 +258,12 @@ func (s *Store) AssignmentAgentStates(ctx context.Context, checkID int64) ([]Ass
 	for rows.Next() {
 		var id int64
 		var online, fail, succ int
-		var msg string
-		if err := rows.Scan(&id, &online, &fail, &succ, &msg); err != nil {
+		var name, msg string
+		if err := rows.Scan(&id, &name, &online, &fail, &succ, &msg); err != nil {
 			return nil, err
 		}
 		out = append(out, AssignmentAgentState{
-			AgentID: id, Online: online == 1, Fail: fail, Succ: succ, LastMessage: msg,
+			AgentID: id, Name: name, Online: online == 1, Fail: fail, Succ: succ, LastMessage: msg,
 		})
 	}
 	return out, rows.Err()
@@ -319,23 +321,20 @@ func (s *Store) ResolveOpenIncident(ctx context.Context, checkID int64, at time.
 	return s.GetIncident(ctx, id)
 }
 
-// GetIncident returns an incident by id.
-func (s *Store) GetIncident(ctx context.Context, id int64) (*models.Incident, error) {
+const incidentColumns = `i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description,
+	CASE WHEN i.status = 'resolved' THEN i.peak_failure_scope ELSE i.failure_scope END`
+
+func scanIncident(row interface{ Scan(...any) error }) (*models.Incident, error) {
 	var inc models.Incident
-	var opened, resolved sql.NullString
-	var summary sql.NullString
-	var checkName sql.NullString
-	err := s.DB.QueryRowContext(ctx, `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description
-		FROM incidents i
-		LEFT JOIN checks c ON c.id = i.check_id
-		WHERE i.id = ?
-	`, id).Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary, &inc.Severity, &inc.PeakSeverity, &inc.Description)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
+	var opened, resolved, summary, checkName sql.NullString
+	var scope string
+	if err := row.Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary, &inc.Severity, &inc.PeakSeverity, &inc.Description, &scope); err != nil {
 		return nil, err
+	}
+	if scope != "" {
+		if err := json.Unmarshal([]byte(scope), &inc.FailureScope); err != nil {
+			return nil, fmt.Errorf("decode incident %d failure scope: %w", inc.ID, err)
+		}
 	}
 	if checkName.Valid {
 		inc.CheckName = checkName.String
@@ -356,13 +355,27 @@ func (s *Store) GetIncident(ctx context.Context, id int64) (*models.Incident, er
 	return &inc, nil
 }
 
+// GetIncident returns an incident by id.
+func (s *Store) GetIncident(ctx context.Context, id int64) (*models.Incident, error) {
+	inc, err := scanIncident(s.DB.QueryRowContext(ctx, `
+		SELECT `+incidentColumns+`
+		FROM incidents i
+		LEFT JOIN checks c ON c.id = i.check_id
+		WHERE i.id = ?
+	`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return inc, err
+}
+
 // ListIncidentsForCheck returns recent incidents for a check.
 func (s *Store) ListIncidentsForCheck(ctx context.Context, checkID int64, limit int) ([]models.Incident, error) {
 	if limit <= 0 {
 		limit = 20
 	}
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description
+		SELECT `+incidentColumns+`
 		FROM incidents i
 		LEFT JOIN checks c ON c.id = i.check_id
 		WHERE i.check_id = ?
@@ -382,7 +395,7 @@ func (s *Store) ListRecentIncidents(ctx context.Context, limit int) ([]models.In
 		limit = 10
 	}
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description
+		SELECT `+incidentColumns+`
 		FROM incidents i
 		LEFT JOIN checks c ON c.id = i.check_id
 		ORDER BY i.opened_at DESC
@@ -398,28 +411,11 @@ func (s *Store) ListRecentIncidents(ctx context.Context, limit int) ([]models.In
 func scanIncidents(rows *sql.Rows) ([]models.Incident, error) {
 	var out []models.Incident
 	for rows.Next() {
-		var inc models.Incident
-		var opened, resolved, summary, checkName sql.NullString
-		if err := rows.Scan(&inc.ID, &inc.CheckID, &checkName, &inc.Status, &opened, &resolved, &summary, &inc.Severity, &inc.PeakSeverity, &inc.Description); err != nil {
-			return nil, err
-		}
-		if checkName.Valid {
-			inc.CheckName = checkName.String
-		}
-		ot, err := parseTime(opened.String)
+		inc, err := scanIncident(rows)
 		if err != nil {
 			return nil, err
 		}
-		inc.OpenedAt = ot
-		rt, err := nullTime(resolved)
-		if err != nil {
-			return nil, err
-		}
-		inc.ResolvedAt = rt
-		if summary.Valid {
-			inc.Summary = summary.String
-		}
-		out = append(out, inc)
+		out = append(out, *inc)
 	}
 	return out, rows.Err()
 }

@@ -28,11 +28,12 @@ func (d *Dispatcher) now() time.Time {
 
 // Event is a trigger to evaluate against rules.
 type Event struct {
-	Trigger    string
-	Check      models.Check
-	IncidentID int64
-	Summary    string
-	Message    string
+	Trigger      string
+	Check        models.Check
+	IncidentID   int64
+	Summary      string
+	Message      string
+	FailureScope *models.CheckFailureScope
 }
 
 // Notify evaluates enabled rules for the event and attempts delivery.
@@ -152,10 +153,7 @@ func formatMessage(ev Event) Message {
 		summary = ev.Message
 	}
 	subject := fmt.Sprintf("[%s] %s — %s", strings.ToUpper(ev.Trigger), checkName, summary)
-	text := fmt.Sprintf("Trigger: %s\nCheck: %s (id=%d)\n%s\n", ev.Trigger, checkName, ev.Check.ID, summary)
-	if ev.IncidentID > 0 {
-		text += fmt.Sprintf("Incident: %d\n", ev.IncidentID)
-	}
+	text := fmt.Sprintf("Trigger: %s\nCheck: %s (id=%d)\n", ev.Trigger, checkName, ev.Check.ID)
 	payload := map[string]any{
 		"trigger":     ev.Trigger,
 		"check_id":    ev.Check.ID,
@@ -163,8 +161,24 @@ func formatMessage(ev Event) Message {
 		"summary":     summary,
 		"message":     ev.Message,
 		"incident_id": ev.IncidentID,
-		"text":        subject,
 	}
+	if scope := ev.FailureScope; scope != nil && len(scope.Locations) > 0 {
+		names := strings.Join(scope.Locations, ", ")
+		impact := "Down in " + names
+		if ev.Trigger == models.TriggerRecovery {
+			impact = "Still down in " + names
+		} else if scope.AllLocationsDown() && scope.AssignedCount > 1 {
+			impact = "Down at all monitored locations"
+		}
+		subject = fmt.Sprintf("[%s] %s — %s", strings.ToUpper(ev.Trigger), checkName, impact)
+		text += fmt.Sprintf("Failing locations (%d of %d assigned): %s\n", len(scope.Locations), scope.AssignedCount, names)
+		payload["failure_scope"] = scope
+	}
+	text += summary + "\n"
+	if ev.IncidentID > 0 {
+		text += fmt.Sprintf("Incident: %d\n", ev.IncidentID)
+	}
+	payload["text"] = subject
 	return Message{
 		Subject:    subject,
 		Text:       text,

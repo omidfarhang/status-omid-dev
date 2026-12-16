@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { AssignmentBulkModal } from "@/components/AssignmentBulkModal";
 import { BrandAssetField } from "@/components/BrandAssetField";
+import { FormField } from "@/components/FormField";
 import { LiveBadge } from "@/components/LiveBadge";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
@@ -521,10 +522,12 @@ function toInput(form: FormState): AgentInput {
 
 function AgentForm({
   initial,
+  nameOnly = false,
   submitLabel,
   onSubmit,
 }: {
   initial: FormState;
+  nameOnly?: boolean;
   submitLabel: string;
   onSubmit: (input: AgentInput) => Promise<void>;
 }) {
@@ -572,16 +575,17 @@ function AgentForm({
         <h2 className="text-base font-semibold">
           {t("agents.form.identity")}
         </h2>
-        <label className="block text-sm">
-          {t("agents.form.name")}
-          <input
-            className={field}
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            required
-          />
-        </label>
-        <label className="block text-sm">
+        <FormField label={t("agents.form.name")} required>
+          {(control) => (
+            <input
+              {...control}
+              className={field}
+              value={form.name}
+              onChange={(event) => setForm({ ...form, name: event.target.value })}
+            />
+          )}
+        </FormField>
+        {!nameOnly && <label className="block text-sm">
           {t("agents.form.labels")}
           <input
             className={field}
@@ -589,10 +593,10 @@ function AgentForm({
             onChange={(e) => setForm({ ...form, labels_json: e.target.value })}
             placeholder='{"region":"eu"}'
           />
-        </label>
+        </label>}
       </section>
 
-      <section
+      {!nameOnly && <section
         className="space-y-4 rounded-2xl border p-6"
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
       >
@@ -705,11 +709,11 @@ function AgentForm({
             </span>
           </label>
         ) : null}
-      </section>
+      </section>}
 
       <button
         type="submit"
-        disabled={saving}
+        disabled={saving || !form.name.trim()}
         className="rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
         style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
       >
@@ -1160,7 +1164,7 @@ export function AgentEditPage() {
     <div className="space-y-6">
       <PageHeader
         title={t("agents.editTitle")}
-        subtitle={t("agents.editSubtitle")}
+        subtitle={t(isLocal ? "agents.editLocalSubtitle" : "agents.editSubtitle")}
         crumbs={[
           { label: t("nav.agents"), to: "/admin/agents" },
           {
@@ -1173,9 +1177,10 @@ export function AgentEditPage() {
       {error ? <Feedback kind="error">{error}</Feedback> : null}
       {!initial && !error ? (
         <Feedback kind="loading">{t("agents.loading")}</Feedback>
-      ) : initial && !isLocal ? (
+      ) : initial ? (
         <AgentForm
           initial={initial}
+          nameOnly={isLocal}
           submitLabel={t("agents.form.save")}
           onSubmit={async (input) => {
             await api.updateAgent(id, input);
@@ -1417,7 +1422,7 @@ export function AgentDetailPage() {
                     className="rounded-md border px-3 py-2 text-sm"
                     style={{ borderColor: "var(--border)" }}
                   >
-                    {isLocal ? t("agents.health.settings") : t("agents.detail.edit")}
+                    {t("agents.detail.edit")}
                   </Link>
                   {agent.outdated ? (
                     <button

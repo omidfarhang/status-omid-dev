@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -86,7 +87,7 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 	listArgs := []any{}
 	where, listArgs = f.incidentsWhere(listArgs)
 	q := `
-		SELECT i.id, i.check_id, c.name, i.status, i.opened_at, i.resolved_at, i.summary, i.severity, i.peak_severity, i.description
+		SELECT ` + incidentColumns + `
 		` + from + where + ` ORDER BY i.opened_at DESC`
 	q, listArgs = appendLimitOffset(q, listArgs, f.Limit, f.Offset)
 
@@ -281,11 +282,12 @@ func (s *Store) GetOpenIncidentID(ctx context.Context, checkID int64) (int64, er
 }
 
 type CheckEvaluation struct {
-	State    string
-	Severity string
-	Summary  string
-	Recover  bool
-	At       time.Time
+	State        string
+	Severity     string
+	Summary      string
+	Recover      bool
+	At           time.Time
+	FailureScope *models.CheckFailureScope
 }
 
 // ApplyCheckEvaluation saves state and incident history together. The check row
@@ -308,11 +310,20 @@ func (s *Store) ApplyCheckEvaluation(ctx context.Context, checkID int64, evaluat
 		return 0, false, tx.Commit()
 	}
 
-	var previous, openedAt string
+	var scope string
+	if evaluation.FailureScope != nil && evaluation.Severity != "" {
+		encoded, marshalErr := json.Marshal(evaluation.FailureScope)
+		if marshalErr != nil {
+			return 0, false, marshalErr
+		}
+		scope = string(encoded)
+	}
+
+	var previous, openedAt, previousScope string
 	err = tx.QueryRowContext(ctx, `
-		SELECT id, severity, opened_at FROM incidents WHERE check_id = ? AND status = ?
+		SELECT id, severity, opened_at, failure_scope FROM incidents WHERE check_id = ? AND status = ?
 		ORDER BY id DESC LIMIT 1
-	`, checkID, models.IncidentOpen).Scan(&incidentID, &previous, &openedAt)
+	`, checkID, models.IncidentOpen).Scan(&incidentID, &previous, &openedAt, &previousScope)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, false, err
 	}
@@ -322,9 +333,9 @@ func (s *Store) ApplyCheckEvaluation(ctx context.Context, checkID int64, evaluat
 	switch {
 	case incidentID == 0 && enabled && evaluation.Severity != "":
 		incidentID, err = tx.ExecInsertID(ctx, `
-			INSERT INTO incidents (check_id, status, opened_at, summary, severity, peak_severity)
-			VALUES (?, ?, ?, ?, ?, ?)
-		`, checkID, models.IncidentOpen, formatTime(evaluation.At), evaluation.Summary, evaluation.Severity, evaluation.Severity)
+			INSERT INTO incidents (check_id, status, opened_at, summary, severity, peak_severity, failure_scope, peak_failure_scope)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`, checkID, models.IncidentOpen, formatTime(evaluation.At), evaluation.Summary, evaluation.Severity, evaluation.Severity, scope, scope)
 		opened = true
 		updateStatus, message, updateSeverity = models.IncidentUpdateInvestigating, evaluation.Summary, evaluation.Severity
 	case incidentID != 0 && evaluation.Recover:
@@ -339,12 +350,17 @@ func (s *Store) ApplyCheckEvaluation(ctx context.Context, checkID int64, evaluat
 		_, err = tx.ExecContext(ctx, `UPDATE incidents SET status = ?, resolved_at = ? WHERE id = ?`,
 			models.IncidentResolved, formatTime(resolvedAt), incidentID)
 		updateStatus = models.IncidentUpdateResolved
-	case incidentID != 0 && evaluation.Severity != "" && evaluation.Severity != previous:
+	case incidentID != 0 && evaluation.Severity != "" && (evaluation.Severity != previous || scope != previousScope):
 		_, err = tx.ExecContext(ctx, `
-			UPDATE incidents SET severity = ?, peak_severity = CASE WHEN ? = 'major' THEN 'major' ELSE peak_severity END
+			UPDATE incidents
+			SET severity = ?, failure_scope = ?,
+			    peak_failure_scope = CASE WHEN ? = 'major' OR peak_severity = ? THEN ? ELSE peak_failure_scope END,
+			    peak_severity = CASE WHEN ? = 'major' THEN 'major' ELSE peak_severity END
 			WHERE id = ?
-		`, evaluation.Severity, evaluation.Severity, incidentID)
-		updateStatus, updateSeverity = models.IncidentUpdateMonitoring, evaluation.Severity
+		`, evaluation.Severity, scope, evaluation.Severity, evaluation.Severity, scope, evaluation.Severity, incidentID)
+		if evaluation.Severity != previous {
+			updateStatus, updateSeverity = models.IncidentUpdateMonitoring, evaluation.Severity
+		}
 	default:
 		err = nil
 	}

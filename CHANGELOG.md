@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Rename the built-in Local agent to identify its location in status pages, incidents, and alerts.
+
+### Changed
+
+- Name the confirmed failing locations in incident titles and check alerts, and say when all monitored locations are down.
+
 ## [1.7.2] - 2026-12-16
 
 ### Added

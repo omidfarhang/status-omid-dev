@@ -7,6 +7,7 @@ import { Pagination } from "@/components/Pagination";
 import { ThemeCycleButton } from "@/components/ThemeCycleButton";
 import { IconChecks, IconClock, IconIncidents, IconMaintenance, IconMonitor } from "@/components/icons";
 import { api, displayedIncidentSeverity, type PublicHistory, type PublicIncident, type PublicMaintenanceWindow } from "@/lib/api";
+import { incidentTitle } from "@/lib/incidentTitle";
 import { useBranding, useDocumentTitle, useFavicon } from "@/lib/branding";
 import { startPublicPolling } from "@/lib/publicPolling";
 import { cycleTheme, loadStoredTheme, type Theme } from "@/lib/theme";
@@ -105,7 +106,7 @@ export function ActiveIncident({ incident, slug }: { incident: PublicIncident; s
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 className="font-medium">
           <Link to={publicIncidentPath(incident.id, slug)} className={linkClass} style={linkStyle}>
-            {incident.check_name || t("common.check", { id: incident.check_id })}
+            {incidentTitle(incident, t, i18n.language)}
           </Link>
         </h3>
         <span className={eventBadgeClass} style={eventBadgeStyle(severity === "minor" ? "warn" : "danger")}>
@@ -141,9 +142,11 @@ export function IncidentBlock({ incident, historical = false, permalink }: { inc
               <IconIncidents size={12} /> {t("public.incident")}
             </span>
           ) : null}
-          <h3 className="font-medium">{permalink
-            ? <Link to={permalink} className={linkClass} style={linkStyle}>{incident.check_name || t("common.check", { id: incident.check_id })}</Link>
-            : incident.check_name || t("common.check", { id: incident.check_id })}</h3>
+          {permalink ? (
+            <h3 className="font-medium">
+              <Link to={permalink} className={linkClass} style={linkStyle}>{incidentTitle(incident, t, i18n.language)}</Link>
+            </h3>
+          ) : null}
         </div>
         <span className="inline-flex items-center gap-1 text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
           {isOpen ? <IconIncidents size={14} style={{ color: severity === "minor" ? "var(--warn)" : "var(--danger)" }} />
@@ -271,10 +274,10 @@ export function PublicIncidentPage() {
 }
 
 function PublicIncidentDetail({ slug, id }: { slug?: string; id: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [data, setData] = useState<Awaited<ReturnType<typeof api.publicIncident>>>();
   const [error, setError] = useState(false);
-  const title = t("public.incident");
+  const title = data ? incidentTitle(data.incident, t, i18n.language) : t("public.incident");
   useFavicon(data?.favicon_url);
   useDocumentTitle(data?.title ? `${title} · ${data.title}` : title);
   useEffect(() => startPublicPolling(async (isCurrent) => {
@@ -290,12 +293,12 @@ function PublicIncidentDetail({ slug, id }: { slug?: string; id: string }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-8 sm:px-6 sm:py-12">
       <PublicStatusHeader page={data} title={title} />
-      <nav aria-label={title} className="mb-6 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+      <nav aria-label={t("public.incident")} className="mb-6 flex flex-wrap gap-x-4 gap-y-2 text-sm">
         <Link to={publicStatusPath(slug)} className={linkClass} style={linkStyle}>{t("public.backToStatus")}</Link>
         <Link to={publicHistoryPath(slug)} className={linkClass} style={linkStyle}>{t("public.viewFullHistory")}</Link>
       </nav>
       {data ? (
-        <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-5" aria-label={title}>
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-5" aria-label={t("public.incident")}>
           <IncidentBlock incident={data.incident} />
         </section>
       ) : <Feedback kind={error ? "error" : "loading"}>{t(error ? "public.incidentUnavailable" : "loading")}</Feedback>}

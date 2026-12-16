@@ -253,6 +253,7 @@
     "viewAgent": "مشاهده ایجنت",
     "editTitle": "ویرایش ایجنت",
     "editSubtitle": "نام، برچسب‌ها، آدرس پروب و جهت کنترل را به‌روز کنید.",
+    "editLocalSubtitle": "نامی برای این مکان انتخاب کنید تا در صفحات وضعیت، رخدادها و هشدارها نمایش داده شود.",
     "addTitle": "افزودن ایجنت",
     "addSubtitle": "یک ایجنت راه دور بسازید و توکن ثبت‌نام یک‌بارمصرف بگیرید.",
     "status": {
@@ -373,6 +374,12 @@
     "label": "شدت",
     "minor": "جزئی",
     "major": "عمده"
+  },
+  "incidentTitle": {
+    "allLocations": "{{name}} — قطعی در همهٔ مکان‌های پایش",
+    "namedLocations": "{{name}} — قطعی در {{locations}}",
+    "minor": "{{name}} — قطعی جزئی",
+    "major": "{{name}} — قطعی گسترده"
   },
   "checks": {
     "incidentLogging": "ثبت رخدادها",

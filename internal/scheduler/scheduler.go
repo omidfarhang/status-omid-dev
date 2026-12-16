@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -178,7 +179,10 @@ func (e *Engine) applyEvaluation(ctx context.Context, check *models.Check, evalu
 		return err
 	}
 
-	event := alerts.Event{Check: *check, IncidentID: id, Summary: evaluation.Summary, Message: evaluation.Summary}
+	event := alerts.Event{
+		Check: *check, IncidentID: id, Summary: evaluation.Summary, Message: evaluation.Summary,
+		FailureScope: evaluation.FailureScope,
+	}
 	event.Check.State = evaluation.State
 	if evaluation.Severity == models.IncidentMinor && opened {
 		event.Trigger = models.TriggerMinor
@@ -220,7 +224,7 @@ func (e *Engine) rollupState(ctx context.Context, check *models.Check) (store.Ch
 	}
 
 	onlineAssignees := 0
-	downAssignees := 0
+	failureScope := &models.CheckFailureScope{AssignedCount: len(assignees), Locations: []string{}}
 	anySuccess := false
 	anyWarn := false
 	failedOffline := false
@@ -233,7 +237,7 @@ func (e *Engine) rollupState(ctx context.Context, check *models.Check) (store.Ch
 		}
 		onlineAssignees++
 		if a.Fail >= check.FailThreshold {
-			downAssignees++
+			failureScope.Locations = append(failureScope.Locations, a.Name)
 			if failureMessage == "" {
 				failureMessage = a.LastMessage
 			}
@@ -249,16 +253,18 @@ func (e *Engine) rollupState(ctx context.Context, check *models.Check) (store.Ch
 	if onlineAssignees == 0 {
 		return store.CheckEvaluation{State: models.StateUnknown}, nil
 	}
-	if downAssignees == onlineAssignees {
+	slices.Sort(failureScope.Locations)
+	if len(failureScope.Locations) == onlineAssignees {
 		if failureMessage == "" {
 			failureMessage = fmt.Sprintf("Check %q is down", check.Name)
 		}
-		return store.CheckEvaluation{State: models.StateDown, Severity: models.IncidentMajor, Summary: failureMessage}, nil
+		return store.CheckEvaluation{State: models.StateDown, Severity: models.IncidentMajor, Summary: failureMessage, FailureScope: failureScope}, nil
 	}
-	if downAssignees > 0 {
+	if len(failureScope.Locations) > 0 {
 		evaluation := store.CheckEvaluation{State: models.StateWarn}
 		if anySuccess {
 			evaluation.Severity = models.IncidentMinor
+			evaluation.FailureScope = failureScope
 			evaluation.Summary = failureMessage
 			if evaluation.Summary == "" {
 				evaluation.Summary = fmt.Sprintf("Check %q failed in some locations", check.Name)
