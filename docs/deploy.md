@@ -462,6 +462,8 @@ docker compose up -d
 
 Files: [`deploy/agent/docker-compose.yml`](../deploy/agent/docker-compose.yml), [`deploy/agent/.env.example`](../deploy/agent/.env.example). Caps include `NET_RAW` for ICMP. Uncomment ports for main→agent control and/or the optional status page.
 
+Both the repository template and the Compose file downloaded from Admin include an optional mount for [Host DNS servers](#host-dns-servers).
+
 If you move an existing agent stack to this directory, carry over its current environment values and any Compose customizations. Use `docker compose ls` to find its project name and set `COMPOSE_PROJECT_NAME` in the new `.env` to that name (typically `deploy` for the old layout). This keeps the stack attached to its existing named volume.
 
 ### Binary + systemd
@@ -495,7 +497,22 @@ If your Compose deployment used health environment variables, copy those setting
 
 On a Docker Compose network, the default DNS probe may report Docker’s DNS forwarder at `127.0.0.11`. When Docker publishes the upstream addresses in the `# ExtServers:` line of the container’s `/etc/resolv.conf`, the health page lists those addresses separately. The probe still tests DNS through the forwarder. To probe a particular upstream server directly, set its address in **Health settings → DNS resolver**.
 
-Update main before updating agents to a build with host DNS reporting. On a native agent host using `systemd-resolved`, the health page lists **Host DNS servers** from `/run/systemd/resolve/resolv.conf` when available. For a container, you can opt in by mounting that host file at `/run/status-host-resolv.conf` read-only (Docker Run: `--mount type=bind,source=/run/systemd/resolve/resolv.conf,target=/run/status-host-resolv.conf,readonly`). Add the mount only on hosts where the source file exists. The host list is for reference and does not change how the health probe resolves names.
+#### Host DNS servers
+
+With main and the agent on v1.7.2 or later, Agent Health can show **Host DNS servers** alongside **Docker DNS forwarder** (`127.0.0.11`) and **Upstream DNS servers** (for example, the `systemd-resolved` stub at `127.0.0.53`). Update main before updating agents. The host list is for reference; the probe still uses the agent's configured resolver.
+
+1. On the agent host, confirm `/run/systemd/resolve/resolv.conf` is a readable file: `test -f /run/systemd/resolve/resolv.conf && test -r /run/systemd/resolve/resolv.conf`. If the file is absent, leave the mount disabled.
+2. Under the `agent` service's existing `volumes:` list, uncomment the line below. If you have an older Compose file, add the line and keep the existing data volume.
+
+   ```yaml
+   - /run/systemd/resolve/resolv.conf:/run/status-host-resolv.conf:ro
+   ```
+
+3. From the agent's Compose directory, run `docker compose up -d agent`. For a container named `status-agent`, verify the file is visible with `docker exec status-agent cat /run/status-host-resolv.conf`. Wait for the next health sample, then look for **Host DNS servers** in Admin → Agents → Health.
+
+With Docker Run, use `--mount type=bind,source=/run/systemd/resolve/resolv.conf,target=/run/status-host-resolv.conf,readonly`. Native agents using `systemd-resolved` read the host file directly when available.
+
+#### Gateway detection
 
 For Docker agents, set **Gateway address** in Health settings to an address reachable from the container. To find the host’s default gateways, run `ip -4 route show default` and `ip -6 route show default` on the agent host. If you leave the field blank, the default Docker deployment shows the gateway check as unavailable. A host’s link-local IPv6 gateway typically requires a native agent or host networking; the ping uses the agent’s own network namespace.
 

@@ -26,6 +26,8 @@ services:
       STATUS_LABELS: ${STATUS_LABELS:-}
     volumes:
       - agent-data:/data
+      # Uncomment for Host DNS servers if this file exists on the agent host.
+      # - /run/systemd/resolve/resolv.conf:/run/status-host-resolv.conf:ro
     cap_add:
       - NET_RAW
     # Required when using STATUS_CONTROL_LISTEN (main→agent).

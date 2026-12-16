@@ -25,6 +25,8 @@ export function agentCompose(options: AgentComposeOptions) {
 ${inbound ? '      - "127.0.0.1:8091:8091"\n' : ""}      - "127.0.0.1:8090:8090"
     volumes:
       - agent-data:/data
+      # Uncomment for Host DNS servers if this file exists on the agent host.
+      # - /run/systemd/resolve/resolv.conf:/run/status-host-resolv.conf:ro
     cap_add:
       - NET_RAW
 
