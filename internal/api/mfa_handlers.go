@@ -192,7 +192,7 @@ func (s *Server) HandleWebAuthnRegisterBegin(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	creation, session, err := wa.BeginRegistration(wu,
-		webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementPreferred),
+		webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired),
 	)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
