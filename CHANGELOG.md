@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.5] - 2026-12-26
+
 ### Added
 
 - The dashboard shows failing locations, recent probe details, offline agent coverage, and incident severity and duration. Select a count or incident bar to open the matching list.
