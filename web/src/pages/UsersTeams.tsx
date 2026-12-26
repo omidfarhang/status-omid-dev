@@ -1,4 +1,5 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Badge } from "@/components/Badge";
 import { Feedback } from "@/components/Feedback";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -13,20 +14,6 @@ import { localeMeta } from "@/i18n";
 const fieldClass = "ui-field mt-1 w-full px-3 py-2";
 
 type Ctx = { user: User; isAdmin: boolean };
-
-function Badge({ label, color }: { label: string; color: string }) {
-  return (
-    <span
-      className="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium capitalize"
-      style={{
-        color,
-        background: `color-mix(in oklab, ${color} 14%, transparent)`,
-      }}
-    >
-      {label}
-    </span>
-  );
-}
 
 function roleBadge(role: string) {
   const color = role === "admin" ? "var(--accent)" : "var(--fg-muted)";

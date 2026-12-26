@@ -4,10 +4,11 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { LiveBadge } from "@/components/LiveBadge";
+import { Badge } from "@/components/Badge";
 import { FilterBar, FilterSelect } from "@/components/FilterBar";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
-import { api, displayedIncidentSeverity, type Agent, type Check, type Incident, type IncidentDetail, type Page } from "@/lib/api";
+import { api, displayedIncidentSeverity, type Agent, type Check, type Incident, type IncidentDetail, type IncidentUpdate, type Page } from "@/lib/api";
 import { incidentTitle } from "@/lib/incidentTitle";
 
 function formatDuration(seconds: number, locale: string) {
@@ -19,6 +20,27 @@ function formatDuration(seconds: number, locale: string) {
   return units.filter(([, value], index) => value || (index === 2 && !seconds))
     .map(([unit, value]) => new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short" }).format(value))
     .join(" ");
+}
+
+function IncidentBadges({ incident, update }: { incident: Incident; update?: IncidentUpdate }) {
+  const { t } = useTranslation();
+  const severity = update?.severity ?? displayedIncidentSeverity(incident);
+  const severityColor = severity === "minor" ? "var(--warn)" : "var(--danger)";
+  const resolved = incident.status === "resolved";
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {update ? (
+        <Badge
+          label={t(`public.incidentUpdate.${update.status}`, { defaultValue: update.status })}
+          color={update.status === "resolved" ? "var(--ok)" : update.status === "monitoring" ? "var(--warn)" : severityColor}
+        />
+      ) : (
+        <Badge label={t(resolved ? "public.incidentResolved" : "public.incidentOpen")}
+          color={resolved ? "var(--ok)" : "var(--accent)"} />
+      )}
+      {(!update || update.severity) && <Badge label={t(`incidentSeverity.${severity}`)} color={severityColor} />}
+    </div>
+  );
 }
 
 function IncidentFilterSelect({ label, all, value, load, onChange }: {
@@ -183,16 +205,8 @@ export function IncidentsListPage() {
             </thead>
             <tbody>
               {results.items.map(incident => {
-                const severity = displayedIncidentSeverity(incident);
                 const update = incident.latest_update;
-                const state = (
-                  <div className="flex flex-wrap gap-x-2">
-                    <span>{t(incident.status === "resolved" ? "public.incidentResolved" : "public.incidentOpen")}</span>
-                    <span style={{ color: severity === "minor" ? "var(--warn)" : "var(--danger)" }}>
-                      {t(`incidentSeverity.${severity}`)}
-                    </span>
-                  </div>
-                );
+                const state = <IncidentBadges incident={incident} />;
                 const timing = (
                   <div className="text-[var(--fg-muted)]">
                     <div>{dateTime(incident.opened_at)} UTC</div>
@@ -200,8 +214,8 @@ export function IncidentsListPage() {
                   </div>
                 );
                 const latest = update && (
-                  <div className="wrap-anywhere">
-                    <span className="font-medium">{t(`public.incidentUpdate.${update.status}`, { defaultValue: update.status })}</span>
+                  <div className="space-y-1 wrap-anywhere">
+                    <IncidentBadges incident={incident} update={update} />
                     {update.message && <p dir="auto" className="line-clamp-2 text-[var(--fg-muted)]">{update.message}</p>}
                   </div>
                 );
@@ -327,10 +341,9 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
   const field = "ui-field mt-1 w-full px-3 py-2 text-sm";
   const description = descriptionDraft ?? detail.description ?? "";
   const mutationBusy = updateBusy || descriptionBusy;
-  const secondaryButton = "rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-50";
   const updateForm = (
     <form
-      className={editing ? "mt-3 space-y-3" : "mt-4 space-y-3 rounded-2xl border p-4"}
+      className={editing ? "mt-3 space-y-3" : "mt-4 space-y-3 rounded-xl border p-4"}
       style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
       onSubmit={(event) => {
         event.preventDefault();
@@ -367,8 +380,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
         <button
           type="submit"
           disabled={mutationBusy}
-          className="rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50"
-          style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+          className="ui-button ui-button-primary"
         >
           {t(updateBusy ? "common.saving" : editing ? "common.save" : "incidentUpdates.add")}
         </button>
@@ -376,8 +388,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
           <button
             type="button"
             disabled={mutationBusy}
-            className={secondaryButton}
-            style={{ borderColor: "var(--border)" }}
+            className="ui-button"
             onClick={() => { setEditing(null); setUpdateError(null); }}
           >
             {t("common.cancel")}
@@ -391,7 +402,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
     <div className="space-y-6">
       <PageHeader
         title={incidentTitle(detail, t, i18n.language)}
-        subtitle={t(detail.status === "resolved" ? "public.incidentResolved" : "public.incidentOpen")}
+        status={<IncidentBadges incident={detail} />}
         crumbs={[
           { label: t("nav.incidents"), to: filters ? `/admin/incidents?${filters}` : "/admin/incidents" },
           { label: t("breadcrumb.incident", { id: detail.id }) },
@@ -400,7 +411,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
 
       {error ? <Feedback kind="error">{error}</Feedback> : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={t("incidentFilters.opened")} value={new Date(detail.opened_at).toLocaleString(i18n.language)} />
         <Stat
           label={t("public.incidentResolved")}
@@ -414,7 +425,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
       </div>
 
       {detail.summary ? (
-        <p className="rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: "var(--border)" }}>
+        <p className="wrap-anywhere rounded-xl border px-4 py-3 text-sm" style={{ borderColor: "var(--border)" }}>
           {detail.summary}
         </p>
       ) : null}
@@ -427,7 +438,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
 
       {isAdmin ? (
         <form
-          className="space-y-3 rounded-2xl border p-4"
+          className="space-y-3 rounded-xl border p-4"
           style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
           onSubmit={(event) => {
             event.preventDefault();
@@ -456,8 +467,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
             <button
               type="submit"
               disabled={mutationBusy || description.trim() === (detail.description ?? "")}
-              className="rounded-md px-3 py-1.5 font-medium disabled:opacity-50"
-              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+              className="ui-button ui-button-primary"
             >
               {t(descriptionBusy ? "incidentDescription.saving" : "incidentDescription.save")}
             </button>
@@ -482,29 +492,24 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
             {t("incidentUpdates.empty")}
           </p>
         ) : (
-          <ol className="mt-3 space-y-3">
+          <ol className="mt-3 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]">
             {detail.updates.map((u) => (
               <li
                 key={u.id}
-                className="rounded-xl border px-4 py-3 text-sm"
-                style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
+                className="px-4 py-3 text-sm"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="font-medium">
-                      {t(`public.incidentUpdate.${u.status}`, { defaultValue: u.status })}
-                      {u.severity ? ` · ${t(`incidentSeverity.${u.severity}`)}` : ""}
-                    </div>
+                  <div className="space-y-1">
+                    <IncidentBadges incident={detail} update={u} />
                     <time dateTime={u.created_at} style={{ color: "var(--fg-muted)" }}>
-                      {new Date(u.created_at).toLocaleString()}
+                      {new Date(u.created_at).toLocaleString(i18n.language)}
                     </time>
                   </div>
                   {isAdmin && !u.automatic && editing?.id !== u.id ? (
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        className={secondaryButton}
-                        style={{ borderColor: "var(--border)" }}
+                        className="ui-button"
                         disabled={mutationBusy || editing !== null}
                         onClick={() => {
                           setUpdateError(null);
@@ -515,8 +520,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
                       </button>
                       <button
                         type="button"
-                        className={secondaryButton}
-                        style={{ borderColor: "var(--border)", color: "var(--danger)" }}
+                        className="ui-button ui-button-danger"
                         disabled={mutationBusy || editing !== null}
                         onClick={() => void onDeleteUpdate(u.id)}
                       >
@@ -526,7 +530,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
                   ) : null}
                 </div>
                 {editing?.id === u.id && isAdmin ? updateForm : u.message ? (
-                  <div dir="auto" className="mt-1 whitespace-pre-wrap break-words">{u.message}</div>
+                  <div dir="auto" className="mt-2 whitespace-pre-wrap wrap-anywhere">{u.message}</div>
                 ) : null}
               </li>
             ))}
@@ -540,7 +544,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
 }
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border p-4" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
+    <div className="min-w-0 wrap-anywhere">
       <div className="text-xs uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
         {label}
       </div>
