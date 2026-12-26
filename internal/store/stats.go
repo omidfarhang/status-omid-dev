@@ -11,7 +11,8 @@ import (
 
 // CheckStatsOpts selects history/latency range for check detail.
 type CheckStatsOpts struct {
-	Window string    // 1h|6h|24h|1d|7d|30d|90d|1y|custom
+	Window string // 1h|3h|6h|24h|1d|7d|30d|90d|1y|custom
+	End    time.Time
 	From   time.Time // used when Window is custom (or when both From and To are set)
 	To     time.Time
 }
@@ -20,6 +21,8 @@ func normalizeStatsWindow(window string) (string, time.Duration) {
 	switch window {
 	case "1h":
 		return "1h", time.Hour
+	case "3h":
+		return "3h", 3 * time.Hour
 	case "6h":
 		return "6h", 6 * time.Hour
 	case "24h":
@@ -41,7 +44,7 @@ func normalizeStatsWindow(window string) (string, time.Duration) {
 
 func statsWindowDays(window string) int {
 	switch window {
-	case "1h", "6h", "24h", "1d":
+	case "1h", "3h", "6h", "24h", "1d":
 		return 1
 	case "30d":
 		return 30
@@ -81,15 +84,14 @@ func resolveCheckStatsRange(opts CheckStatsOpts, now time.Time) (label string, s
 		return "custom", start, end, bucket, nil
 	}
 
-	label, _ = normalizeStatsWindow(opts.Window)
+	if !opts.End.IsZero() && opts.End.Before(now) {
+		now = opts.End.UTC().Add(-time.Nanosecond)
+	}
+	label, duration := normalizeStatsWindow(opts.Window)
 	switch label {
-	case "1h":
+	case "1h", "3h", "6h":
 		end = now.Truncate(time.Minute).Add(time.Minute)
-		start = end.Add(-60 * time.Minute)
-		return label, start, end, time.Minute, nil
-	case "6h":
-		end = now.Truncate(time.Minute).Add(time.Minute)
-		start = end.Add(-6 * time.Hour)
+		start = end.Add(-duration)
 		return label, start, end, time.Minute, nil
 	case "24h", "1d":
 		end = now.Truncate(time.Hour).Add(time.Hour)
@@ -182,6 +184,7 @@ func (s *Store) CheckStats(ctx context.Context, checkID int64, now time.Time, op
 		d     time.Duration
 	}{
 		{"1h", time.Hour},
+		{"3h", 3 * time.Hour},
 		{"6h", 6 * time.Hour},
 		{"24h", 24 * time.Hour},
 		{"7d", 7 * 24 * time.Hour},

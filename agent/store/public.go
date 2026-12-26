@@ -215,6 +215,8 @@ func historyBucketDuration(interval string) time.Duration {
 	switch interval {
 	case models.StatusInterval1m, models.StatusIntervalRealtime:
 		return time.Minute
+	case models.StatusInterval3m:
+		return 3 * time.Minute
 	case models.StatusInterval5m:
 		return 5 * time.Minute
 	case models.StatusInterval10m:

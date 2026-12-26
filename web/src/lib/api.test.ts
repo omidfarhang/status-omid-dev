@@ -10,6 +10,7 @@ import {
 describe("statusWindowMs", () => {
   it("maps known windows and falls back for unknown", () => {
     expect(statusWindowMs("1h")).toBe(3600_000);
+    expect(statusWindowMs("3h")).toBe(3 * 3600_000);
     expect(statusWindowMs("7d")).toBe(7 * 24 * 3600_000);
     expect(statusWindowMs("nope")).toBe(24 * 3600_000);
   });

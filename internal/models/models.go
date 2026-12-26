@@ -528,11 +528,12 @@ type CheckStats struct {
 
 // CheckDetail is check + per-agent runtime + recent results/incidents.
 type CheckDetail struct {
-	Check     Check          `json:"check"`
-	Runtimes  []CheckRuntime `json:"runtimes"`
-	Results   []Result       `json:"results"`
-	Incidents []Incident     `json:"incidents"`
-	Stats     *CheckStats    `json:"stats,omitempty"`
+	RetentionDays int            `json:"retention_days,omitempty"`
+	Check         Check          `json:"check"`
+	Runtimes      []CheckRuntime `json:"runtimes"`
+	Results       []Result       `json:"results"`
+	Incidents     []Incident     `json:"incidents"`
+	Stats         *CheckStats    `json:"stats,omitempty"`
 }
 
 // HistoryBucket is one day (or hour) of overview history.
@@ -567,6 +568,7 @@ const (
 const (
 	StatusIntervalRealtime = "realtime"
 	StatusInterval1m       = "1m"
+	StatusInterval3m       = "3m"
 	StatusInterval5m       = "5m"
 	StatusInterval10m      = "10m"
 	StatusInterval15m      = "15m"
@@ -576,6 +578,7 @@ const (
 	StatusInterval1d       = "1d"
 
 	StatusWindow1h  = "1h"
+	StatusWindow3h  = "3h"
 	StatusWindow6h  = "6h"
 	StatusWindow12h = "12h"
 	StatusWindow24h = "24h"

@@ -90,7 +90,7 @@ Rules:
 - Public layout: aggregated **component** strips first, then **locations** (each assigned agent) with per-location status and history strips (always, including a single assignee)
 - Multi-agent rollup: failing at every online location → down; failing at some locations → degraded/warn (yellow)
 - Admin controls **refresh interval** and **default + allowed** history windows. Interval settings still apply to API requests with an explicit `interval` parameter.
-- Public history picks the aggregation interval from the window: `1h` → `1m`, `6h` → `5m`, `12h` → `10m`, `24h` → `15m`, `7d` → `3h`, `30d` → `6h`, `90d` → `1d`.
+- Public history picks the aggregation interval from the window: `1h` → `1m`, `3h` → `3m`, `6h` → `5m`, `12h` → `10m`, `24h` → `15m`, `7d` → `3h`, `30d` → `6h`, `90d` → `1d`.
 - Admin-defined **groups** (optional) act as a visitor filter over which checks appear; they are not the primary visual sections
 - Visitors get a quiet toolbar: filter by group, switch between allowed windows, seek earlier/later by one window page (including `90d`), sync to URL query; history strips are full-width with no horizontal scroll
 - Defaults remain daily / 90 days / 30s refresh so existing pages stay uncluttered

@@ -12,6 +12,7 @@ func TestNormalizeStatsWindow(t *testing.T) {
 		wantDur time.Duration
 	}{
 		{"1h", "1h", time.Hour},
+		{"3h", "3h", 3 * time.Hour},
 		{"6h", "6h", 6 * time.Hour},
 		{"24h", "24h", 24 * time.Hour},
 		{"1d", "1d", 24 * time.Hour},
@@ -33,6 +34,20 @@ func TestNormalizeStatsWindow(t *testing.T) {
 	}
 	if statsWindowDays("90d") != 90 || statsWindowDays("1y") != 365 {
 		t.Fatalf("unexpected day counts")
+	}
+}
+
+func TestSeekCheckStatsRange(t *testing.T) {
+	now := time.Date(2026, 3, 15, 12, 34, 56, 0, time.UTC)
+	for _, window := range []string{"3h", "24h", "7d", "1y"} {
+		_, start, end, bucket, err := resolveCheckStatsRange(CheckStatsOpts{Window: window}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		label, previousStart, previousEnd, previousBucket, err := resolveCheckStatsRange(CheckStatsOpts{Window: window, End: start}, now)
+		if err != nil || label != window || !previousEnd.Equal(start) || previousEnd.Sub(previousStart) != end.Sub(start) || previousBucket != bucket {
+			t.Fatalf("%s: unexpected previous range %s → %s: %v", window, previousStart, previousEnd, err)
+		}
 	}
 }
 

@@ -467,7 +467,7 @@ func (s *Store) Overview(ctx context.Context) (*models.Overview, error) {
 }
 
 // GetCheckDetail assembles check detail payload.
-// Window / From+To select history/latency range (1h|6h|24h|1d|7d|30d|90d|1y|custom).
+// Window / From+To select history/latency range (1h|3h|6h|24h|1d|7d|30d|90d|1y|custom).
 func (s *Store) GetCheckDetail(ctx context.Context, id int64, opts CheckStatsOpts) (*models.CheckDetail, error) {
 	c, err := s.GetCheck(ctx, id)
 	if err != nil {

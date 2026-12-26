@@ -52,6 +52,19 @@ func TestNormalizeStatusPageSettingsGroups(t *testing.T) {
 	}
 }
 
+func TestResolvePublicHistoryThreeHours(t *testing.T) {
+	settings := models.DefaultStatusPageSettings()
+	settings.AllowedWindows = []string{"3h", "90d"}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	interval, window, start, end, err := ResolvePublicHistory(settings, "", "3h", now.Add(-3*time.Hour), now, 30)
+	if err != nil || interval != "3m" || window != "3h" || !start.Equal(now.Add(-6*time.Hour)) || !end.Equal(now.Add(-3*time.Hour)) {
+		t.Fatalf("unexpected public range: %s %s %s → %s: %v", interval, window, start, end, err)
+	}
+	if cells := emptyHistoryStrip(interval, start, end); len(cells) != 60 {
+		t.Fatalf("expected 60 cells, got %d", len(cells))
+	}
+}
+
 func TestResolvePublicHistoryClampsDisallowed(t *testing.T) {
 	settings := models.DefaultStatusPageSettings()
 	settings.AllowedIntervals = []string{models.StatusInterval1d, models.StatusInterval1h}

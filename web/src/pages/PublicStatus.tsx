@@ -1,3 +1,4 @@
+import { HistoryNavigation } from "@/components/HistoryNavigation";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -271,13 +272,6 @@ export function PublicStatusPage() {
   const showGroupFilter = groups.length > 1;
   const showWindow = windowChoices.length > 1;
   const retentionDays = data?.settings?.retention_days ?? 30;
-  const canSeekBack = useMemo(() => {
-    const endAt = end ? new Date(end) : data?.end ? new Date(data.end) : new Date();
-    const winMs = parseWindowMs(activeWindow);
-    const nextEnd = endAt.getTime() - winMs;
-    const retentionStart = Date.now() - retentionDays * 24 * 3600_000;
-    return nextEnd + winMs > retentionStart + 60_000;
-  }, [end, data?.end, activeWindow, retentionDays]);
   const activeCheckIds = useMemo(() => {
     if (!groupFilter) return null;
     const g = groups.find((x) => x.id === groupFilter);
@@ -321,27 +315,6 @@ export function PublicStatusPage() {
     setSearchParams(next, { replace: true });
   };
 
-  const seek = (dir: -1 | 0 | 1) => {
-    if (dir === 0) {
-      patchParams({ end: null });
-      return;
-    }
-    const base = end ? new Date(end) : data?.end ? new Date(data.end) : new Date();
-    const ms = parseWindowMs(activeWindow);
-    const next = new Date(base.getTime() + dir * ms);
-    if (next.getTime() >= Date.now() - 60_000) {
-      patchParams({ end: null });
-      return;
-    }
-    if (dir < 0) {
-      const retentionStart = Date.now() - retentionDays * 24 * 3600_000;
-      if (next.getTime() < retentionStart) {
-        patchParams({ end: new Date(Math.max(retentionStart + ms, next.getTime())).toISOString() });
-        return;
-      }
-    }
-    patchParams({ end: next.toISOString() });
-  };
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-8 sm:px-6 sm:py-12">
@@ -426,35 +399,13 @@ export function PublicStatusPage() {
                 ))}
               </select>
             ) : null}
-            <div className="ms-auto flex items-center gap-1">
-              <button
-                type="button"
-                className="rounded-md border px-2 py-1 text-xs disabled:opacity-40"
-                style={{ borderColor: "var(--border)" }}
-                onClick={() => seek(-1)}
-                disabled={!canSeekBack}
-              >
-                {t("public.earlier")}
-              </button>
-              <button
-                type="button"
-                className="rounded-md border px-2 py-1 text-xs disabled:opacity-40"
-                style={{ borderColor: "var(--border)" }}
-                onClick={() => seek(1)}
-                disabled={!end}
-              >
-                {t("public.later")}
-              </button>
-              <button
-                type="button"
-                className="rounded-md border px-2 py-1 text-xs disabled:opacity-40"
-                style={{ borderColor: "var(--border)" }}
-                onClick={() => seek(0)}
-                disabled={!end}
-              >
-                {t("public.live")}
-              </button>
-            </div>
+            <HistoryNavigation
+              end={end}
+              liveEnd={end ? undefined : data?.end}
+              duration={parseWindowMs(activeWindow)}
+              retentionDays={retentionDays}
+              onChange={(value) => patchParams({ end: value })}
+            />
           </div>
           {snapshot?.request !== request ? <Feedback className="mb-3" kind={error ? "error" : "loading"}>
             {t(error ? "public.previousHistory" : "loading")}

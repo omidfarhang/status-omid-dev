@@ -1077,6 +1077,8 @@ func historyBucketDuration(interval string) time.Duration {
 	switch interval {
 	case models.StatusInterval1m, models.StatusIntervalRealtime:
 		return time.Minute
+	case models.StatusInterval3m:
+		return 3 * time.Minute
 	case models.StatusInterval5m:
 		return 5 * time.Minute
 	case models.StatusInterval10m:
@@ -1175,7 +1177,7 @@ func (s *Store) buildHistoryStrips(
 
 	var bucketExpr string
 	switch interval {
-	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval5m, models.StatusInterval10m, models.StatusInterval15m:
+	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval3m, models.StatusInterval5m, models.StatusInterval10m, models.StatusInterval15m:
 		// YYYY-MM-DDTHH:MM → rebuild as RFC3339 bucket key in Go after scan.
 		bucketExpr = "substr(checked_at, 1, 16)"
 	case models.StatusInterval1h, models.StatusInterval3h, models.StatusInterval6h:
@@ -1343,7 +1345,7 @@ func normalizeBucketKey(raw, interval string) string {
 				return bucketKey(t.UTC(), interval)
 			}
 		}
-	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval5m, models.StatusInterval10m, models.StatusInterval15m:
+	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval3m, models.StatusInterval5m, models.StatusInterval10m, models.StatusInterval15m:
 		if len(raw) >= 16 {
 			t, err := time.Parse("2006-01-02T15:04", raw[:16])
 			if err == nil {

@@ -119,7 +119,7 @@ func (s *Server) HandleCreateCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleGetCheck returns check detail.
-// Query: window=1h|6h|24h|1d|7d|30d|90d|1y, or from=&to= (RFC3339) for a custom range.
+// Query: window=1h|3h|6h|24h|1d|7d|30d|90d|1y with optional end, or from=&to= (RFC3339) for a custom range.
 func (s *Server) HandleGetCheck(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDParam(r)
 	if err != nil {
@@ -127,6 +127,13 @@ func (s *Server) HandleGetCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	opts := store.CheckStatsOpts{Window: strings.TrimSpace(r.URL.Query().Get("window"))}
+	if raw := r.URL.Query().Get("end"); raw != "" {
+		opts.End, err = time.Parse(time.RFC3339, raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid end (RFC3339)")
+			return
+		}
+	}
 	if fromStr := strings.TrimSpace(r.URL.Query().Get("from")); fromStr != "" {
 		from, err := time.Parse(time.RFC3339, fromStr)
 		if err != nil {
@@ -166,6 +173,7 @@ func (s *Server) HandleGetCheck(w http.ResponseWriter, r *http.Request) {
 	if !s.requireResourceAccess(w, r, detail.Check.TeamID) {
 		return
 	}
+	detail.RetentionDays = s.Store.RetentionDays(r.Context(), s.Cfg.RetentionDays)
 	writeJSON(w, http.StatusOK, detail)
 }
 

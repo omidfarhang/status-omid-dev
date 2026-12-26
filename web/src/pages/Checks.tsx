@@ -20,12 +20,14 @@ import { CheckStateLabel } from "@/components/CheckStateLabel";
 import { FilterBar, FilterSelect } from "@/components/FilterBar";
 import { FormField } from "@/components/FormField";
 import { LiveBadge } from "@/components/LiveBadge";
+import { HistoryNavigation } from "@/components/HistoryNavigation";
 import { MiniStatusStrip } from "@/components/MiniStatusStrip";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import {
   CHECK_DETAIL_WINDOWS,
   CHECK_LIST_WINDOWS,
+  statusWindowMs,
   api,
   type Agent,
   type Check,
@@ -1996,7 +1998,8 @@ export function CheckDetailPage() {
   const highlightIncident = Number(searchParams.get("incident") || 0) || null;
   const navigate = useNavigate();
   const checkId = Number(id);
-  const [histWindow, setHistWindow] = useState("7d");
+  const [histWindow, setHistWindow] = useState("24h");
+  const [historyEnd, setHistoryEnd] = useState<string | null>(null);
   const [customActive, setCustomActive] = useState(false);
   const [customFromLocal, setCustomFromLocal] = useState(() =>
     toLocalInputValue(new Date(Date.now() - 6 * 3600_000)),
@@ -2013,13 +2016,14 @@ export function CheckDetailPage() {
   const [assignBusy, setAssignBusy] = useState(false);
   const [assignDraft, setAssignDraft] = useState<number[] | null>(null);
 
-  const rangeQuery = customActive && appliedCustom ? appliedCustom : undefined;
+  const rangeQuery = customActive && appliedCustom ? appliedCustom : { end: historyEnd ?? undefined };
   const activeWindowLabel =
     customActive && appliedCustom
       ? t("checks.detail.custom")
       : histWindow;
 
   function selectPreset(w: string) {
+    setHistoryEnd(null);
     setCustomActive(false);
     setAppliedCustom(null);
     setHistWindow(w);
@@ -2033,6 +2037,7 @@ export function CheckDetailPage() {
       return;
     }
     setError(null);
+    setHistoryEnd(null);
     setCustomActive(true);
     setAppliedCustom({ from: from.toISOString(), to: to.toISOString() });
   }
@@ -2065,7 +2070,7 @@ export function CheckDetailPage() {
       cancelled = true;
       globalThis.clearInterval(timer);
     };
-  }, [checkId, histWindow, rangeQuery?.from, rangeQuery?.to, customActive]);
+  }, [checkId, histWindow, historyEnd, appliedCustom, customActive]);
 
   async function onDelete() {
     if (!await confirmAction(t("dialogs.deleteCheck"))) return;
@@ -2134,13 +2139,10 @@ export function CheckDetailPage() {
     /* keep raw */
   }
 
-  const shortLatencyAxis =
-    histWindow === "1h" ||
-    histWindow === "6h" ||
-    histWindow === "24h" ||
-    (customActive &&
-      appliedCustom != null &&
-      new Date(appliedCustom.to).getTime() - new Date(appliedCustom.from).getTime() <= 48 * 3600_000);
+  const duration = customActive && appliedCustom
+    ? Date.parse(appliedCustom.to) - Date.parse(appliedCustom.from)
+    : statusWindowMs(histWindow);
+  const shortLatencyAxis = duration <= 48 * 3600_000;
 
   const overallLatencyData = latencyChartRows(stats?.latency ?? [], false);
   const overallLatencyBands = overallBandsFromLocations(stats?.locations ?? []);
@@ -2150,7 +2152,7 @@ export function CheckDetailPage() {
   const muted =
     check.mute_until != null && new Date(check.mute_until).getTime() > Date.now();
 
-  const activeUptime = customActive
+  const activeUptime = customActive || historyEnd
     ? (() => {
         const derived = uptimeFromHistory(stats?.history ?? []);
         return derived
@@ -2220,7 +2222,7 @@ export function CheckDetailPage() {
             type="button"
             className="rounded-xl border px-3 py-2 text-start"
             style={{
-              borderColor: !customActive && histWindow === u.window ? "var(--accent)" : "var(--border)",
+              borderColor: !customActive && !historyEnd && histWindow === u.window ? "var(--accent)" : "var(--border)",
               background: "var(--bg-elevated)",
             }}
             onClick={() => selectPreset(u.window)}
@@ -2390,6 +2392,22 @@ export function CheckDetailPage() {
             </button>
           </div>
         </div>
+        {!customActive && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" style={{ color: "var(--fg-muted)" }}>
+            {historyEnd && stats?.range_start && stats.range_end && (
+              <span>
+                {new Date(stats.range_start).toLocaleString(i18n.language)} – {new Date(stats.range_end).toLocaleString(i18n.language)}
+              </span>
+            )}
+            <HistoryNavigation
+              end={historyEnd}
+              liveEnd={stats?.range_end}
+              duration={duration}
+              retentionDays={detail.retention_days ?? 30}
+              onChange={setHistoryEnd}
+            />
+          </div>
+        )}
         {customActive ? (
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <label className="text-sm">

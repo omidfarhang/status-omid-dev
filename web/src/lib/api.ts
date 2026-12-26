@@ -306,7 +306,7 @@ export type InstanceBranding = {
 };
 
 export const STATUS_INTERVALS = ["realtime", "1m", "5m", "15m", "1h", "1d"] as const;
-export const STATUS_WINDOWS = ["1h", "6h", "12h", "24h", "7d", "30d", "90d"] as const;
+export const STATUS_WINDOWS = ["1h", "3h", "6h", "12h", "24h", "7d", "30d", "90d"] as const;
 
 /** Max lookback per history interval (mirrors server maxWindowForInterval). */
 export const STATUS_INTERVAL_MAX_WINDOW_MS: Record<string, number> = {
@@ -320,6 +320,7 @@ export const STATUS_INTERVAL_MAX_WINDOW_MS: Record<string, number> = {
 
 export const STATUS_WINDOW_MS: Record<(typeof STATUS_WINDOWS)[number], number> = {
   "1h": 3600_000,
+  "3h": 3 * 3600_000,
   "6h": 6 * 3600_000,
   "12h": 12 * 3600_000,
   "24h": 24 * 3600_000,
@@ -329,6 +330,7 @@ export const STATUS_WINDOW_MS: Record<(typeof STATUS_WINDOWS)[number], number> =
 };
 
 export function statusWindowMs(window: string): number {
+  if (window === "1y") return 365 * 24 * 3600_000;
   return STATUS_WINDOW_MS[window as keyof typeof STATUS_WINDOW_MS] ?? 24 * 3600_000;
 }
 
@@ -373,7 +375,7 @@ export function nearestWindowUnderMax(allowedWindows: string[], maxMs: number, p
 /** Admin overview history windows (longer ranges need matching retention). */
 export const ADMIN_STATS_WINDOWS = ["24h", "7d", "30d", "90d", "1y"] as const;
 /** Check detail history presets (plus custom from/to). */
-export const CHECK_DETAIL_WINDOWS = ["1h", "6h", "24h", "7d", "30d", "90d", "1y"] as const;
+export const CHECK_DETAIL_WINDOWS = ["1h", "3h", "6h", "24h", "7d", "30d", "90d", "1y"] as const;
 
 export function defaultStatusPageSettings(): StatusPageSettings {
   return {
@@ -599,6 +601,7 @@ export type CheckStats = {
 };
 
 export type CheckDetail = {
+  retention_days?: number;
   check: Check;
   runtimes: CheckRuntime[];
   results: Result[];
@@ -914,8 +917,8 @@ export const api = {
     request<Check>("/api/checks", { method: "POST", body: JSON.stringify(body) }),
   getCheck: (
     id: number,
-    window = "7d",
-    range?: { from?: string; to?: string },
+    window = "24h",
+    range?: { from?: string; to?: string; end?: string },
   ) => {
     const q = new URLSearchParams();
     if (range?.from && range?.to) {
@@ -924,6 +927,7 @@ export const api = {
       q.set("window", "custom");
     } else {
       q.set("window", window);
+      if (range?.end) q.set("end", range.end);
     }
     return request<CheckDetail>(`/api/checks/${id}?${q.toString()}`);
   },

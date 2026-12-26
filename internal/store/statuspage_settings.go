@@ -22,6 +22,7 @@ var (
 	}
 	validStatusWindows = map[string]struct{}{
 		models.StatusWindow1h:  {},
+		models.StatusWindow3h:  {},
 		models.StatusWindow6h:  {},
 		models.StatusWindow12h: {},
 		models.StatusWindow24h: {},
@@ -51,6 +52,7 @@ var (
 	}
 	statusWindowOrder = []string{
 		models.StatusWindow1h,
+		models.StatusWindow3h,
 		models.StatusWindow6h,
 		models.StatusWindow12h,
 		models.StatusWindow24h,
@@ -60,6 +62,7 @@ var (
 	}
 	publicIntervalByWindow = map[string]string{
 		models.StatusWindow1h:  models.StatusInterval1m,
+		models.StatusWindow3h:  models.StatusInterval3m,
 		models.StatusWindow6h:  models.StatusInterval5m,
 		models.StatusWindow12h: models.StatusInterval10m,
 		models.StatusWindow24h: models.StatusInterval15m,
@@ -262,7 +265,7 @@ func windowDayCount(w string) int {
 		return 30
 	case models.StatusWindow90d:
 		return 90
-	case models.StatusWindow1h, models.StatusWindow6h, models.StatusWindow12h, models.StatusWindow24h:
+	case models.StatusWindow1h, models.StatusWindow3h, models.StatusWindow6h, models.StatusWindow12h, models.StatusWindow24h:
 		return 1
 	default:
 		return 90
@@ -273,6 +276,8 @@ func parseStatusWindow(w string) (time.Duration, error) {
 	switch w {
 	case models.StatusWindow1h:
 		return time.Hour, nil
+	case models.StatusWindow3h:
+		return 3 * time.Hour, nil
 	case models.StatusWindow6h:
 		return 6 * time.Hour, nil
 	case models.StatusWindow12h:
@@ -296,6 +301,7 @@ func nearestWindowLabel(d time.Duration) string {
 		dur   time.Duration
 	}{
 		{models.StatusWindow1h, time.Hour},
+		{models.StatusWindow3h, 3 * time.Hour},
 		{models.StatusWindow6h, 6 * time.Hour},
 		{models.StatusWindow12h, 12 * time.Hour},
 		{models.StatusWindow24h, 24 * time.Hour},
