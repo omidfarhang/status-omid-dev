@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.6] - 2026-12-26
+
 ### Changed
 
 - The admin incident table and detail page use matching color badges for status, severity and update stages.
