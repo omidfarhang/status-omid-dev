@@ -82,7 +82,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/incidents` | Global timeline (paginated); filter by check/agent/state |
+| `/admin/incidents` | Live timeline, open first, 50 per page. Shareable filters for status, displayed severity, check, agent (reported failure or currently assigned), and inclusive UTC opening dates. Overview links select a specific interval. |
 | `/admin/incidents/:id` | Incident detail (timeline updates, affected check/agents, duration). Admins can edit the public description and post, edit, or delete timeline updates. |
 | Deep link | From incident → check detail with that incident **highlighted**; from check → incident route also valid (**both**) |
 

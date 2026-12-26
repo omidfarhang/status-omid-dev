@@ -382,7 +382,8 @@ type Incident struct {
 	// DurationSec is resolved_at-opened_at, or now-opened_at when still open.
 	DurationSec int64 `json:"duration_sec,omitempty"`
 	// ConfirmingAgents are agents that reported failures during the incident window.
-	ConfirmingAgents []string `json:"confirming_agents,omitempty"`
+	ConfirmingAgents []string        `json:"confirming_agents,omitempty"`
+	LatestUpdate     *IncidentUpdate `json:"latest_update,omitempty"`
 }
 
 // IncidentUpdate is a timeline row on an incident.

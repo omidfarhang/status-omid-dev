@@ -550,6 +550,7 @@ export type Incident = {
   failure_scope?: CheckFailureScope;
   duration_sec?: number;
   confirming_agents?: string[];
+  latest_update?: IncidentUpdate;
 };
 
 export type IncidentUpdate = {
@@ -996,6 +997,10 @@ export const api = {
   listIncidents: (params?: {
     opened_at?: string;
     interval?: string;
+    from?: string;
+    through?: string;
+    severity?: string;
+    agent_match?: string;
     status?: string;
     check_id?: number;
     agent_id?: number;
@@ -1004,6 +1009,12 @@ export const api = {
   }) => {
     const q = new URLSearchParams();
     if (params?.status) q.set("status", params.status);
+    q.set("open_first", "true");
+    q.set("latest_update", "true");
+    if (params?.from) q.set("from", params.from);
+    if (params?.through) q.set("through", params.through);
+    if (params?.severity) q.set("severity", params.severity);
+    if (params?.agent_id && params.agent_match) q.set("agent_match", params.agent_match);
     if (params?.opened_at && params.interval) {
       q.set("opened_at", params.opened_at);
       q.set("interval", params.interval);
@@ -1013,7 +1024,7 @@ export const api = {
     if (params?.limit != null) q.set("limit", String(params.limit));
     if (params?.offset != null) q.set("offset", String(params.offset));
     const qs = q.toString();
-    return request<Page<Incident>>(`/api/incidents${qs ? `?${qs}` : ""}`);
+    return request<Page<Incident>>(`/api/incidents?${qs}`, { signal: AbortSignal.timeout(15_000) });
   },
   getIncident: (id: number) => request<IncidentDetail>(`/api/incidents/${id}`),
   putIncidentDescription: (id: number, description: string) =>

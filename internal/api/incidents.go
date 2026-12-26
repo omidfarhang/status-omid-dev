@@ -16,7 +16,28 @@ import (
 // Optional limit/offset paginate; omit limit for the full accessible set.
 func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePageParams(r)
-	f := store.ListIncidentsFilter{Limit: limit, Offset: offset}
+	query := r.URL.Query()
+	f := store.ListIncidentsFilter{
+		Limit: limit, Offset: offset,
+		OpenFirst:    query.Get("open_first") == "true",
+		LatestUpdate: query.Get("latest_update") == "true",
+		Severity:     query.Get("severity"), AgentMatch: query.Get("agent_match"),
+	}
+	if f.Severity != "" && f.Severity != models.IncidentMinor && f.Severity != models.IncidentMajor {
+		writeError(w, http.StatusBadRequest, "invalid severity")
+		return
+	}
+	if f.AgentMatch != "" && (query.Get("agent_id") == "" || (f.AgentMatch != "assigned" && f.AgentMatch != "reported")) {
+		writeError(w, http.StatusBadRequest, "invalid agent_match")
+		return
+	}
+	from, through := query.Get("from"), query.Get("through")
+	if from != "" || through != "" {
+		if query.Get("opened_at") != "" || query.Get("interval") != "" || !parseIncidentDates(&f, from, through) {
+			writeError(w, http.StatusBadRequest, "invalid incident date range")
+			return
+		}
+	}
 	if start := r.URL.Query().Get("opened_at"); start != "" {
 		opened, err := time.Parse(time.RFC3339, start)
 		interval := map[string]time.Duration{"minute": time.Minute, "hour": time.Hour, "day": 24 * time.Hour}[r.URL.Query().Get("interval")]
@@ -80,6 +101,24 @@ func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writePage(w, list, total, limit, offset)
+}
+
+func parseIncidentDates(filter *store.ListIncidentsFilter, from, through string) bool {
+	if from != "" {
+		start, err := time.Parse(time.DateOnly, from)
+		if err != nil {
+			return false
+		}
+		filter.OpenedFrom = start
+	}
+	if through != "" {
+		end, err := time.Parse(time.DateOnly, through)
+		if err != nil || end.Before(filter.OpenedFrom) {
+			return false
+		}
+		filter.OpenedBefore = end.AddDate(0, 0, 1)
+	}
+	return true
 }
 
 // HandleGetIncident returns incident detail with timeline.

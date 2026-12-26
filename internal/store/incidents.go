@@ -17,6 +17,9 @@ type ListIncidentsFilter struct {
 	OpenedFrom, OpenedBefore time.Time
 	CheckID                  *int64
 	AgentID                  *int64
+	AgentMatch               string
+	Severity                 string
+	LatestUpdate             bool
 	Status                   string // open | resolved | empty=all
 	Limit                    int
 	Offset                   int
@@ -31,33 +34,44 @@ func (f ListIncidentsFilter) incidentsWhere(args []any) (string, []any) {
 	q := ` WHERE 1=1`
 	if !f.OpenedFrom.IsZero() {
 		q += " AND i.opened_at >= ?"
-		args = append(args, formatTime(f.OpenedFrom))
+		args = append(args, incidentTimeBoundary(f.OpenedFrom))
 	}
 	if !f.OpenedBefore.IsZero() {
 		q += " AND i.opened_at < ?"
-		args = append(args, formatTime(f.OpenedBefore))
+		args = append(args, incidentTimeBoundary(f.OpenedBefore))
 	}
 	if f.CheckID != nil {
 		q += ` AND i.check_id = ?`
 		args = append(args, *f.CheckID)
 	}
 	if f.AgentID != nil {
-		// Incidents involving this agent: assigned to the check, or reported a failure during the window.
-		q += ` AND (
-			EXISTS (
+		assigned := `EXISTS (
 				SELECT 1 FROM check_assignments ca
 				WHERE ca.check_id = i.check_id AND ca.agent_id = ?
-			)
-			OR EXISTS (
+			)`
+		reported := `EXISTS (
 				SELECT 1 FROM results r
 				WHERE r.check_id = i.check_id
 				  AND r.agent_id = ?
 				  AND r.ok = 0
 				  AND r.checked_at >= i.opened_at
-				  AND r.checked_at <= COALESCE(i.resolved_at, r.checked_at)
-			)
-		)`
-		args = append(args, *f.AgentID, *f.AgentID)
+				  AND r.checked_at <= COALESCE(i.resolved_at, ?)
+			)`
+		switch f.AgentMatch {
+		case "assigned":
+			q += " AND " + assigned
+			args = append(args, *f.AgentID)
+		case "reported":
+			q += " AND " + reported
+			args = append(args, *f.AgentID, formatTime(time.Now()))
+		default:
+			q += " AND (" + assigned + " OR " + reported + ")"
+			args = append(args, *f.AgentID, *f.AgentID, formatTime(time.Now()))
+		}
+	}
+	if f.Severity != "" {
+		q += " AND (CASE WHEN i.status = 'resolved' THEN i.peak_severity ELSE i.severity END) = ?"
+		args = append(args, f.Severity)
 	}
 	if f.Status != "" {
 		q += ` AND i.status = ?`
@@ -79,6 +93,13 @@ func (f ListIncidentsFilter) incidentsWhere(args []any) (string, []any) {
 	return q, args
 }
 
+func incidentTimeBoundary(value time.Time) string {
+	if value.Nanosecond() == 0 {
+		return strings.TrimSuffix(formatTime(value), "Z")
+	}
+	return formatTime(value)
+}
+
 // ListIncidents returns matching incidents and total count, newest first within each group.
 func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]models.Incident, int, error) {
 	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
@@ -87,16 +108,14 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 		FROM incidents i
 		LEFT JOIN checks c ON c.id = i.check_id
 	`
-	countArgs := []any{}
-	where, countArgs := f.incidentsWhere(countArgs)
+	where, countArgs := f.incidentsWhere(nil)
 	var total int
 	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) `+from+where, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
-	listArgs := []any{}
-	where, listArgs = f.incidentsWhere(listArgs)
-	order := "i.opened_at DESC"
+	listArgs := countArgs
+	order := "i.opened_at DESC, i.id DESC"
 	if f.OpenFirst {
 		order = "CASE WHEN i.status = 'resolved' THEN 1 ELSE 0 END, i.opened_at DESC, i.id DESC"
 	}
@@ -117,6 +136,11 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 	if incs == nil {
 		incs = []models.Incident{}
 	}
+	if f.LatestUpdate && len(incs) > 0 {
+		if err := s.loadLatestUpdates(ctx, incs); err != nil {
+			return nil, 0, err
+		}
+	}
 	now := time.Now().UTC()
 	agentsByInc, err := s.confirmingAgentsByIncidents(ctx, incs, now)
 	if err != nil {
@@ -131,6 +155,34 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 		incs[i].ConfirmingAgents = agents
 	}
 	return incs, total, nil
+}
+
+func (s *Store) loadLatestUpdates(ctx context.Context, incidents []models.Incident) error {
+	ids := make([]any, len(incidents))
+	byID := make(map[int64]*models.Incident, len(incidents))
+	for index := range incidents {
+		ids[index] = incidents[index].ID
+		byID[incidents[index].ID] = &incidents[index]
+	}
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT `+incidentUpdateColumns+` FROM incident_updates u
+		WHERE u.incident_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)
+		AND u.id = (SELECT latest.id FROM incident_updates latest
+			WHERE latest.incident_id = u.incident_id
+			ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
+	`, ids...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		update, err := scanIncidentUpdate(rows)
+		if err != nil {
+			return err
+		}
+		byID[update.IncidentID].LatestUpdate = &update
+	}
+	return rows.Err()
 }
 
 // GetIncidentDetail returns an incident with updates and confirming agents.

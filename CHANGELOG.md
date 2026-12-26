@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The live admin incident list shows open incidents first, affected locations and the latest update. Share links with filters for status, severity, check, agent involvement and UTC opening dates, including the current page.
+
 ## [1.7.5] - 2026-12-26
 
 ### Added
