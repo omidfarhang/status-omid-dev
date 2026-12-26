@@ -14,11 +14,13 @@ import (
 
 // ListIncidentsFilter filters the global incident list.
 type ListIncidentsFilter struct {
-	CheckID *int64
-	AgentID *int64
-	Status  string // open | resolved | empty=all
-	Limit   int
-	Offset  int
+	OpenedFrom, OpenedBefore time.Time
+	CheckID                  *int64
+	AgentID                  *int64
+	Status                   string // open | resolved | empty=all
+	Limit                    int
+	Offset                   int
+	OpenFirst                bool
 	// ApplyTeamACL restricts to incidents whose check is unowned (team_id NULL)
 	// or owned by one of TeamIDs. Used for non-admin viewers.
 	ApplyTeamACL bool
@@ -27,6 +29,14 @@ type ListIncidentsFilter struct {
 
 func (f ListIncidentsFilter) incidentsWhere(args []any) (string, []any) {
 	q := ` WHERE 1=1`
+	if !f.OpenedFrom.IsZero() {
+		q += " AND i.opened_at >= ?"
+		args = append(args, formatTime(f.OpenedFrom))
+	}
+	if !f.OpenedBefore.IsZero() {
+		q += " AND i.opened_at < ?"
+		args = append(args, formatTime(f.OpenedBefore))
+	}
 	if f.CheckID != nil {
 		q += ` AND i.check_id = ?`
 		args = append(args, *f.CheckID)
@@ -69,7 +79,7 @@ func (f ListIncidentsFilter) incidentsWhere(args []any) (string, []any) {
 	return q, args
 }
 
-// ListIncidents returns incidents matching the filter (newest first) and total count.
+// ListIncidents returns matching incidents and total count, newest first within each group.
 func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]models.Incident, int, error) {
 	f.Limit, f.Offset = NormalizePage(f.Limit, f.Offset)
 
@@ -86,9 +96,13 @@ func (s *Store) ListIncidents(ctx context.Context, f ListIncidentsFilter) ([]mod
 
 	listArgs := []any{}
 	where, listArgs = f.incidentsWhere(listArgs)
+	order := "i.opened_at DESC"
+	if f.OpenFirst {
+		order = "CASE WHEN i.status = 'resolved' THEN 1 ELSE 0 END, i.opened_at DESC, i.id DESC"
+	}
 	q := `
 		SELECT ` + incidentColumns + `
-		` + from + where + ` ORDER BY i.opened_at DESC`
+		` + from + where + ` ORDER BY ` + order
 	q, listArgs = appendLimitOffset(q, listArgs, f.Limit, f.Offset)
 
 	rows, err := s.DB.QueryContext(ctx, q, listArgs...)

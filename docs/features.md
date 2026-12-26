@@ -44,7 +44,7 @@ Features are split into **1.7.4** and **Later**. The 1.7.4 set is implemented in
 - Checks list is live-reactive (same polling cadence) with compact state pills and **limit/offset pagination** (50 per page)
 - Agents list is live-reactive (same polling cadence) for online/offline and last seen, with **limit/offset pagination** (50 per page)
 - Per-check detail: current state, overall uptime history + averaged latency (warn/down bands), per-location (agent) uptime + latency chart pairs and outcomes, incident links
-- Uptime % / history windows: **24h / 7d / 30d / 90d / 1y** on overview and check detail (longer ranges need matching result retention); checks list mini strips stay aggregated across agents
+- Overview defaults to **30d** and check details to **24h**. History groups results by minute for **1h / 3h / 6h**, by hour for **24h**, and by UTC day for **7d / 30d / 90d / 1y**. Longer ranges need matching result retention; checks list mini strips stay aggregated across agents.
 - Incident list + dedicated incident detail routes (paginated). A confirmed partial failure opens a Minor incident; an overall Down check opens or escalates to Major. Titles show the latest confirmed failing locations, or all monitored locations when every assignee confirms failure. Resolved incidents show the last recorded scope at their peak severity.
 - **Log incidents** on the check form defaults to on. Turning it off prevents new incident records for the check; existing incidents can still resolve, and probes and Down/Recovery alerts keep running.
 - Other admin lists (alerts, delivery, status pages, users, teams) use the same page envelope; maintenance calendar still loads the full window set

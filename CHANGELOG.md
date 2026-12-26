@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard shows failing locations, recent probe details, offline agent coverage, and incident severity and duration. Select a count or incident bar to open the matching list.
+
+### Changed
+
+- Dashboard history now defaults to 30 days and uses the same time windows and intervals as check details.
+
+### Fixed
+
+- Dashboard count links now highlight the cell without underlining the text on hover or keyboard focus.
+- The admin overview prioritizes open incidents, shows gaps for missing probe data, and flags delayed updates with the last successful refresh time.
+- The overview distinguishes loading from empty results, translates the empty incident message, and labels the limited checks preview.
+
 ## [1.7.4] - 2026-12-26
 
 ### Added

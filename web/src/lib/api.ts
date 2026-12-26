@@ -372,10 +372,8 @@ export function nearestWindowUnderMax(allowedWindows: string[], maxMs: number, p
   return fit.reduce((best, cur) => (cur.ms > best.ms ? cur : best)).w;
 }
 
-/** Admin overview history windows (longer ranges need matching retention). */
-export const ADMIN_STATS_WINDOWS = ["24h", "7d", "30d", "90d", "1y"] as const;
-/** Check detail history presets (plus custom from/to). */
-export const CHECK_DETAIL_WINDOWS = ["1h", "3h", "6h", "24h", "7d", "30d", "90d", "1y"] as const;
+export const ADMIN_STATS_WINDOWS = ["1h", "3h", "6h", "24h", "7d", "30d", "90d", "1y"] as const;
+export const DEFAULT_OVERVIEW_WINDOW = "30d";
 
 export function defaultStatusPageSettings(): StatusPageSettings {
   return {
@@ -389,6 +387,7 @@ export function defaultStatusPageSettings(): StatusPageSettings {
 }
 
 export type HistoryBucket = {
+  start?: string;
   bucket: string;
   uptime_pct: number;
   result_total: number;
@@ -397,6 +396,8 @@ export type HistoryBucket = {
 };
 
 export type Overview = {
+  problems: Record<number, { locations: number; failing: number; agent?: string; message?: string; checked_at?: string }>;
+  offline_agents: { id: number; name: string; last_seen?: string; uncovered: number }[];
   checks_up: number;
   checks_down: number;
   checks_warn?: number;
@@ -875,7 +876,7 @@ export const api = {
     }),
   deleteStatusPage: (id: number) =>
     request<{ status: string }>(`/api/status-pages/${id}`, { method: "DELETE" }),
-  overview: (window = "7d") => request<Overview>(`/api/overview?window=${encodeURIComponent(window)}`),
+  overview: (window = DEFAULT_OVERVIEW_WINDOW) => request<Overview>(`/api/overview?window=${encodeURIComponent(window)}`),
   settings: () => request<Record<string, string>>("/api/settings"),
   publicBranding: () => request<InstanceBranding>("/api/public/branding"),
   patchSettings: (body: {
@@ -947,8 +948,9 @@ export const api = {
     }),
   unmuteCheck: (id: number) =>
     request<CheckDetail>(`/api/checks/${id}/mute`, { method: "DELETE" }),
-  listAgents: (params?: { limit?: number; offset?: number; health?: boolean }) => {
+  listAgents: (params?: { limit?: number; offset?: number; health?: boolean; status?: string }) => {
     const q = new URLSearchParams();
+    if (params?.status) q.set("status", params.status);
     if (params?.limit != null) q.set("limit", String(params.limit));
     if (params?.offset != null) q.set("offset", String(params.offset));
     if (params?.health) q.set("health", "1");
@@ -992,6 +994,8 @@ export const api = {
       body: JSON.stringify(body),
     }),
   listIncidents: (params?: {
+    opened_at?: string;
+    interval?: string;
     status?: string;
     check_id?: number;
     agent_id?: number;
@@ -1000,6 +1004,10 @@ export const api = {
   }) => {
     const q = new URLSearchParams();
     if (params?.status) q.set("status", params.status);
+    if (params?.opened_at && params.interval) {
+      q.set("opened_at", params.opened_at);
+      q.set("interval", params.interval);
+    }
     if (params?.check_id) q.set("check_id", String(params.check_id));
     if (params?.agent_id) q.set("agent_id", String(params.agent_id));
     if (params?.limit != null) q.set("limit", String(params.limit));

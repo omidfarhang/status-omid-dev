@@ -87,6 +87,7 @@ const agentSelectCols = `id, name, slug, labels_json, version, last_seen, online
 
 // ListAgentsFilter filters and pages the agents list.
 type ListAgentsFilter struct {
+	Online       *bool
 	Limit        int
 	Offset       int
 	ApplyTeamACL bool
@@ -100,6 +101,14 @@ func (s *Store) ListAgents(ctx context.Context, f ListAgentsFilter) ([]models.Ag
 	where := ` WHERE 1=1`
 	args := []any{}
 	where, args = appendTeamACL(where, args, f.ApplyTeamACL, f.TeamIDs, "team_id")
+	if f.Online != nil {
+		where += " AND online = ?"
+		online := 0
+		if *f.Online {
+			online = 1
+		}
+		args = append(args, online)
+	}
 
 	var total int
 	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM agents`+where, args...).Scan(&total); err != nil {

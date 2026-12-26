@@ -394,18 +394,8 @@ func (s *Store) ListRecentIncidents(ctx context.Context, limit int) ([]models.In
 	if limit <= 0 {
 		limit = 10
 	}
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT `+incidentColumns+`
-		FROM incidents i
-		LEFT JOIN checks c ON c.id = i.check_id
-		ORDER BY i.opened_at DESC
-		LIMIT ?
-	`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	return scanIncidents(rows)
+	incidents, _, err := s.ListIncidents(ctx, ListIncidentsFilter{Limit: limit, OpenFirst: true})
+	return incidents, err
 }
 
 func scanIncidents(rows *sql.Rows) ([]models.Incident, error) {
@@ -458,11 +448,10 @@ func (s *Store) Overview(ctx context.Context) (*models.Overview, error) {
 	if err != nil {
 		return nil, err
 	}
-	if incs == nil {
-		incs = []models.Incident{}
-	}
-	EnrichIncidents(incs, time.Now().UTC())
 	ov.RecentIncidents = incs
+	if err := s.LoadOverviewDiagnostics(ctx, ov, ListAgentsFilter{}); err != nil {
+		return nil, err
+	}
 	return ov, nil
 }
 

@@ -221,7 +221,7 @@ func (s *Server) HandleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	window := r.URL.Query().Get("window")
 	if window == "" {
-		window = "7d"
+		window = "30d"
 	}
 	u, _ := UserFromContext(r.Context())
 	if u != nil && !u.IsAdmin() {
@@ -267,6 +267,7 @@ func (s *Server) scopedOverview(ctx context.Context, u *models.User, window stri
 
 	incs, _, err := s.Store.ListIncidents(ctx, store.ListIncidentsFilter{
 		Limit:        5,
+		OpenFirst:    true,
 		ApplyTeamACL: true,
 		TeamIDs:      u.TeamIDs,
 	})
@@ -286,5 +287,8 @@ func (s *Server) scopedOverview(ctx context.Context, u *models.User, window stri
 	}
 	ov.History = hist
 	ov.HistoryWindow = win
+	if err := s.Store.LoadOverviewDiagnostics(ctx, ov, store.ListAgentsFilter{ApplyTeamACL: true, TeamIDs: u.TeamIDs}); err != nil {
+		return nil, err
+	}
 	return ov, nil
 }

@@ -539,6 +539,7 @@ type CheckDetail struct {
 // HistoryBucket is one day (or hour) of overview history.
 type HistoryBucket struct {
 	Bucket          string  `json:"bucket"`
+	Start           string  `json:"start,omitempty"`
 	UptimePct       float64 `json:"uptime_pct"`
 	ResultTotal     int     `json:"result_total"`
 	ResultOK        int     `json:"result_ok"`
@@ -753,17 +754,34 @@ func NewPage[T any](items []T, total, requestedLimit, offset int) Page[T] {
 	return Page[T]{Items: items, Total: total, Limit: limit, Offset: offset}
 }
 
+type OverviewProblem struct {
+	Locations int        `json:"locations"`
+	Failing   int        `json:"failing"`
+	Agent     string     `json:"agent,omitempty"`
+	Message   string     `json:"message,omitempty"`
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+}
+
+type OfflineAgent struct {
+	ID        int64      `json:"id"`
+	Name      string     `json:"name"`
+	LastSeen  *time.Time `json:"last_seen,omitempty"`
+	Uncovered int        `json:"uncovered"`
+}
+
 // Overview is the admin overview payload.
 type Overview struct {
-	ChecksUp          int             `json:"checks_up"`
-	ChecksDown        int             `json:"checks_down"`
-	ChecksWarn        int             `json:"checks_warn"`
-	ChecksUnknown     int             `json:"checks_unknown"`
-	ChecksMaintenance int             `json:"checks_maintenance"`
-	AgentsOnline      int             `json:"agents_online"`
-	AgentsOffline     int             `json:"agents_offline"`
-	TopProblems       []Check         `json:"top_problems"`
-	RecentIncidents   []Incident      `json:"recent_incidents"`
-	History           []HistoryBucket `json:"history,omitempty"`
-	HistoryWindow     string          `json:"history_window,omitempty"`
+	Problems          map[int64]*OverviewProblem `json:"problems"`
+	OfflineAgents     []OfflineAgent             `json:"offline_agents"`
+	ChecksUp          int                        `json:"checks_up"`
+	ChecksDown        int                        `json:"checks_down"`
+	ChecksWarn        int                        `json:"checks_warn"`
+	ChecksUnknown     int                        `json:"checks_unknown"`
+	ChecksMaintenance int                        `json:"checks_maintenance"`
+	AgentsOnline      int                        `json:"agents_online"`
+	AgentsOffline     int                        `json:"agents_offline"`
+	TopProblems       []Check                    `json:"top_problems"`
+	RecentIncidents   []Incident                 `json:"recent_incidents"`
+	History           []HistoryBucket            `json:"history,omitempty"`
+	HistoryWindow     string                     `json:"history_window,omitempty"`
 }

@@ -40,6 +40,14 @@ func decorateAgentVersions(list []models.Agent) {
 func (s *Server) HandleListAgents(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePageParams(r)
 	f := store.ListAgentsFilter{Limit: limit, Offset: offset}
+	if status := r.URL.Query().Get("status"); status != "" {
+		if status != "online" && status != "offline" {
+			writeError(w, http.StatusBadRequest, "invalid agent status")
+			return
+		}
+		online := status == "online"
+		f.Online = &online
+	}
 	if u, ok := UserFromContext(r.Context()); ok && !u.IsAdmin() {
 		f.ApplyTeamACL = true
 		f.TeamIDs = u.TeamIDs

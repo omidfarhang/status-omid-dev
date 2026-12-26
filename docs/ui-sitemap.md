@@ -43,10 +43,11 @@ Locale: **English / فارسی** switcher in admin chrome and on the public stat
 
 Dense live summary (Kuma-like at-a-glance, still one composition):
 
-- Overall health badge + compact metrics strip (up, down, warn, unknown, maintenance, agents on/off)
+- Overall health and counts linking to filtered checks and agents. Offline agents show last contact and checks without any online assignee.
 - Live pulse indicator; polls about every 5s
-- Top problems and recent incidents side-by-side
-- **History charts** with windows **24h / 7d / 30d / 90d / 1y**
+- Top problems show failing locations, a probe message and last check time. Recent incidents show severity and duration.
+- Select an incident bar to list incidents opened in that UTC interval.
+- **History charts** with windows **1h / 3h / 6h / 24h / 7d / 30d (default) / 90d / 1y**
 - Compact live checks table (link through to full Checks list)
 - Empty state CTA when no checks/agents yet
 

@@ -2,13 +2,15 @@ import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState, Feedback } from "@/components/Feedback";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
+import { FilterBar, FilterSelect } from "@/components/FilterBar";
 import { AssignmentBulkModal } from "@/components/AssignmentBulkModal";
 import { BrandAssetField } from "@/components/BrandAssetField";
 import { FormField } from "@/components/FormField";
 import { LiveBadge } from "@/components/LiveBadge";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
+import { relativeTime } from "@/lib/relativeTime";
 import { AgentHealthDetails, AgentHealthSummary } from "./AgentHealth";
 import { AGENT_COMPOSE_FILE, AGENT_ENV_FILE, AGENT_IMAGE, agentCompose } from "@/lib/agentCompose";
 import {
@@ -72,23 +74,6 @@ function OutdatedPill({ expected }: { expected?: string | null }) {
       {t("agents.status.outdated")}
     </span>
   );
-}
-
-function relativeTime(iso?: string | null): { label: string; absolute: string } | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  const absolute = d.toLocaleString();
-  const diffSec = Math.round((Date.now() - d.getTime()) / 1000);
-  const abs = Math.abs(diffSec);
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-  let label: string;
-  if (abs < 60) label = rtf.format(-diffSec, "second");
-  else if (abs < 3600) label = rtf.format(-Math.round(diffSec / 60), "minute");
-  else if (abs < 86400) label = rtf.format(-Math.round(diffSec / 3600), "hour");
-  else if (abs < 86400 * 30) label = rtf.format(-Math.round(diffSec / 86400), "day");
-  else label = absolute;
-  return { label, absolute };
 }
 
 function LabelChips({ labelsJson }: { labelsJson?: string | null }) {
@@ -725,6 +710,8 @@ function AgentForm({
 
 export function AgentsListPage() {
   const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const status = params.get("status") ?? "";
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -747,7 +734,7 @@ export function AgentsListPage() {
     let cancelled = false;
     const load = () =>
       api
-        .listAgents({ limit: ADMIN_PAGE_SIZE, offset, health: true })
+        .listAgents({ limit: ADMIN_PAGE_SIZE, offset, health: true, status })
         .then((page) => {
           if (!cancelled) {
             setAgents(page.items);
@@ -765,7 +752,7 @@ export function AgentsListPage() {
       cancelled = true;
       globalThis.clearInterval(timer);
     };
-  }, [offset]);
+  }, [offset, status]);
 
   function toggleRow(id: number) {
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -788,7 +775,7 @@ export function AgentsListPage() {
         op: bulkMode,
       });
       const [agentPage, checkPage] = await Promise.all([
-        api.listAgents({ limit: ADMIN_PAGE_SIZE, offset, health: true }),
+        api.listAgents({ limit: ADMIN_PAGE_SIZE, offset, health: true, status }),
         api.listChecks(),
       ]);
       setAgents(agentPage.items);
@@ -823,6 +810,19 @@ export function AgentsListPage() {
       />
       {error ? <Feedback kind="error">{error}</Feedback> : null}
 
+      <FilterBar>
+        <FilterSelect label={t("agents.cols.status")} value={status} onChange={(event) => {
+          const value = event.target.value;
+          setParams(value ? { status: value } : {}, { replace: true });
+          setOffset(0);
+          setSelected([]);
+          setAgents(null);
+        }}>
+          <option value="">{t("checks.states.all")}</option>
+          <option value="online">{t("agents.summary.online")}</option>
+          <option value="offline">{t("agents.summary.offline")}</option>
+        </FilterSelect>
+      </FilterBar>
       {agents && agents.length > 0 ? (
         <div
           className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border sm:grid-cols-4"
@@ -892,11 +892,12 @@ export function AgentsListPage() {
       ) : agents.length === 0 ? (
         <EmptyState
           className="text-center"
-          action={isAdmin ? (
+          filtered={Boolean(status)}
+          action={!status && isAdmin ? (
             <Link to="/admin/agents/new" className="ui-button ui-button-primary">{t("agents.addFirst")}</Link>
           ) : undefined}
         >
-          <p>{t("agents.empty")}</p>
+          <p>{t(status ? "agents.emptyFiltered" : "agents.empty")}</p>
         </EmptyState>
       ) : (
         <div className="ui-table-frame">

@@ -377,11 +377,22 @@ func (s *Store) CheckHistory(ctx context.Context, checkID int64, window string, 
 	return s.checkHistoryRange(ctx, checkID, start, end, bucket, label, 0)
 }
 
-// checkHistoryRange aggregates results into history buckets.
+// checkHistoryRange aggregates results for a single check.
 // If agentID > 0, only that agent's results are included (incidents stay check-level).
 func (s *Store) checkHistoryRange(
 	ctx context.Context,
 	checkID int64,
+	start, end time.Time,
+	bucket time.Duration,
+	label string,
+	agentID int64,
+) ([]models.HistoryBucket, string, error) {
+	return s.historyRange(ctx, []int64{checkID}, start, end, bucket, label, agentID)
+}
+
+func (s *Store) historyRange(
+	ctx context.Context,
+	checkIDs []int64,
 	start, end time.Time,
 	bucket time.Duration,
 	label string,
@@ -406,21 +417,34 @@ func (s *Store) checkHistoryRange(
 		}
 	}
 
+	if checkIDs != nil && len(checkIDs) == 0 {
+		return buckets, label, nil
+	}
+	filter := ""
+	args := []any{formatTime(start), formatTime(end)}
+	if len(checkIDs) == 1 {
+		filter = " AND check_id = ?"
+		args = append(args, checkIDs[0])
+	} else if len(checkIDs) > 1 {
+		filter = " AND check_id IN (?" + strings.Repeat(", ?", len(checkIDs)-1) + ")"
+		for _, checkID := range checkIDs {
+			args = append(args, checkID)
+		}
+	}
 	resultSQL := fmt.Sprintf(`
 		SELECT %s AS bucket,
 		       COUNT(*),
 		       COALESCE(SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END), 0)
 		FROM results
-		WHERE check_id = ? AND checked_at >= ? AND checked_at < ?
-	`, historySQLBucketExpr(bucket))
-	resultArgs := []any{checkID, formatTime(start), formatTime(end)}
+		WHERE checked_at >= ? AND checked_at < ?
+	`, historySQLBucketExpr(bucket)) + filter
 	if agentID > 0 {
 		resultSQL += ` AND agent_id = ?`
-		resultArgs = append(resultArgs, agentID)
+		args = append(args, agentID)
 	}
 	resultSQL += ` GROUP BY bucket`
 
-	rows, err := s.DB.QueryContext(ctx, resultSQL, resultArgs...)
+	rows, err := s.DB.QueryContext(ctx, resultSQL, args...)
 	if err != nil {
 		return nil, label, err
 	}
@@ -450,9 +474,9 @@ func (s *Store) checkHistoryRange(
 		incRows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
 			SELECT %s AS bucket, COUNT(*)
 			FROM incidents
-			WHERE check_id = ? AND opened_at >= ? AND opened_at < ?
+			WHERE opened_at >= ? AND opened_at < ? %s
 			GROUP BY bucket
-		`, incidentSQLBucketExpr(bucket)), checkID, formatTime(start), formatTime(end))
+		`, incidentSQLBucketExpr(bucket), filter), args...)
 		if err != nil {
 			return nil, label, err
 		}
@@ -476,121 +500,25 @@ func (s *Store) checkHistoryRange(
 	return buckets, label, nil
 }
 
-// OverviewHistory returns daily buckets of uptime and incidents for a window.
-// When checkIDs is non-nil, only those checks are included (empty = no data).
+// OverviewHistory aggregates uptime and incidents across all checks.
 func (s *Store) OverviewHistory(ctx context.Context, window string, now time.Time) ([]models.HistoryBucket, string, error) {
 	return s.OverviewHistoryForChecks(ctx, window, now, nil)
 }
 
-// OverviewHistoryForChecks is like OverviewHistory but optionally scoped to checkIDs.
-// nil checkIDs = all checks; non-nil empty = empty buckets (no matching checks).
+// OverviewHistoryForChecks scopes history to checkIDs. Nil includes all checks; an empty slice includes none.
 func (s *Store) OverviewHistoryForChecks(ctx context.Context, window string, now time.Time, checkIDs []int64) ([]models.HistoryBucket, string, error) {
-	window, _ = normalizeStatsWindow(window)
-	days := statsWindowDays(window)
-	// Short presets are check-detail only; overview always uses calendar days.
-	if days < 1 {
-		days = 1
-	}
-
-	start := now.UTC().Truncate(24 * time.Hour).Add(-time.Duration(days-1) * 24 * time.Hour)
-	buckets := make([]models.HistoryBucket, days)
-	for i := 0; i < days; i++ {
-		day := start.Add(time.Duration(i) * 24 * time.Hour)
-		buckets[i] = models.HistoryBucket{
-			Bucket: day.Format("2006-01-02"),
-		}
-	}
-	index := map[string]int{}
-	for i, b := range buckets {
-		index[b.Bucket] = i
-	}
-
-	if checkIDs != nil && len(checkIDs) == 0 {
-		return buckets, window, nil
-	}
-
-	end := start.Add(time.Duration(days) * 24 * time.Hour)
-	resultQ := `
-		SELECT substr(checked_at, 1, 10) AS day,
-		       COUNT(*),
-		       COALESCE(SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END), 0)
-		FROM results
-		WHERE checked_at >= ? AND checked_at < ?`
-	resultArgs := []any{formatTime(start), formatTime(end)}
-	if checkIDs != nil {
-		placeholders := make([]string, len(checkIDs))
-		for i, id := range checkIDs {
-			placeholders[i] = "?"
-			resultArgs = append(resultArgs, id)
-		}
-		resultQ += ` AND check_id IN (` + strings.Join(placeholders, ",") + `)`
-	}
-	resultQ += ` GROUP BY day`
-
-	rows, err := s.DB.QueryContext(ctx, resultQ, resultArgs...)
+	label, start, end, bucket, err := resolveCheckStatsRange(CheckStatsOpts{Window: window}, now)
 	if err != nil {
 		return nil, window, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var day string
-		var total, ok int
-		if err := rows.Scan(&day, &total, &ok); err != nil {
-			return nil, window, err
-		}
-		i, found := index[day]
-		if !found {
-			continue
-		}
-		buckets[i].ResultTotal = total
-		buckets[i].ResultOK = ok
-		if total > 0 {
-			buckets[i].UptimePct = float64(ok) / float64(total) * 100
-		}
+	history, window, err := s.historyRange(ctx, checkIDs, start, end, bucket, label, 0)
+	for index := range history {
+		history[index].Start = formatTime(start.Add(time.Duration(index) * bucket))
 	}
-	if err := rows.Err(); err != nil {
-		return nil, window, err
-	}
-
-	incQ := `
-		SELECT substr(opened_at, 1, 10) AS day, COUNT(*)
-		FROM incidents
-		WHERE opened_at >= ? AND opened_at < ?`
-	incArgs := []any{formatTime(start), formatTime(end)}
-	if checkIDs != nil {
-		placeholders := make([]string, len(checkIDs))
-		for i, id := range checkIDs {
-			placeholders[i] = "?"
-			incArgs = append(incArgs, id)
-		}
-		incQ += ` AND check_id IN (` + strings.Join(placeholders, ",") + `)`
-	}
-	incQ += ` GROUP BY day`
-
-	incRows, err := s.DB.QueryContext(ctx, incQ, incArgs...)
-	if err != nil {
-		return nil, window, err
-	}
-	defer incRows.Close()
-	for incRows.Next() {
-		var day string
-		var n int
-		if err := incRows.Scan(&day, &n); err != nil {
-			return nil, window, err
-		}
-		i, found := index[day]
-		if !found {
-			continue
-		}
-		buckets[i].IncidentsOpened = n
-	}
-	if err := incRows.Err(); err != nil {
-		return nil, window, err
-	}
-	return buckets, window, nil
+	return history, window, err
 }
 
-// OverviewWithHistory builds overview including history for window (24h|7d|30d|90d|1y).
+// OverviewWithHistory builds overview including history for the selected window.
 func (s *Store) OverviewWithHistory(ctx context.Context, window string) (*models.Overview, error) {
 	ov, err := s.Overview(ctx)
 	if err != nil {

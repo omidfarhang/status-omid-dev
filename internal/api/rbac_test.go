@@ -170,6 +170,27 @@ func TestTeamsACL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for index := range 5 {
+		opened := now.Add(time.Duration(index+1) * time.Minute)
+		if _, err := st.OpenIncident(ctx, sharedCheck.ID, "shared down", opened); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.ResolveOpenIncident(ctx, sharedCheck.ID, opened.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/overview", nil)
+	addSession(req, adminCookie)
+	h.ServeHTTP(rec, req)
+	var adminOverview models.Overview
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &adminOverview) != nil {
+		t.Fatalf("admin overview: %d %s", rec.Code, rec.Body.String())
+	}
+	if incidents := adminOverview.RecentIncidents; len(incidents) != 5 || incidents[0].ID != secretInc.ID || incidents[1].ID != teamInc.ID {
+		t.Fatalf("admin overview should prioritize open incidents: %#v", incidents)
+	}
 
 	secretWin, err := st.CreateMaintenanceWindow(ctx, store.CreateMaintenanceWindowInput{
 		Title: "secret only", StartsAt: now.Add(-time.Hour), EndsAt: now.Add(time.Hour),
@@ -237,10 +258,31 @@ func TestTeamsACL(t *testing.T) {
 			t.Fatalf("alice TopProblems leaked secret config_json: %s", p.ConfigJSON)
 		}
 	}
+	if len(ov.RecentIncidents) != 5 || ov.RecentIncidents[0].ID != teamInc.ID {
+		t.Fatalf("alice overview should prioritize visible open incidents: %#v", ov.RecentIncidents)
+	}
 	for _, inc := range ov.RecentIncidents {
 		if inc.ID == secretInc.ID || inc.CheckID == secretCheck.ID {
 			t.Fatalf("alice RecentIncidents leaked secret: %#v", inc)
 		}
+	}
+
+	if len(ov.OfflineAgents) != 0 {
+		t.Fatalf("viewer saw hidden offline agents: %+v", ov.OfflineAgents)
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/agents?status=offline", nil)
+	addSession(req, adminCookie)
+	h.ServeHTTP(rec, req)
+	if agents := decodePage[models.Agent](t, rec.Body.Bytes()); agents.Total != 1 || agents.Items[0].ID != secretAgent.ID {
+		t.Fatalf("unexpected offline agents: %+v", agents)
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/incidents?interval=minute&opened_at="+now.Truncate(time.Minute).Add(2*time.Minute).Format(time.RFC3339), nil)
+	addSession(req, aliceCookie)
+	h.ServeHTTP(rec, req)
+	if page := decodePage[models.Incident](t, rec.Body.Bytes()); page.Total != 1 || page.Items[0].CheckID != sharedCheck.ID {
+		t.Fatalf("unexpected incident interval: %+v", page)
 	}
 
 	// Incidents list/get scoped.

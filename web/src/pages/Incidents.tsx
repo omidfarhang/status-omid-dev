@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { EmptyState, Feedback } from "@/components/Feedback";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useTranslation } from "react-i18next";
-import { Link, useOutletContext, useParams } from "react-router-dom";
+import { Link, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { FilterBar, FilterSelect } from "@/components/FilterBar";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
@@ -20,6 +20,9 @@ function formatDuration(sec?: number): string {
 
 export function IncidentsListPage() {
   const { t, i18n } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const openedAt = params.get("opened_at") ?? "";
+  const interval = params.get("interval") ?? "";
   const [status, setStatus] = useState("");
   const [checkId, setCheckId] = useState("");
   const [agentId, setAgentId] = useState("");
@@ -43,13 +46,15 @@ export function IncidentsListPage() {
 
   useEffect(() => {
     setOffset(0);
-  }, [status, checkId, agentId]);
+  }, [status, checkId, agentId, openedAt, interval]);
 
   useEffect(() => {
     let cancelled = false;
     setIncidents(null);
     api
       .listIncidents({
+        opened_at: openedAt,
+        interval,
         status: status || undefined,
         check_id: checkId ? Number(checkId) : undefined,
         agent_id: agentId ? Number(agentId) : undefined,
@@ -69,9 +74,9 @@ export function IncidentsListPage() {
     return () => {
       cancelled = true;
     };
-  }, [status, checkId, agentId, offset]);
+  }, [status, checkId, agentId, openedAt, interval, offset]);
 
-  const hasExtraFilters = Boolean(checkId || agentId);
+  const hasExtraFilters = Boolean(checkId || agentId || openedAt);
 
   return (
     <div className="space-y-6">
@@ -99,6 +104,11 @@ export function IncidentsListPage() {
       </div>
 
       <FilterBar>
+        {openedAt && (
+          <span className="text-sm">
+            {t("incidentFilters.openedDuring", { time: openedAt.slice(0, interval === "day" ? 10 : 16).replace("T", " "), interval: t(`incidentFilters.${interval}`) })}
+          </span>
+        )}
         <FilterSelect label={t("incidentFilters.check")} value={checkId} onChange={(event) => setCheckId(event.target.value)}>
           <option value="">{t("incidentFilters.allChecks")}</option>
           {checks.map((check) => (
@@ -118,6 +128,7 @@ export function IncidentsListPage() {
             onClick={() => {
               setCheckId("");
               setAgentId("");
+              setParams({}, { replace: true });
             }}
           >
             {t("checks.filter.clear")}

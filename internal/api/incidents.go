@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
@@ -16,6 +17,16 @@ import (
 func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePageParams(r)
 	f := store.ListIncidentsFilter{Limit: limit, Offset: offset}
+	if start := r.URL.Query().Get("opened_at"); start != "" {
+		opened, err := time.Parse(time.RFC3339, start)
+		interval := map[string]time.Duration{"minute": time.Minute, "hour": time.Hour, "day": 24 * time.Hour}[r.URL.Query().Get("interval")]
+		if err != nil || interval == 0 {
+			writeError(w, http.StatusBadRequest, "invalid incident interval")
+			return
+		}
+		f.OpenedFrom = opened.UTC()
+		f.OpenedBefore = opened.Add(interval)
+	}
 	if v := r.URL.Query().Get("status"); v != "" {
 		f.Status = v
 	}

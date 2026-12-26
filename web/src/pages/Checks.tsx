@@ -25,7 +25,7 @@ import { MiniStatusStrip } from "@/components/MiniStatusStrip";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import {
-  CHECK_DETAIL_WINDOWS,
+  ADMIN_STATS_WINDOWS,
   CHECK_LIST_WINDOWS,
   statusWindowMs,
   api,
@@ -165,7 +165,9 @@ export function ChecksListPage() {
   const [offset, setOffset] = useState(0);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [stateFilter, setStateFilter] = useState("");
+  const [params, setParams] = useSearchParams();
+  const stateFilter = params.get("state") ?? "";
+  const setStateFilter = (state: string) => setParams(state ? { state } : {}, { replace: true });
   const [typeFilter, setTypeFilter] = useState("");
   const [agentFilter, setAgentFilter] = useState("");
   const [stripWindow, setStripWindow] = useState<string>("60m");
@@ -2359,7 +2361,7 @@ export function CheckDetailPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            {CHECK_DETAIL_WINDOWS.map((w) => (
+            {ADMIN_STATS_WINDOWS.map((w) => (
               <button
                 key={w}
                 type="button"
