@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.4] - 2026-12-26
+
 ### Added
 
 - Navigate check history with Earlier, Later and Live, and select a 3-hour window on check details and public status pages.
@@ -14,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Check details now open on the last 24 hours.
+- Updated Go and npm dependencies.
+
+### Fixed
+
+- Passkey registration now requires discoverable credentials for compatibility with Google Password Manager.
 
 ## [1.7.3] - 2026-12-17
 
