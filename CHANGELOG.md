@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.7] - 2026-12-28
+
+### Added
+
+- Set a dashboard timezone in Account → Preferences or use the browser timezone.
+
 ### Changed
 
-- Public status and history use the visitor’s timezone. Dashboard charts, dates and filters use the timezone in Account → Preferences, defaulting to the browser.
+- Public status and history use the visitor’s timezone. The status page shows it beside the last update time.
+- Dashboard charts, dates and filters follow the account timezone, including daily history grouped by local midnight.
 
 ## [1.7.6] - 2026-12-26
 
