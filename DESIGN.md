@@ -75,7 +75,7 @@ Motion signals presence and hierarchy. Menus, confirmations, the assignment dial
 
 - No admin chrome or sign-in links. Branding from settings (logo/favicon/title).
 - Quiet controls: locale/theme in the header; group, window and seek beside the history they affect.
-- Order: overall summary → active incidents and scheduled maintenance → component strips → locations (agents) → status history. The last seven UTC dates show a shared timeline of resolved incidents and completed maintenance, with links to the full history and individual dates. The chart toolbar does not filter this timeline.
+- Order: overall summary → active incidents and scheduled maintenance → component strips → locations (agents) → status history. The last seven local dates show a shared timeline of resolved incidents and completed maintenance, with links to the full history and individual dates. The chart toolbar does not filter this timeline.
 - History strips stay full-width. A shared legend explains each color; segments show localized details on hover, tap, or focus. Each strip has one tab stop, with arrow keys moving between segments.
 - Locations summarize the checks shown for the selected group. Use Major outage when all are down, Partial outage when some are down, and Degraded for warnings. When no problems are confirmed, use No data if every result is missing or stale, and Limited monitoring data if only some results are missing or stale. Expand a location to see its checks and strips.
 - Keep the last successful public snapshot visible when a refresh fails. Show when it was generated and flag delayed status or event updates where visitors look for them.

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Public status and history use the visitor’s timezone. Dashboard charts, dates and filters use the timezone in Account → Preferences, defaulting to the browser.
+
 ## [1.7.6] - 2026-12-26
 
 ### Changed

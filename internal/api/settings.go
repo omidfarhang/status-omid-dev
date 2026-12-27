@@ -59,6 +59,7 @@ func (s *Server) HandleGetSettings(w http.ResponseWriter, r *http.Request) {
 	// Also include theme from current user for convenience.
 	if u, ok := UserFromContext(r.Context()); ok {
 		out["theme"] = u.Theme
+		out["timezone"] = u.Timezone
 	}
 
 	writeJSON(w, http.StatusOK, out)
@@ -68,6 +69,7 @@ type patchSettingsRequest struct {
 	PublicURL     *string `json:"public_url"`
 	RetentionDays *int    `json:"retention_days"`
 	Theme         *string `json:"theme"`
+	Timezone      *string `json:"timezone"`
 	BrandName     *string `json:"brand_name"`
 	LogoURL       *string `json:"logo_url"`
 	FaviconURL    *string `json:"favicon_url"`
@@ -164,12 +166,26 @@ func (s *Server) HandlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if req.Timezone != nil {
+		zone := strings.TrimSpace(*req.Timezone)
+		if _, err := store.DisplayLocation(zone); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid timezone")
+			return
+		}
+		if _, err := tx.ExecContext(r.Context(), "UPDATE users SET timezone = ? WHERE id = ?", zone, u.ID); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to save timezone")
+			return
+		}
+		*req.Timezone = zone
+	}
 	if err := tx.Commit(); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to commit settings")
 		return
 	}
 
-	// Keep context user theme in sync so the GET response reflects the patch.
+	if req.Timezone != nil {
+		u.Timezone = *req.Timezone
+	}
 	if req.Theme != nil {
 		if u, ok := UserFromContext(r.Context()); ok {
 			u.Theme = *req.Theme
@@ -214,7 +230,20 @@ func (s *Server) HandlePublicBranding(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleOverview returns dashboard counts, recent problems, and history charts (auth required).
+func userLocation(r *http.Request) *time.Location {
+	zone := r.URL.Query().Get("timezone")
+	if user, ok := UserFromContext(r.Context()); ok && user.Timezone != "" {
+		zone = user.Timezone
+	}
+	location, err := store.DisplayLocation(zone)
+	if err != nil {
+		return time.UTC
+	}
+	return location
+}
+
 func (s *Server) HandleOverview(w http.ResponseWriter, r *http.Request) {
+	location := userLocation(r)
 	if s.Store == nil {
 		writeError(w, http.StatusInternalServerError, "store not configured")
 		return
@@ -225,7 +254,7 @@ func (s *Server) HandleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	u, _ := UserFromContext(r.Context())
 	if u != nil && !u.IsAdmin() {
-		ov, err := s.scopedOverview(r.Context(), u, window)
+		ov, err := s.scopedOverview(r.Context(), u, window, location)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to load overview")
 			return
@@ -233,7 +262,7 @@ func (s *Server) HandleOverview(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, ov)
 		return
 	}
-	ov, err := s.Store.OverviewWithHistory(r.Context(), window)
+	ov, err := s.Store.OverviewWithHistory(r.Context(), window, location)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load overview")
 		return
@@ -242,7 +271,7 @@ func (s *Server) HandleOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 // scopedOverview builds overview aggregates limited to checks/agents the user can access.
-func (s *Server) scopedOverview(ctx context.Context, u *models.User, window string) (*models.Overview, error) {
+func (s *Server) scopedOverview(ctx context.Context, u *models.User, window string, location *time.Location) (*models.Overview, error) {
 	checks, _, err := s.Store.ListChecks(ctx, store.ListChecksFilter{
 		ApplyTeamACL: true,
 		TeamIDs:      u.TeamIDs,
@@ -280,7 +309,7 @@ func (s *Server) scopedOverview(ctx context.Context, u *models.User, window stri
 	for i, c := range checks {
 		checkIDs[i] = c.ID
 	}
-	now := time.Now().UTC()
+	now := time.Now().In(location)
 	hist, win, err := s.Store.OverviewHistoryForChecks(ctx, window, now, checkIDs)
 	if err != nil {
 		return nil, err

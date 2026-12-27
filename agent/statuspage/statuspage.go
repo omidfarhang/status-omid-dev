@@ -16,6 +16,7 @@ import (
 
 	"github.com/omidfarhang/status-omid-dev/agent/store"
 	"github.com/omidfarhang/status-omid-dev/internal/models"
+	mainstore "github.com/omidfarhang/status-omid-dev/internal/store"
 )
 
 // Server serves an optional read-only agent-local status page or redirects to main.
@@ -159,7 +160,13 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	location, err := mainstore.DisplayLocation(r.URL.Query().Get("timezone"))
+	if err != nil {
+		http.Error(w, "invalid timezone", http.StatusBadRequest)
+		return
+	}
 	opts := store.PublicStatusOpts{
+		Location: location,
 		Interval: r.URL.Query().Get("interval"),
 		Window:   r.URL.Query().Get("window"),
 	}
@@ -271,6 +278,7 @@ function setFavicon(url) {
 function apiURL() {
   const q = new URLSearchParams(location.search);
   const out = new URLSearchParams();
+  out.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   if (q.get("window")) out.set("window", q.get("window"));
   if (q.get("end")) out.set("end", q.get("end"));
   const qs = out.toString();
@@ -295,7 +303,8 @@ async function load() {
     const stripRow = (name, status, dayStrip) => {
       const cells = (dayStrip || []).map(d => {
         const cls = d.status === "operational" ? "ok" : d.status === "degraded" ? "warn" : d.status === "incident" ? "bad" : "";
-        return '<span class="' + cls + '" title="' + d.date + '"></span>';
+        const label = d.date.length === 10 ? new Date(d.date + "T00:00:00").toLocaleDateString() : new Date(d.date).toLocaleString();
+        return '<span class="' + cls + '" title="' + escapeHtml(label) + '"></span>';
       }).join("");
       return '<div class="row"><div><div>' + escapeHtml(name) +
         '</div><div class="strip">' + cells + '</div></div>' +

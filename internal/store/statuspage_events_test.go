@@ -97,6 +97,14 @@ func TestPublicEventsFollowHistoryAndGroup(t *testing.T) {
 	}
 
 	preview, err := st.ReadPublicHistory(ctx, now, PublicHistoryOpts{Preview: true})
+	zone, zoneErr := time.LoadLocation("Pacific/Auckland")
+	if zoneErr != nil {
+		t.Fatal(zoneErr)
+	}
+	local, localErr := st.ReadPublicHistory(ctx, now, PublicHistoryOpts{Preview: true, Location: zone})
+	if localErr != nil || local.Days[0].Date != "2026-06-16" || local.Days[0].Total != 0 || local.Days[1].Total != 2 {
+		t.Fatalf("local history: %#v, %v", local, localErr)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 	"github.com/omidfarhang/status-omid-dev/internal/models"
 )
 
-const userSelectCols = `id, username, COALESCE(password_hash, ''), theme, role, email, display_name, auth_provider, COALESCE(external_subject, ''), disabled, created_at`
+const userSelectCols = `id, username, COALESCE(password_hash, ''), theme, timezone, role, email, display_name, auth_provider, COALESCE(external_subject, ''), disabled, created_at`
 
 func scanUser(scanner interface {
 	Scan(dest ...any) error
@@ -21,7 +21,7 @@ func scanUser(scanner interface {
 	var disabled int
 	var external string
 	err := scanner.Scan(
-		&u.ID, &u.Username, &u.PasswordHash, &u.Theme, &u.Role, &u.Email, &u.DisplayName,
+		&u.ID, &u.Username, &u.PasswordHash, &u.Theme, &u.Timezone, &u.Role, &u.Email, &u.DisplayName,
 		&u.AuthProvider, &external, &disabled, &created,
 	)
 	if err != nil {

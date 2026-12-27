@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState, Feedback } from "@/components/Feedback";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { useDisplayTimeZone } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { FilterBar, FilterSelect } from "@/components/FilterBar";
@@ -710,6 +711,7 @@ function AgentForm({
 
 export function AgentsListPage() {
   const { t } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
@@ -925,7 +927,7 @@ export function AgentsListPage() {
             </thead>
             <tbody>
               {agents.map((a) => {
-                const seen = relativeTime(a.last_seen);
+                const seen = relativeTime(a.last_seen, undefined, timeZone);
                 return (
                   <tr
                     key={a.id}
@@ -1267,6 +1269,7 @@ export function AgentEditPage() {
 export function AgentDetailPage() {
   const confirmAction = useConfirm();
   const { t } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const { id: idParam } = useParams();
   const navigate = useNavigate();
@@ -1389,7 +1392,7 @@ export function AgentDetailPage() {
     if (!q) return true;
     return c.name.toLowerCase().includes(q) || c.type.toLowerCase().includes(q);
   });
-  const seen = relativeTime(agent.last_seen);
+  const seen = relativeTime(agent.last_seen, undefined, timeZone);
   const controlLabel =
     agent.control_direction === "agent_to_main"
       ? t("agents.detail.controlAgentToMain")

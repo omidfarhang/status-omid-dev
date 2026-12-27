@@ -18,6 +18,7 @@ import {
   occurrenceOnLocalDay,
   resolveTimeZone,
   timezoneSuggestions,
+  useDisplayTimeZone,
   wallClockToIso,
 } from "@/lib/timezone";
 
@@ -55,9 +56,8 @@ function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
 
-function emptyForm(seedDay?: Date | null): FormState {
-  const tz = browserTimeZone();
-  const base = seedDay ? startOfLocalDay(seedDay) : new Date();
+function emptyForm(tz: string, seedDay?: Date | null): FormState {
+  const base = seedDay ? startOfLocalDay(seedDay) : new Date(formatWallClock(new Date(), tz));
   if (!seedDay) {
     base.setMinutes(0, 0, 0);
     base.setHours(base.getHours() + 1);
@@ -68,8 +68,8 @@ function emptyForm(seedDay?: Date | null): FormState {
   return {
     title: "",
     description: "",
-    startsLocal: formatWallClock(base, tz),
-    endsLocal: formatWallClock(end, tz),
+    startsLocal: formatWallClock(base, browserTimeZone()),
+    endsLocal: formatWallClock(end, browserTimeZone()),
     timezone: tz,
     recurrence: "",
     recurrenceUntilLocal: "",
@@ -225,6 +225,8 @@ function groupChecksByTeam(checks: Check[], teams: Team[], noTeamLabel: string):
 export function MaintenancePage() {
   const confirmAction = useConfirm();
   const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
+  const today = new Date(formatWallClock(new Date(), timeZone));
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const tzListId = useId();
   const [windows, setWindows] = useState<MaintenanceWindow[] | null>(null);
@@ -232,9 +234,9 @@ export function MaintenancePage() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<MaintenanceWindow | "new" | null>(null);
-  const [form, setForm] = useState<FormState>(emptyForm);
+  const [form, setForm] = useState<FormState>(() => emptyForm(timeZone));
   const [busy, setBusy] = useState(false);
-  const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  const [month, setMonth] = useState(() => startOfMonth(today));
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
   const [showPast, setShowPast] = useState(false);
   const [checkQuery, setCheckQuery] = useState("");
@@ -253,7 +255,7 @@ export function MaintenancePage() {
   }, []);
 
   function openNew(seedDay?: Date | null) {
-    setForm(emptyForm(seedDay));
+    setForm(emptyForm(timeZone, seedDay));
     setCheckQuery("");
     setEditing("new");
   }
@@ -295,7 +297,7 @@ export function MaintenancePage() {
 
   const dayWindows = useMemo(() => {
     if (!selectedDay || !windows) return [];
-    return windows.filter((w) => maintenanceTouchesLocalDay(w, selectedDay));
+    return windows.filter((w) => maintenanceTouchesLocalDay(w, selectedDay, timeZone));
   }, [selectedDay, windows]);
 
   const { currentWindows, pastWindows } = useMemo(() => {
@@ -410,9 +412,9 @@ export function MaintenancePage() {
   }
 
   function goToToday() {
-    const today = startOfLocalDay(new Date());
-    setMonth(startOfMonth(today));
-    setSelectedDay(today);
+    const currentDay = startOfLocalDay(today);
+    setMonth(startOfMonth(currentDay));
+    setSelectedDay(currentDay);
   }
 
   function scheduleOnDay(day?: Date | null) {
@@ -450,9 +452,9 @@ export function MaintenancePage() {
               ) : null}
             </div>
             <div className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
-              {formatOccRange(new Date(w.starts_at), new Date(w.ends_at), w.timezone)}
+              {formatOccRange(new Date(w.starts_at), new Date(w.ends_at), timeZone)}
               {w.recurrence ? ` · ${recurrenceLabel(w.recurrence)}` : ""}
-              {` · ${w.timezone}`}
+              {` · ${timeZone}`}
             </div>
             <div className="mt-1 text-xs" style={{ color: "var(--fg-muted)" }}>
               {checksLabel(w)}
@@ -740,7 +742,7 @@ export function MaintenancePage() {
         >
           <div className="mb-4 flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold">
-              {monthLabel}
+              {monthLabel} · {timeZone}
             </h2>
             <div className="flex gap-1">
               <button
@@ -781,9 +783,9 @@ export function MaintenancePage() {
               if (!day) {
                 return <div key={`e-${i}`} className="min-h-16 rounded-md" />;
               }
-              const hits = (windows ?? []).filter((w) => maintenanceTouchesLocalDay(w, day));
+              const hits = (windows ?? []).filter((w) => maintenanceTouchesLocalDay(w, day, timeZone));
               const isSelected = selectedDay && sameDay(day, selectedDay);
-              const isToday = sameDay(day, new Date());
+              const isToday = sameDay(day, today);
               return (
                 <div
                   key={`${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`}
@@ -915,7 +917,7 @@ export function MaintenancePage() {
               ) : (
                 <ul className="mt-2 space-y-2">
                   {dayWindows.map((w) => {
-                    const occ = occurrenceOnLocalDay(w, selectedDay);
+                    const occ = occurrenceOnLocalDay(w, selectedDay, timeZone);
                     return (
                       <li
                         key={w.id}
@@ -941,7 +943,7 @@ export function MaintenancePage() {
                           </div>
                           {occ ? (
                             <div className="mt-0.5 text-xs" style={{ color: "var(--fg-muted)" }}>
-                              {formatOccRange(occ.start, occ.end, w.timezone)} · {checksLabel(w)}
+                              {formatOccRange(occ.start, occ.end, timeZone)} · {checksLabel(w)}
                             </div>
                           ) : (
                             <div className="mt-0.5 text-xs" style={{ color: "var(--fg-muted)" }}>

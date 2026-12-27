@@ -190,11 +190,11 @@ func ResolvePublicHistory(
 	now time.Time,
 	retentionDays int,
 ) (resolvedInterval, resolvedWindow string, rangeStart, rangeEnd time.Time, err error) {
-	now = now.UTC()
+	location := now.Location()
 	if end.IsZero() || end.After(now) {
 		end = now
 	} else {
-		end = end.UTC()
+		end = end.In(location)
 	}
 
 	resolvedWindow = strings.TrimSpace(window)
@@ -228,9 +228,9 @@ func ResolvePublicHistory(
 	// Daily strips use inclusive calendar days (90d → 90 cells ending today).
 	if resolvedInterval == models.StatusInterval1d {
 		days := windowDayCount(resolvedWindow)
-		dayEnd := time.Date(rangeEnd.Year(), rangeEnd.Month(), rangeEnd.Day(), 0, 0, 0, 0, time.UTC)
-		rangeStart = dayEnd.Add(-time.Duration(days-1) * 24 * time.Hour)
-		rangeEnd = dayEnd.Add(24 * time.Hour)
+		dayEnd := calendarDay(rangeEnd)
+		rangeStart = dayEnd.AddDate(0, 0, 1-days)
+		rangeEnd = dayEnd.AddDate(0, 0, 1)
 	}
 
 	// Keep the requested display window (e.g. 90 empty day cells). Only prevent seeking
@@ -245,9 +245,9 @@ func ResolvePublicHistory(
 			rangeStart = rangeEnd.Add(-winDur)
 			if resolvedInterval == models.StatusInterval1d {
 				days := windowDayCount(resolvedWindow)
-				dayEnd := time.Date(rangeEnd.Year(), rangeEnd.Month(), rangeEnd.Day(), 0, 0, 0, 0, time.UTC)
-				rangeStart = dayEnd.Add(-time.Duration(days-1) * 24 * time.Hour)
-				rangeEnd = dayEnd.Add(24 * time.Hour)
+				dayEnd := calendarDay(rangeEnd)
+				rangeStart = dayEnd.AddDate(0, 0, 1-days)
+				rangeEnd = dayEnd.AddDate(0, 0, 1)
 			}
 		}
 	}

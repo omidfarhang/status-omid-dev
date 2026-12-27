@@ -1,3 +1,5 @@
+import { browserTimeZone } from "./timezone";
+
 export type Page<T> = {
   items: T[];
   total: number;
@@ -9,6 +11,7 @@ export type User = {
   id: number;
   username: string;
   theme: string;
+  timezone?: string;
   role: "admin" | "viewer" | string;
   email: string;
   display_name: string;
@@ -829,7 +832,7 @@ export const api = {
       body: JSON.stringify({ password }),
     }),
   publicStatus: (params?: { interval?: string; window?: string; end?: string; slug?: string; group?: string; includeEvents?: boolean }) => {
-    const q = new URLSearchParams();
+    const q = new URLSearchParams({ timezone: browserTimeZone });
     if (params?.interval) q.set("interval", params.interval);
     if (params?.window) q.set("window", params.window);
     if (params?.end) q.set("end", params.end);
@@ -843,7 +846,7 @@ export const api = {
     return request<PublicStatus>(`${path}${qs ? `?${qs}` : ""}`, { signal: AbortSignal.timeout(15_000) });
   },
   publicHistory: (params: { slug?: string; date?: string; offset?: string; preview?: boolean }) => {
-    const query = new URLSearchParams();
+    const query = new URLSearchParams({ timezone: browserTimeZone });
     if (params.date) query.set("date", params.date);
     if (params.offset) query.set("offset", params.offset);
     if (params.preview) query.set("preview", "true");
@@ -877,13 +880,15 @@ export const api = {
     }),
   deleteStatusPage: (id: number) =>
     request<{ status: string }>(`/api/status-pages/${id}`, { method: "DELETE" }),
-  overview: (window = DEFAULT_OVERVIEW_WINDOW) => request<Overview>(`/api/overview?window=${encodeURIComponent(window)}`),
+  overview: (window = DEFAULT_OVERVIEW_WINDOW) =>
+    request<Overview>(`/api/overview?${new URLSearchParams({ window, timezone: browserTimeZone })}`),
   settings: () => request<Record<string, string>>("/api/settings"),
   publicBranding: () => request<InstanceBranding>("/api/public/branding"),
   patchSettings: (body: {
     public_url?: string;
     retention_days?: number;
     theme?: string;
+    timezone?: string;
     brand_name?: string;
     logo_url?: string;
     favicon_url?: string;
@@ -906,6 +911,7 @@ export const api = {
     offset?: number;
   }) => {
     const q = new URLSearchParams();
+    q.set("timezone", browserTimeZone);
     if (params?.state) q.set("state", params.state);
     if (params?.type) q.set("type", params.type);
     if (params?.agent_id) q.set("agent_id", String(params.agent_id));
@@ -923,6 +929,7 @@ export const api = {
     range?: { from?: string; to?: string; end?: string },
   ) => {
     const q = new URLSearchParams();
+    q.set("timezone", browserTimeZone);
     if (range?.from && range?.to) {
       q.set("from", range.from);
       q.set("to", range.to);
@@ -1009,6 +1016,7 @@ export const api = {
   }) => {
     const q = new URLSearchParams();
     if (params?.status) q.set("status", params.status);
+    q.set("timezone", browserTimeZone);
     q.set("open_first", "true");
     q.set("latest_update", "true");
     if (params?.from) q.set("from", params.from);

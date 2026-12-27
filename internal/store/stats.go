@@ -11,10 +11,11 @@ import (
 
 // CheckStatsOpts selects history/latency range for check detail.
 type CheckStatsOpts struct {
-	Window string // 1h|3h|6h|24h|1d|7d|30d|90d|1y|custom
-	End    time.Time
-	From   time.Time // used when Window is custom (or when both From and To are set)
-	To     time.Time
+	Location *time.Location
+	Window   string // 1h|3h|6h|24h|1d|7d|30d|90d|1y|custom
+	End      time.Time
+	From     time.Time // used when Window is custom (or when both From and To are set)
+	To       time.Time
 }
 
 func normalizeStatsWindow(window string) (string, time.Duration) {
@@ -58,10 +59,12 @@ func statsWindowDays(window string) int {
 }
 
 func resolveCheckStatsRange(opts CheckStatsOpts, now time.Time) (label string, start, end time.Time, bucket time.Duration, err error) {
-	now = now.UTC()
+	if opts.Location != nil {
+		now = now.In(opts.Location)
+	}
 	if !opts.From.IsZero() && !opts.To.IsZero() {
-		start = opts.From.UTC()
-		end = opts.To.UTC()
+		start = opts.From.In(now.Location())
+		end = opts.To.In(now.Location())
 		if !end.After(start) {
 			return "", time.Time{}, time.Time{}, 0, fmt.Errorf("to must be after from")
 		}
@@ -85,7 +88,7 @@ func resolveCheckStatsRange(opts CheckStatsOpts, now time.Time) (label string, s
 	}
 
 	if !opts.End.IsZero() && opts.End.Before(now) {
-		now = opts.End.UTC().Add(-time.Nanosecond)
+		now = opts.End.In(now.Location()).Add(-time.Nanosecond)
 	}
 	label, duration := normalizeStatsWindow(opts.Window)
 	switch label {
@@ -94,13 +97,13 @@ func resolveCheckStatsRange(opts CheckStatsOpts, now time.Time) (label string, s
 		start = end.Add(-duration)
 		return label, start, end, time.Minute, nil
 	case "24h", "1d":
-		end = now.Truncate(time.Hour).Add(time.Hour)
+		end = LocalBucket(now, time.Hour).Add(time.Hour)
 		start = end.Add(-24 * time.Hour)
 		return label, start, end, time.Hour, nil
 	default:
 		days := statsWindowDays(label)
-		dayEnd := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Add(24 * time.Hour)
-		start = dayEnd.Add(-time.Duration(days) * 24 * time.Hour)
+		dayEnd := calendarDay(now).AddDate(0, 0, 1)
+		start = dayEnd.AddDate(0, 0, -days)
 		return label, start, dayEnd, 24 * time.Hour, nil
 	}
 }
@@ -127,20 +130,8 @@ func incidentSQLBucketExpr(bucket time.Duration) string {
 	}
 }
 
-func historyBucketKey(t time.Time, bucket time.Duration) string {
-	t = t.UTC().Truncate(bucket)
-	switch bucket {
-	case time.Minute:
-		return t.Format("2006-01-02T15:04")
-	case time.Hour:
-		return t.Format("2006-01-02T15")
-	default:
-		return t.Format("2006-01-02")
-	}
-}
-
 func historyBucketLabel(t time.Time, bucket time.Duration, rangeStart, rangeEnd time.Time) string {
-	t = t.UTC().Truncate(bucket)
+	t = LocalBucket(t, bucket)
 	switch bucket {
 	case time.Minute:
 		if rangeEnd.Sub(rangeStart) > 24*time.Hour {
@@ -155,25 +146,6 @@ func historyBucketLabel(t time.Time, bucket time.Duration, rangeStart, rangeEnd 
 	default:
 		return t.Format("2006-01-02")
 	}
-}
-
-func normalizeHistoryGroupKey(raw string, bucket time.Duration) string {
-	raw = strings.TrimSpace(raw)
-	switch bucket {
-	case time.Minute:
-		if len(raw) >= 16 {
-			return raw[:16]
-		}
-	case time.Hour:
-		if len(raw) >= 13 {
-			return raw[:13]
-		}
-	default:
-		if len(raw) >= 10 {
-			return raw[:10]
-		}
-	}
-	return raw
 }
 
 // CheckStats returns uptime windows, history buckets, and latency samples for a check.
@@ -321,35 +293,43 @@ func (s *Store) checkLatencySamples(ctx context.Context, checkID, agentID int64,
 
 // checkLatencyAverage returns bucketed mean latency of ok samples across all agents.
 func (s *Store) checkLatencyAverage(ctx context.Context, checkID int64, start, end time.Time, bucket time.Duration) ([]models.LatencyPoint, error) {
+	group := sqlGroupDuration(bucket, start, end)
 	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
-		SELECT %s AS bucket, CAST(AVG(COALESCE(latency_ms, 0)) AS INTEGER)
+		SELECT %s AS bucket, SUM(COALESCE(latency_ms, 0)), COUNT(*)
 		FROM results
 		WHERE check_id = ? AND checked_at >= ? AND checked_at < ? AND ok = 1
 		GROUP BY bucket
 		ORDER BY bucket ASC
-		LIMIT 2000
-	`, historySQLBucketExpr(bucket)), checkID, formatTime(start), formatTime(end))
+		`, historySQLBucketExpr(group)), checkID, formatTime(start), formatTime(end))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []models.LatencyPoint{}
+	var samples int
 	for rows.Next() {
 		var raw string
-		var avgMs int
-		if err := rows.Scan(&raw, &avgMs); err != nil {
+		var sum, count int
+		if err := rows.Scan(&raw, &sum, &count); err != nil {
 			return nil, err
 		}
-		key := normalizeHistoryGroupKey(raw, bucket)
-		t, err := parseLatencyBucketTime(key, bucket)
+		instant, err := parseLatencyBucketTime(raw, group)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, models.LatencyPoint{
-			CheckedAt: t,
-			LatencyMs: avgMs,
-			OK:        true,
-		})
+		boundary := LocalBucket(instant.In(start.Location()), bucket).UTC()
+		if len(out) == 0 || !out[len(out)-1].CheckedAt.Equal(boundary) {
+			if samples > 0 {
+				out[len(out)-1].LatencyMs /= samples
+			}
+			out = append(out, models.LatencyPoint{CheckedAt: boundary, OK: true})
+			samples = 0
+		}
+		samples += count
+		out[len(out)-1].LatencyMs += sum
+	}
+	if samples > 0 {
+		out[len(out)-1].LatencyMs /= samples
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -398,18 +378,19 @@ func (s *Store) historyRange(
 	label string,
 	agentID int64,
 ) ([]models.HistoryBucket, string, error) {
-	start = start.UTC().Truncate(bucket)
-	end = end.UTC()
+	group := sqlGroupDuration(bucket, start, end)
+	first := LocalBucket(start, bucket)
 	if !end.After(start) {
 		return []models.HistoryBucket{}, label, nil
 	}
 
 	var buckets []models.HistoryBucket
 	index := map[string]int{}
-	for t := start; t.Before(end); t = t.Add(bucket) {
-		key := historyBucketKey(t, bucket)
+	for t := first; t.Before(end); t = NextBucket(t, bucket) {
+		key := formatTime(t)
 		buckets = append(buckets, models.HistoryBucket{
 			Bucket: historyBucketLabel(t, bucket, start, end),
+			Start:  key,
 		})
 		index[key] = len(buckets) - 1
 		if len(buckets) >= 2000 {
@@ -437,7 +418,7 @@ func (s *Store) historyRange(
 		       COALESCE(SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END), 0)
 		FROM results
 		WHERE checked_at >= ? AND checked_at < ?
-	`, historySQLBucketExpr(bucket)) + filter
+	`, historySQLBucketExpr(group)) + filter
 	if agentID > 0 {
 		resultSQL += ` AND agent_id = ?`
 		args = append(args, agentID)
@@ -455,14 +436,18 @@ func (s *Store) historyRange(
 		if err := rows.Scan(&raw, &total, &ok); err != nil {
 			return nil, label, err
 		}
-		i, found := index[normalizeHistoryGroupKey(raw, bucket)]
+		instant, err := parseLatencyBucketTime(raw, group)
+		if err != nil {
+			return nil, label, err
+		}
+		i, found := index[formatTime(LocalBucket(instant.In(start.Location()), bucket))]
 		if !found {
 			continue
 		}
-		buckets[i].ResultTotal = total
-		buckets[i].ResultOK = ok
+		buckets[i].ResultTotal += total
+		buckets[i].ResultOK += ok
 		if total > 0 {
-			buckets[i].UptimePct = float64(ok) / float64(total) * 100
+			buckets[i].UptimePct = float64(buckets[i].ResultOK) / float64(buckets[i].ResultTotal) * 100
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -476,7 +461,7 @@ func (s *Store) historyRange(
 			FROM incidents
 			WHERE opened_at >= ? AND opened_at < ? %s
 			GROUP BY bucket
-		`, incidentSQLBucketExpr(bucket), filter), args...)
+		`, incidentSQLBucketExpr(group), filter), args...)
 		if err != nil {
 			return nil, label, err
 		}
@@ -487,11 +472,15 @@ func (s *Store) historyRange(
 			if err := incRows.Scan(&raw, &n); err != nil {
 				return nil, label, err
 			}
-			i, found := index[normalizeHistoryGroupKey(raw, bucket)]
+			instant, err := parseLatencyBucketTime(raw, group)
+			if err != nil {
+				return nil, label, err
+			}
+			i, found := index[formatTime(LocalBucket(instant.In(start.Location()), bucket))]
 			if !found {
 				continue
 			}
-			buckets[i].IncidentsOpened = n
+			buckets[i].IncidentsOpened += n
 		}
 		if err := incRows.Err(); err != nil {
 			return nil, label, err
@@ -512,19 +501,20 @@ func (s *Store) OverviewHistoryForChecks(ctx context.Context, window string, now
 		return nil, window, err
 	}
 	history, window, err := s.historyRange(ctx, checkIDs, start, end, bucket, label, 0)
-	for index := range history {
-		history[index].Start = formatTime(start.Add(time.Duration(index) * bucket))
-	}
+
 	return history, window, err
 }
 
 // OverviewWithHistory builds overview including history for the selected window.
-func (s *Store) OverviewWithHistory(ctx context.Context, window string) (*models.Overview, error) {
+func (s *Store) OverviewWithHistory(ctx context.Context, window string, locations ...*time.Location) (*models.Overview, error) {
 	ov, err := s.Overview(ctx)
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
+	if len(locations) > 0 {
+		now = now.In(locations[0])
+	}
 	EnrichIncidents(ov.RecentIncidents, now)
 	hist, win, err := s.OverviewHistory(ctx, window, now)
 	if err != nil {

@@ -78,7 +78,7 @@ func (s *Server) HandleListChecks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if window := strings.TrimSpace(r.URL.Query().Get("window")); window != "" {
-		list, _, err = s.Store.AttachCheckStatusStrips(r.Context(), list, window, time.Now().UTC())
+		list, _, err = s.Store.AttachCheckStatusStrips(r.Context(), list, window, time.Now().In(userLocation(r)))
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to load status strips")
 			return
@@ -126,7 +126,7 @@ func (s *Server) HandleGetCheck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
-	opts := store.CheckStatsOpts{Window: strings.TrimSpace(r.URL.Query().Get("window"))}
+	opts := store.CheckStatsOpts{Location: userLocation(r), Window: strings.TrimSpace(r.URL.Query().Get("window"))}
 	if raw := r.URL.Query().Get("end"); raw != "" {
 		opts.End, err = time.Parse(time.RFC3339, raw)
 		if err != nil {

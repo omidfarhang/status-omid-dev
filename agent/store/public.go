@@ -13,6 +13,7 @@ import (
 
 // PublicStatusOpts mirrors main public history query options.
 type PublicStatusOpts struct {
+	Location *time.Location
 	Interval string
 	Window   string
 	End      time.Time
@@ -45,6 +46,9 @@ func (s *Store) PublicStatus(ctx context.Context, now time.Time) (*models.Public
 // PublicStatusWithOpts builds the agent public payload for a specific history view.
 func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts PublicStatusOpts) (*models.PublicStatus, error) {
 	now = now.UTC()
+	if opts.Location != nil {
+		now = now.In(opts.Location)
+	}
 	cfg, err := s.StatusPageConfig(ctx)
 	if err != nil {
 		return nil, err
@@ -235,7 +239,7 @@ func historyBucketDuration(interval string) time.Duration {
 }
 
 func truncateBucket(t time.Time, interval string) time.Time {
-	return t.UTC().Truncate(historyBucketDuration(interval))
+	return mainstore.LocalBucket(t, historyBucketDuration(interval))
 }
 
 func bucketKey(t time.Time, interval string) string {
@@ -243,7 +247,7 @@ func bucketKey(t time.Time, interval string) string {
 	if interval == models.StatusInterval1d {
 		return t.Format("2006-01-02")
 	}
-	return t.Format(time.RFC3339)
+	return t.UTC().Format(time.RFC3339)
 }
 
 func (s *Store) historyStrip(
@@ -256,7 +260,7 @@ func (s *Store) historyStrip(
 		SELECT checked_at, ok FROM results
 		WHERE check_id = ? AND checked_at >= ? AND checked_at < ?
 		ORDER BY checked_at ASC
-	`, checkID, rangeStart.Format(time.RFC3339Nano), rangeEnd.Format(time.RFC3339Nano))
+	`, checkID, rangeStart.UTC().Format(time.RFC3339Nano), rangeEnd.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +285,7 @@ func (s *Store) historyStrip(
 				continue
 			}
 		}
-		key := bucketKey(t, interval)
+		key := bucketKey(t.In(rangeStart.Location()), interval)
 		a := byBucket[key]
 		if a == nil {
 			a = &agg{}
@@ -301,7 +305,7 @@ func (s *Store) historyStrip(
 	dur := historyBucketDuration(interval)
 	start := truncateBucket(rangeStart, interval)
 	out := make([]models.PublicDayCell, 0, 128)
-	for t := start; t.Before(rangeEnd); t = t.Add(dur) {
+	for t := start; t.Before(rangeEnd); t = mainstore.NextBucket(t, dur) {
 		key := bucketKey(t, interval)
 		cell := models.PublicDayCell{Date: key, Status: models.DayNoData}
 		if a := byBucket[key]; a != nil && a.total > 0 {

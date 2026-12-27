@@ -33,7 +33,7 @@ func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 	}
 	from, through := query.Get("from"), query.Get("through")
 	if from != "" || through != "" {
-		if query.Get("opened_at") != "" || query.Get("interval") != "" || !parseIncidentDates(&f, from, through) {
+		if query.Get("opened_at") != "" || query.Get("interval") != "" || !parseIncidentDates(&f, from, through, userLocation(r)) {
 			writeError(w, http.StatusBadRequest, "invalid incident date range")
 			return
 		}
@@ -47,6 +47,9 @@ func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 		}
 		f.OpenedFrom = opened.UTC()
 		f.OpenedBefore = opened.Add(interval)
+		if interval == 24*time.Hour {
+			f.OpenedBefore = opened.In(userLocation(r)).AddDate(0, 0, 1)
+		}
 	}
 	if v := r.URL.Query().Get("status"); v != "" {
 		f.Status = v
@@ -103,16 +106,16 @@ func (s *Server) HandleListIncidents(w http.ResponseWriter, r *http.Request) {
 	writePage(w, list, total, limit, offset)
 }
 
-func parseIncidentDates(filter *store.ListIncidentsFilter, from, through string) bool {
+func parseIncidentDates(filter *store.ListIncidentsFilter, from, through string, location *time.Location) bool {
 	if from != "" {
-		start, err := time.Parse(time.DateOnly, from)
+		start, err := time.ParseInLocation(time.DateOnly, from, location)
 		if err != nil {
 			return false
 		}
 		filter.OpenedFrom = start
 	}
 	if through != "" {
-		end, err := time.Parse(time.DateOnly, through)
+		end, err := time.ParseInLocation(time.DateOnly, through, location)
 		if err != nil || end.Before(filter.OpenedFrom) {
 			return false
 		}

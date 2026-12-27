@@ -46,7 +46,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 - Overall health and counts linking to filtered checks and agents. Offline agents show last contact and checks without any online assignee.
 - Live pulse indicator; polls about every 5s
 - Top problems show failing locations, a probe message and last check time. Recent incidents show severity and duration.
-- Select an incident bar to list incidents opened in that UTC interval.
+- Select an incident bar to list incidents opened in that interval.
 - **History charts** with windows **1h / 3h / 6h / 24h / 7d / 30d (default) / 90d / 1y**
 - Compact live checks table (link through to full Checks list)
 - Empty state CTA when no checks/agents yet
@@ -82,7 +82,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/incidents` | Live timeline, open first, 50 per page. Shareable filters for status, displayed severity, check, agent (reported failure or currently assigned), and inclusive UTC opening dates. Overview links select a specific interval. |
+| `/admin/incidents` | Live timeline, open first, 50 per page. Shareable filters for status, displayed severity, check, agent (reported failure or currently assigned), and inclusive opening dates in the viewer’s timezone. Overview links select a specific interval. |
 | `/admin/incidents/:id` | Incident detail (timeline updates, affected check/agents, duration). Admins can edit the public description and post, edit, or delete timeline updates. |
 | Deep link | From incident → check detail with that incident **highlighted**; from check → incident route also valid (**both**) |
 
@@ -145,7 +145,7 @@ Inspired by [GitHub Status](https://www.githubstatus.com/): clear current state,
 5. **Components** — aggregated check rows (name, rolled-up status, combined history strip). Multi-agent rollup: all online locations down → major outage; some locations down → degraded (yellow).  
 6. **Locations** — one section per assigned agent; under each, published checks at that location (name, status, that location’s history strip). Multi-assigned checks appear under every assignee. Admin groups only filter which checks are shown.  
 7. **Uptime history** — full-width green / incident / no-data cells at the chosen resolution (no horizontal scroll); hover for bucket detail; seek moves the visible window through time  
-8. **Status history** — the last seven UTC dates, combining resolved incidents and completed maintenance by completion time. The overview shows up to three events per day. Dates link to the complete day.
+8. **Status history** — the last seven local dates, combining resolved incidents and completed maintenance by completion time. The overview shows up to three events per day. Dates link to the complete day.
 
 The full timeline is at `/history` or `/s/{slug}/history`. It pages by seven calendar dates (for example, `?offset=7`). Append `/YYYY-MM-DD` for a shareable day view. Incident links open the individual timeline and continue to work after resolution. The public `/incidents` paths redirect to their history equivalents.
 

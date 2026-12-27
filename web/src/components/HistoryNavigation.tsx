@@ -1,3 +1,4 @@
+import { formatWallClock, useDisplayTimeZone, wallClockToIso } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
 
 export function HistoryNavigation({ end, liveEnd, duration, retentionDays, onChange }: {
@@ -8,11 +9,17 @@ export function HistoryNavigation({ end, liveEnd, duration, retentionDays, onCha
   onChange: (end: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const base = new Date(end || liveEnd || Date.now()).getTime();
   const canSeekBack = base - duration > Date.now() - retentionDays * 24 * 3600_000 + 60_000;
 
   function seek(direction: -1 | 0 | 1) {
-    const next = base + direction * duration;
+    let next = base + direction * duration;
+    if (duration > 86400_000 && duration % 86400_000 === 0) {
+      const calendar = new Date(formatWallClock(new Date(base), timeZone) + "Z");
+      calendar.setUTCDate(calendar.getUTCDate() + direction * duration / 86400_000);
+      next = Date.parse(wallClockToIso(calendar.toISOString().slice(0, 16), timeZone));
+    }
     onChange(direction === 0 || next >= Date.now() - 60_000 || (direction === 1 && next >= Date.parse(liveEnd ?? ""))
       ? null
       : new Date(next).toISOString());

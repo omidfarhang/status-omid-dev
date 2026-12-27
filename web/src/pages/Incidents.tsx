@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { EmptyState, Feedback } from "@/components/Feedback";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { useDisplayTimeZone } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { LiveBadge } from "@/components/LiveBadge";
@@ -82,6 +83,7 @@ function IncidentFilterSelect({ label, all, value, load, onChange }: {
 
 export function IncidentsListPage() {
   const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
   const severity = params.get("severity") ?? "";
@@ -142,7 +144,7 @@ export function IncidentsListPage() {
   }, [status, severity, from, through, openedAt, interval, checkId, agentId, agentMatch, offset, invalidRange]);
 
   const results = snapshot?.page;
-  const dateTime = (value: string) => new Date(value).toLocaleString(i18n.language, { timeZone: "UTC" });
+  const dateTime = (value: string) => new Date(value).toLocaleString(i18n.language, { timeZone });
   return (
     <div className="space-y-4">
       <PageHeader title={t("nav.incidents")} status={error ? (
@@ -179,14 +181,14 @@ export function IncidentsListPage() {
         </button>}
       </FilterBar>
       {openedAt && <div className="flex flex-wrap items-center gap-2 text-sm">
-        {t("incidentFilters.openedDuring", { time: openedAt.slice(0, interval === "day" ? 10 : 16).replace("T", " "), interval: t(`incidentFilters.${interval}`) })}
+        {t("incidentFilters.openedDuring", { time: dateTime(openedAt), interval: t(`incidentFilters.${interval}`) })}
         <button className="ui-button ui-button-quiet" type="button" onClick={() => filter("opened_at", "")}>{t("incidentFilters.clearTime")}</button>
       </div>}
       {invalidRange && <Feedback kind="error">{t("incidentFilters.invalidRange")}</Feedback>}
       {error && <Feedback kind="error">{error}</Feedback>}
       {snapshot && <div className="flex flex-wrap justify-between gap-2 text-sm text-[var(--fg-muted)]">
         <span>{t("incidentFilters.matches", { count: snapshot.page.total })}</span>
-        <span>{t("overview.lastUpdated", { time: snapshot.updatedAt.toLocaleString(i18n.language) })}</span>
+        <span>{t("overview.lastUpdated", { time: snapshot.updatedAt.toLocaleString(i18n.language, { timeZone }) })}</span>
       </div>}
       {!results ? (!error && !invalidRange && <Feedback kind="loading">{t("loading")}</Feedback>) : results.items.length === 0 ? (
         <EmptyState filtered={filtered}>
@@ -209,7 +211,7 @@ export function IncidentsListPage() {
                 const state = <IncidentBadges incident={incident} />;
                 const timing = (
                   <div className="text-[var(--fg-muted)]">
-                    <div>{dateTime(incident.opened_at)} UTC</div>
+                    <div>{dateTime(incident.opened_at)}</div>
                     <div>{formatDuration(incident.duration_sec ?? 0, i18n.language)}</div>
                   </div>
                 );
@@ -262,6 +264,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
   const filters = useLocation().state?.incidentFilters;
   const confirmAction = useConfirm();
   const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const [detail, setDetail] = useState<IncidentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -412,10 +415,10 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
       {error ? <Feedback kind="error">{error}</Feedback> : null}
 
       <div className="grid gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={t("incidentFilters.opened")} value={new Date(detail.opened_at).toLocaleString(i18n.language)} />
+        <Stat label={t("incidentFilters.opened")} value={new Date(detail.opened_at).toLocaleString(i18n.language, { timeZone })} />
         <Stat
           label={t("public.incidentResolved")}
-          value={detail.resolved_at ? new Date(detail.resolved_at).toLocaleString(i18n.language) : "—"}
+          value={detail.resolved_at ? new Date(detail.resolved_at).toLocaleString(i18n.language, { timeZone }) : "—"}
         />
         <Stat label={t("incidentFilters.duration")} value={formatDuration(detail.duration_sec ?? 0, i18n.language)} />
         <Stat
@@ -502,7 +505,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
                   <div className="space-y-1">
                     <IncidentBadges incident={detail} update={u} />
                     <time dateTime={u.created_at} style={{ color: "var(--fg-muted)" }}>
-                      {new Date(u.created_at).toLocaleString(i18n.language)}
+                      {new Date(u.created_at).toLocaleString(i18n.language, { timeZone })}
                     </time>
                   </div>
                   {isAdmin && !u.automatic && editing?.id !== u.id ? (

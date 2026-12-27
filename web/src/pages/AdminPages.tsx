@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { EmptyState, Feedback } from "@/components/Feedback";
+import { useDisplayTimeZone } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import {
@@ -38,6 +39,7 @@ function duration(seconds: number, locale: string) {
 
 export function OverviewPage() {
   const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const [histWindow, setHistWindow] = useState<string>(DEFAULT_OVERVIEW_WINDOW);
   const [stripWindow, setStripWindow] = useState<string>("60m");
   const [snapshot, setSnapshot] = useState<{
@@ -79,7 +81,7 @@ export function OverviewPage() {
       action={snapshot && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--fg-muted)]">
           {error !== null ? <span className="font-medium text-[var(--warn)]">{t("overview.stale")}</span> : <LiveBadge />}
-          {t("overview.lastUpdated", { time: snapshot.updatedAt.toLocaleString(i18n.language) })}
+          {t("overview.lastUpdated", { time: snapshot.updatedAt.toLocaleString(i18n.language, { timeZone }) })}
         </div>
       )}
     />
@@ -138,7 +140,7 @@ export function OverviewPage() {
           <h2 className="text-base font-semibold">{t("overview.offlineAgents")}</h2>
           <ul className="mt-2 divide-y rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]">
             {data.offline_agents.map((agent) => {
-              const seen = relativeTime(agent.last_seen, i18n.language);
+              const seen = relativeTime(agent.last_seen, i18n.language, timeZone);
               return (
                 <li key={agent.id} className="border-[var(--border)]">
                   <Link to={`/admin/agents/${agent.id}`} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--row-hover)]">
@@ -185,7 +187,7 @@ export function OverviewPage() {
                     })}
                   </span>
                   <div className="text-xs" style={{ color: "var(--fg-muted)" }}>
-                    {new Date(inc.opened_at).toLocaleString()}
+                    {new Date(inc.opened_at).toLocaleString(i18n.language, { timeZone })}
                     {inc.summary ? ` — ${inc.summary}` : ""}
                     {inc.status !== "resolved" && inc.confirming_agents?.length ? ` · ${inc.confirming_agents.join(", ")}` : ""}
                   </div>
@@ -206,7 +208,7 @@ export function OverviewPage() {
             <ul className="mt-2 divide-y rounded-xl border" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
               {data.top_problems.map((check) => {
                 const problem = data.problems?.[check.id];
-                const checked = relativeTime(problem?.checked_at, i18n.language);
+                const checked = relativeTime(problem?.checked_at, i18n.language, timeZone);
                 return (
                 <li key={check.id} style={{ borderColor: "var(--border)" }}>
                   <Link
@@ -270,7 +272,7 @@ export function OverviewPage() {
                 {t("overview.history")}
               </h2>
               <p className="mt-0.5 text-[11px]" style={{ color: "var(--fg-muted)" }}>
-                {t("public.historyTimezone")} · {t("overview.retentionHint")} · {t("overview.barHint")}
+                {t("public.historyTimezone", { zone: timeZone })} · {t("overview.retentionHint")} · {t("overview.barHint")}
               </p>
             </div>
             <div className="flex flex-wrap gap-1">

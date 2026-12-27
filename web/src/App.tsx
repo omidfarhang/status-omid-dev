@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { DisplayTimeZone, displayTimeZone } from "@/lib/timezone";
 import { AdminShell } from "@/components/AdminShell";
 import { api, type MeResponse, type User } from "@/lib/api";
 import { useFavicon } from "@/lib/branding";
@@ -94,7 +95,8 @@ export default function App() {
   const authed = Boolean(me?.authenticated && user);
 
   return (
-    <Routes>
+    <DisplayTimeZone.Provider value={displayTimeZone(onPublic ? undefined : user?.timezone)}>
+      <Routes>
       <Route path="/" element={<PublicStatusPage />} />
       <Route path="/s/:slug" element={<PublicStatusPage />} />
       <Route path="/history/:date?" element={<PublicHistoryPage />} />
@@ -176,6 +178,7 @@ export default function App() {
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </DisplayTimeZone.Provider>
   );
 }

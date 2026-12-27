@@ -24,6 +24,7 @@ var (
 
 // PublicStatusOpts controls history resolution and which page to load.
 type PublicStatusOpts struct {
+	Location   *time.Location
 	SkipEvents bool
 	Interval   string
 	Window     string
@@ -589,6 +590,9 @@ func (s *Store) PublicStatusWithOpts(ctx context.Context, now time.Time, opts Pu
 		return nil, err
 	}
 
+	if opts.Location != nil {
+		now = now.In(opts.Location)
+	}
 	retentionDays := s.RetentionDays(ctx, 30)
 	interval, window, rangeStart, rangeEnd, err := ResolvePublicHistory(
 		cfg.Settings, opts.Interval, opts.Window, opts.End, now, retentionDays,
@@ -1097,7 +1101,7 @@ func historyBucketDuration(interval string) time.Duration {
 }
 
 func truncateBucket(t time.Time, interval string) time.Time {
-	return t.UTC().Truncate(historyBucketDuration(interval))
+	return LocalBucket(t, historyBucketDuration(interval))
 }
 
 func bucketKey(t time.Time, interval string) string {
@@ -1106,7 +1110,7 @@ func bucketKey(t time.Time, interval string) string {
 	case models.StatusInterval1d:
 		return t.Format("2006-01-02")
 	default:
-		return t.Format(time.RFC3339)
+		return t.UTC().Format(time.RFC3339)
 	}
 }
 
@@ -1115,7 +1119,7 @@ func emptyHistoryStrip(interval string, start, end time.Time) []models.PublicDay
 	start = truncateBucket(start, interval)
 	end = end.UTC()
 	var out []models.PublicDayCell
-	for t := start; t.Before(end); t = t.Add(dur) {
+	for t := start; t.Before(end); t = NextBucket(t, dur) {
 		out = append(out, models.PublicDayCell{
 			Date:   bucketKey(t, interval),
 			Status: models.DayNoData,
@@ -1175,18 +1179,13 @@ func (s *Store) buildHistoryStrips(
 		args = append(args, agentID)
 	}
 
-	var bucketExpr string
-	switch interval {
-	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval3m, models.StatusInterval5m, models.StatusInterval10m, models.StatusInterval15m:
-		// YYYY-MM-DDTHH:MM → rebuild as RFC3339 bucket key in Go after scan.
-		bucketExpr = "substr(checked_at, 1, 16)"
-	case models.StatusInterval1h, models.StatusInterval3h, models.StatusInterval6h:
-		// Hourly SQL groups roll up in normalizeBucketKey.
-		bucketExpr = "substr(checked_at, 1, 13)"
-	default:
-		bucketExpr = "substr(checked_at, 1, 10)"
+	group := sqlGroupDuration(historyBucketDuration(interval), rangeStart, rangeEnd)
+	if group < time.Hour {
+		group = time.Minute
+	} else if group < 24*time.Hour {
+		group = time.Hour
 	}
-
+	bucketExpr := historySQLBucketExpr(group)
 	rows, err := s.DB.QueryContext(ctx, fmt.Sprintf(`
 		SELECT check_id, agent_id, %s AS bucket,
 		       COUNT(*), COALESCE(SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END), 0)
@@ -1205,7 +1204,11 @@ func (s *Store) buildHistoryStrips(
 		if err := rows.Scan(&checkID, &agentIDRow, &bucket, &total, &ok); err != nil {
 			return nil, err
 		}
-		key := normalizeBucketKey(bucket, interval)
+		instant, err := parseLatencyBucketTime(bucket, group)
+		if err != nil {
+			return nil, err
+		}
+		key := bucketKey(instant.In(rangeStart.Location()), interval)
 		m := aggs[checkID]
 		if m == nil {
 			continue
@@ -1275,16 +1278,11 @@ func (s *Store) buildHistoryStrips(
 			if m == nil {
 				continue
 			}
-			day := truncateBucket(opened, interval)
-			if day.Before(truncateBucket(rangeStart, interval)) {
+			day := truncateBucket(opened.In(rangeStart.Location()), interval)
+			if day.Before(rangeStart) {
 				day = truncateBucket(rangeStart, interval)
 			}
-			last := truncateBucket(resolved, interval)
-			maxLast := truncateBucket(rangeEnd.Add(-bucketDur), interval)
-			if last.After(maxLast) {
-				last = maxLast
-			}
-			for d := day; !d.After(last); d = d.Add(bucketDur) {
+			for d := day; d.Before(resolved) && d.Before(rangeEnd); d = NextBucket(d, bucketDur) {
 				key := bucketKey(d, interval)
 				a := m[key]
 				if a == nil {
@@ -1327,36 +1325,6 @@ func (s *Store) buildHistoryStrips(
 		out[checkID] = strip
 	}
 	return out, nil
-}
-
-func normalizeBucketKey(raw, interval string) string {
-	raw = strings.TrimSpace(raw)
-	switch interval {
-	case models.StatusInterval1d:
-		if len(raw) >= 10 {
-			return raw[:10]
-		}
-		return raw
-	case models.StatusInterval1h, models.StatusInterval3h, models.StatusInterval6h:
-		// substr gives "2006-01-02T15" → RFC3339 bucket key.
-		if len(raw) >= 13 {
-			t, err := time.Parse("2006-01-02T15", raw[:13])
-			if err == nil {
-				return bucketKey(t.UTC(), interval)
-			}
-		}
-	case models.StatusInterval1m, models.StatusIntervalRealtime, models.StatusInterval3m, models.StatusInterval5m, models.StatusInterval10m, models.StatusInterval15m:
-		if len(raw) >= 16 {
-			t, err := time.Parse("2006-01-02T15:04", raw[:16])
-			if err == nil {
-				return bucketKey(t.UTC(), interval)
-			}
-		}
-	}
-	if t, err := parseTime(raw); err == nil {
-		return bucketKey(t, interval)
-	}
-	return raw
 }
 
 func (s *Store) publicIncidents(ctx context.Context, checkIDs []int64, rangeStart, rangeEnd time.Time) ([]models.PublicIncident, error) {

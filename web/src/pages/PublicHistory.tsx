@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { browserTimeZone } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
@@ -129,7 +130,7 @@ export function ActiveIncident({ incident, slug }: { incident: PublicIncident; s
 export function IncidentBlock({ incident, historical = false, permalink }: { incident: PublicIncident; historical?: boolean; permalink?: string }) {
   const { t, i18n } = useTranslation();
   const formatTime = (value: string) => new Date(value).toLocaleString(i18n.language, {
-    dateStyle: "medium", timeStyle: "short", timeZone: historical ? "UTC" : undefined,
+    dateStyle: "medium", timeStyle: "short",
   });
   const severity = displayedIncidentSeverity(incident);
   const isOpen = incident.status === "open";
@@ -196,7 +197,7 @@ export function IncidentBlock({ incident, historical = false, permalink }: { inc
 export function MaintenanceBlock({ item, completed = false }: { item: PublicMaintenanceWindow; completed?: boolean }) {
   const { t, i18n } = useTranslation();
   const formatEventTime = (value: string) => new Date(value).toLocaleString(i18n.language, {
-    dateStyle: "medium", timeStyle: "short", timeZone: completed ? "UTC" : undefined,
+    dateStyle: "medium", timeStyle: "short",
   });
   const StageIcon = completed ? IconChecks : item.active ? IconMaintenance : IconClock;
   return (
@@ -328,7 +329,7 @@ export function PublicHistoryPage() {
         <p role="alert" style={{ color: "var(--danger)" }}>{t("public.historyUnavailable")}</p>
       ) : data ? (
         <>
-          <p className="mb-3 text-sm" style={{ color: "var(--fg-muted)" }}>{t("public.historyTimezone")}</p>
+          <p className="mb-3 text-sm" style={{ color: "var(--fg-muted)" }}>{t("public.historyTimezone", { zone: browserTimeZone })}</p>
           <HistoryDays days={data.days} slug={slug} date={date} />
           {!date ? (
             <Pagination

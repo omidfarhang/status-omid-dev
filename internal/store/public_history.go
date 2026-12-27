@@ -18,6 +18,7 @@ const (
 )
 
 type PublicHistoryOpts struct {
+	Location   *time.Location
 	Slug, Host string
 	Date       time.Time
 	Offset     int
@@ -78,8 +79,10 @@ func (s *Store) ReadPublicHistory(ctx context.Context, now time.Time, opts Publi
 	if err != nil {
 		return nil, err
 	}
-	now = now.UTC()
-	today := now.Truncate(24 * time.Hour)
+	if opts.Location == nil {
+		opts.Location = time.UTC
+	}
+	today := calendarDay(now.In(opts.Location))
 	out := &PublicHistory{
 		Title: cfg.Title, LogoURL: cfg.LogoURL, FaviconURL: cfg.FaviconURL,
 		RefreshIntervalSec: cfg.Settings.RefreshIntervalSec,
@@ -107,7 +110,7 @@ func (s *Store) ReadPublicHistory(ctx context.Context, now time.Time, opts Publi
 		if err != nil {
 			return nil, err
 		}
-		totalDays := max(PublicHistoryPageDays, int((today.Unix()-oldest.Unix())/86400)+1)
+		totalDays := max(PublicHistoryPageDays, int((time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC).Unix()-time.Date(oldest.Year(), oldest.Month(), oldest.Day(), 0, 0, 0, 0, time.UTC).Unix())/86400)+1)
 		out.TotalDays = totalDays
 		out.Offset = min(opts.Offset, (totalDays-1)/PublicHistoryPageDays*PublicHistoryPageDays)
 		newest = today.AddDate(0, 0, -out.Offset)
@@ -134,13 +137,13 @@ func (s *Store) ReadPublicHistory(ctx context.Context, now time.Time, opts Publi
 		if incident.Status == models.IncidentOpen {
 			active = append(active, *incident)
 		} else if incident.ResolvedAt != nil && !incident.ResolvedAt.After(now) {
-			date := incident.ResolvedAt.UTC().Format(time.DateOnly)
+			date := incident.ResolvedAt.In(opts.Location).Format(time.DateOnly)
 			days[date] = append(days[date], entry{at: *incident.ResolvedAt, incident: incident})
 		}
 	}
 	for index := range completed {
 		window := &completed[index]
-		date := window.EndsAt.UTC().Format(time.DateOnly)
+		date := window.EndsAt.In(opts.Location).Format(time.DateOnly)
 		days[date] = append(days[date], entry{at: window.EndsAt, maintenance: window})
 	}
 	out.ActiveIncidents, err = s.publicIncidentDetails(ctx, active)
@@ -209,7 +212,7 @@ func (s *Store) oldestPublicHistoryDate(ctx context.Context, today time.Time, ch
 			oldest = window.EndsAt
 		}
 	}
-	return oldest.UTC().Truncate(24 * time.Hour), nil
+	return calendarDay(oldest.In(today.Location())), nil
 }
 
 func (s *Store) publicHistoryIncidents(ctx context.Context, checkIDs []int64, start, end time.Time, includeOpen bool) ([]models.Incident, error) {

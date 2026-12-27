@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { EmptyState, Feedback } from "@/components/Feedback";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { useDisplayTimeZone, formatWallClock, wallClockToIso } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -1803,10 +1804,6 @@ function formatDuration(sec?: number): string {
   return `${h}h ${m}m`;
 }
 
-function toLocalInputValue(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 function uptimeFromHistory(history: HistoryBucket[]): { pct: number; total: number } | null {
   let total = 0;
@@ -1927,6 +1924,8 @@ function CheckLatencyChart({
   rangeStart?: number;
   rangeEnd?: number;
 }) {
+  const timeZone = useDisplayTimeZone();
+  const { i18n } = useTranslation();
   const hasRange =
     rangeStart != null && rangeEnd != null && Number.isFinite(rangeStart) && Number.isFinite(rangeEnd) && rangeEnd > rangeStart;
   if (data.length === 0 && !hasRange) {
@@ -1951,13 +1950,13 @@ function CheckLatencyChart({
           tick={{ fontSize: 11 }}
           stroke="var(--fg-muted)"
           tickFormatter={(v: number) =>
-            shortAxis ? new Date(v).toLocaleTimeString() : new Date(v).toLocaleString()
+            shortAxis ? new Date(v).toLocaleTimeString(i18n.language, { timeZone }) : new Date(v).toLocaleString(i18n.language, { timeZone })
           }
         />
         <YAxis tick={{ fontSize: 11 }} stroke="var(--fg-muted)" unit="ms" width={48} />
         <Tooltip
           labelFormatter={(v) =>
-            typeof v === "number" ? new Date(v).toLocaleString() : String(v)
+            typeof v === "number" ? new Date(v).toLocaleString(i18n.language, { timeZone }) : String(v)
           }
           formatter={(value) => {
             const n = typeof value === "number" ? value : Number(value);
@@ -1994,6 +1993,7 @@ function CheckLatencyChart({
 export function CheckDetailPage() {
   const confirmAction = useConfirm();
   const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const { isAdmin } = useOutletContext<{ isAdmin: boolean }>();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -2004,15 +2004,15 @@ export function CheckDetailPage() {
   const [historyEnd, setHistoryEnd] = useState<string | null>(null);
   const [customActive, setCustomActive] = useState(false);
   const [customFromLocal, setCustomFromLocal] = useState(() =>
-    toLocalInputValue(new Date(Date.now() - 6 * 3600_000)),
+    formatWallClock(new Date(Date.now() - 6 * 3600_000), timeZone),
   );
-  const [customToLocal, setCustomToLocal] = useState(() => toLocalInputValue(new Date()));
+  const [customToLocal, setCustomToLocal] = useState(() => formatWallClock(new Date(), timeZone));
   const [appliedCustom, setAppliedCustom] = useState<{ from: string; to: string } | null>(null);
   const [detail, setDetail] = useState<CheckDetail | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [muteUntilLocal, setMuteUntilLocal] = useState(() =>
-    toLocalInputValue(new Date(Date.now() + 2 * 3600_000)),
+    formatWallClock(new Date(Date.now() + 2 * 3600_000), timeZone),
   );
   const [muteBusy, setMuteBusy] = useState(false);
   const [assignBusy, setAssignBusy] = useState(false);
@@ -2032,8 +2032,12 @@ export function CheckDetailPage() {
   }
 
   function applyCustomRange() {
-    const from = new Date(customFromLocal);
-    const to = new Date(customToLocal);
+    if (!customFromLocal || !customToLocal) {
+      setError("Custom range requires a valid from/to with to after from");
+      return;
+    }
+    const from = new Date(wallClockToIso(customFromLocal, timeZone));
+    const to = new Date(wallClockToIso(customToLocal, timeZone));
     if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to.getTime() <= from.getTime()) {
       setError("Custom range requires a valid from/to with to after from");
       return;
@@ -2101,7 +2105,7 @@ export function CheckDetailPage() {
   async function onMute() {
     setMuteBusy(true);
     try {
-      const until = new Date(muteUntilLocal);
+      const until = new Date(wallClockToIso(muteUntilLocal, timeZone));
       if (Number.isNaN(until.getTime()) || until.getTime() <= Date.now()) {
         throw new Error("Mute end must be a future date and time");
       }
@@ -2349,7 +2353,7 @@ export function CheckDetailPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">
-              {t("checks.detail.uptimeHistory")}
+              {t("checks.detail.uptimeHistory")} · {timeZone}
             </h2>
             <p className="mt-0.5 text-sm" style={{ color: "var(--fg-muted)" }}>
               {activeUptime && activeUptime.total > 0
@@ -2398,7 +2402,7 @@ export function CheckDetailPage() {
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" style={{ color: "var(--fg-muted)" }}>
             {historyEnd && stats?.range_start && stats.range_end && (
               <span>
-                {new Date(stats.range_start).toLocaleString(i18n.language)} – {new Date(stats.range_end).toLocaleString(i18n.language)}
+                {new Date(stats.range_start).toLocaleString(i18n.language, { timeZone })} – {new Date(stats.range_end).toLocaleString(i18n.language, { timeZone })}
               </span>
             )}
             <HistoryNavigation
@@ -2628,7 +2632,7 @@ export function CheckDetailPage() {
         {muted ? (
           <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
             <span>
-              Muted until {new Date(check.mute_until!).toLocaleString()}
+              Muted until {new Date(check.mute_until!).toLocaleString(i18n.language, { timeZone })}
             </span>
             <button
               type="button"
@@ -2665,10 +2669,7 @@ export function CheckDetailPage() {
                   style={{ borderColor: "var(--border)" }}
                   onClick={() => {
                     const d = new Date(Date.now() + p.hours * 3600 * 1000);
-                    const pad = (n: number) => String(n).padStart(2, "0");
-                    setMuteUntilLocal(
-                      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
-                    );
+                    setMuteUntilLocal(formatWallClock(d, timeZone));
                   }}
                 >
                   {p.label}
@@ -2757,7 +2758,7 @@ export function CheckDetailPage() {
                 {results.slice(0, 30).map((r) => (
                   <tr key={r.id} className="border-t" style={{ borderColor: "var(--border)" }}>
                     <td className="px-4 py-2 whitespace-nowrap align-top">
-                      {new Date(r.checked_at).toLocaleString()}
+                      {new Date(r.checked_at).toLocaleString(i18n.language, { timeZone })}
                     </td>
                     <td className="px-4 py-2 align-top">{r.agent_name ?? r.agent_id}</td>
                     <td
@@ -2813,8 +2814,8 @@ export function CheckDetailPage() {
                     {inc.duration_sec != null ? ` · ${formatDuration(inc.duration_sec)}` : ""}
                   </div>
                   <div style={{ color: "var(--fg-muted)" }}>
-                    Opened {new Date(inc.opened_at).toLocaleString()}
-                    {inc.resolved_at ? ` · Resolved ${new Date(inc.resolved_at).toLocaleString()}` : ""}
+                    Opened {new Date(inc.opened_at).toLocaleString(i18n.language, { timeZone })}
+                    {inc.resolved_at ? ` · Resolved ${new Date(inc.resolved_at).toLocaleString(i18n.language, { timeZone })}` : ""}
                   </div>
                   {inc.summary ? <div className="mt-1">{inc.summary}</div> : null}
                 </li>

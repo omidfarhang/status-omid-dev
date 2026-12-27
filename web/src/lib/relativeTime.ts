@@ -1,8 +1,8 @@
-export function relativeTime(iso?: string | null, locale?: string): { label: string; absolute: string } | null {
+export function relativeTime(iso?: string | null, locale?: string, timeZone?: string): { label: string; absolute: string } | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  const absolute = d.toLocaleString(locale);
+  const absolute = d.toLocaleString(locale, { timeZone });
   const diffSec = Math.round((Date.now() - d.getTime()) / 1000);
   const abs = Math.abs(diffSec);
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });

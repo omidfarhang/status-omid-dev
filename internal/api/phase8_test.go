@@ -31,6 +31,36 @@ func TestChangePasswordAndSettings(t *testing.T) {
 	h := newTestServer(t)
 	cookie := bootstrapAdmin(t, h)
 
+	for _, change := range []struct {
+		zone string
+		code int
+		want string
+	}{
+		{"Asia/Tehran", http.StatusOK, "Asia/Tehran"},
+		{"Invalid/Zone", http.StatusBadRequest, "Asia/Tehran"},
+		{"", http.StatusOK, ""},
+	} {
+		request := httptest.NewRequest(http.MethodPatch, "/api/settings", strings.NewReader(`{"timezone":"`+change.zone+`"}`))
+		addSession(request, cookie)
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, request)
+		if response.Code != change.code {
+			t.Fatalf("timezone %q: status %d", change.zone, response.Code)
+		}
+		request = httptest.NewRequest(http.MethodGet, "/api/me", nil)
+		addSession(request, cookie)
+		response = httptest.NewRecorder()
+		h.ServeHTTP(response, request)
+		var profile struct {
+			User struct {
+				Timezone string `json:"timezone"`
+			} `json:"user"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &profile); err != nil || profile.User.Timezone != change.want {
+			t.Fatalf("saved timezone %q, want %q: %v", profile.User.Timezone, change.want, err)
+		}
+	}
+
 	// Patch settings.
 	body := bytes.NewBufferString(`{"public_url":"https://status.example","retention_days":14,"theme":"dark"}`)
 	rec := httptest.NewRecorder()

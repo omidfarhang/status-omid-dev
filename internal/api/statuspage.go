@@ -28,6 +28,11 @@ func parsePublicStatusOpts(r *http.Request) (store.PublicStatusOpts, error) {
 		Slug:       r.URL.Query().Get("slug"),
 		Host:       requestHost(r),
 	}
+	location, err := store.DisplayLocation(r.URL.Query().Get("timezone"))
+	if err != nil {
+		return opts, err
+	}
+	opts.Location = location
 	if endRaw := r.URL.Query().Get("end"); endRaw != "" {
 		if unix, err := strconv.ParseInt(endRaw, 10, 64); err == nil {
 			opts.End = time.Unix(unix, 0).UTC()
@@ -52,8 +57,14 @@ func (s *Server) HandlePublicHistory(w http.ResponseWriter, r *http.Request) {
 		Slug: chi.URLParam(r, "slug"), Host: requestHost(r),
 		Preview: query.Get("preview") == "true",
 	}
+	location, err := store.DisplayLocation(query.Get("timezone"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid timezone")
+		return
+	}
+	opts.Location = location
 	if date := query.Get("date"); date != "" {
-		parsed, err := time.Parse(time.DateOnly, date)
+		parsed, err := time.ParseInLocation(time.DateOnly, date, location)
 		if err != nil || parsed.Year() < 1 {
 			writeError(w, http.StatusBadRequest, "invalid history date")
 			return

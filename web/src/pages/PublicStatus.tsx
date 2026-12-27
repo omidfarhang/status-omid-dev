@@ -1,5 +1,6 @@
 import { HistoryNavigation } from "@/components/HistoryNavigation";
 import { useEffect, useId, useMemo, useState } from "react";
+import { browserTimeZone } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { historySegmentColor } from "@/components/MiniStatusStrip";
@@ -58,7 +59,7 @@ function componentLabelKey(status: string): string {
 
 function formatBucket(date: string, locale: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return new Date(date).toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    return new Date(date + "T00:00:00").toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" });
   }
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return date;
@@ -293,9 +294,11 @@ export function PublicStatusPage() {
     const startAt = new Date(endAt.getTime() - parseWindowMs(win));
     const daily = (data?.interval ?? "1d") === "1d";
     if (daily) {
+      startAt.setTime(endAt.getTime());
+      startAt.setDate(endAt.getDate() - parseWindowMs(win) / 86400000);
       return {
-        start: startAt.toLocaleDateString(i18n.language, { month: "short", day: "numeric", timeZone: "UTC" }),
-        end: new Date(endAt.getTime() - 1).toLocaleDateString(i18n.language, { month: "short", day: "numeric", timeZone: "UTC" }),
+        start: startAt.toLocaleDateString(i18n.language, { month: "short", day: "numeric" }),
+        end: new Date(endAt.getTime() - 1).toLocaleDateString(i18n.language, { month: "short", day: "numeric" }),
       };
     }
     return {
@@ -337,11 +340,12 @@ export function PublicStatusPage() {
                 {t("public.monitoringSetup")}
               </p>
             ) : null}
-            {data.generated_at ? (
-              <p className="mt-2 text-xs" style={{ color: "var(--fg-muted)" }}>
-                {t("public.asOf", { time: new Date(data.generated_at).toLocaleString(i18n.language) })}
-              </p>
-            ) : null}
+            <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--fg-muted)]">
+              {data.generated_at ? (
+                <span>{t("public.asOf", { time: new Date(data.generated_at).toLocaleString(i18n.language) })}</span>
+              ) : null}
+              <span>{t("public.historyTimezone", { zone: browserTimeZone })}</span>
+            </p>
             {error ? <p role="status" className="mt-2 text-sm text-[var(--warn)]">{t("public.statusDelayed")}</p> : null}
           </section>
       )}
@@ -401,7 +405,9 @@ export function PublicStatusPage() {
             ) : null}
             <HistoryNavigation
               end={end}
-              liveEnd={end ? undefined : data?.end}
+              liveEnd={data?.interval === "1d" && data.end
+                ? new Date(Date.parse(data.end) - 1).toISOString()
+                : data?.end}
               duration={parseWindowMs(activeWindow)}
               retentionDays={retentionDays}
               onChange={(value) => patchParams({ end: value })}
@@ -474,7 +480,7 @@ export function PublicStatusPage() {
             {t("public.viewFullHistory")}
           </Link>
         </div>
-        <p className="mb-3 text-sm" style={{ color: "var(--fg-muted)" }}>{t("public.recentHistoryDays")} · {t("public.historyTimezone")}</p>
+        <p className="mb-3 text-sm" style={{ color: "var(--fg-muted)" }}>{t("public.recentHistoryDays")}</p>
         {history?.error && !history.data ? (
           <Feedback kind="error">{t("public.historyUnavailable")}</Feedback>
         ) : history?.data ? (

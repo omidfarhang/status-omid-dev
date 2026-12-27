@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { useDisplayTimeZone } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { Agent, AgentHealthSample, AgentHealthUsage } from "@/lib/api";
@@ -90,6 +91,7 @@ function HealthTrend({ title, current, note, history, scope, metric, format, end
   state?: keyof typeof resourceColors;
 }) {
   const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const gradientId = useId();
   const duration = minutes * minute;
   const start = end - duration;
@@ -103,6 +105,7 @@ function HealthTrend({ title, current, note, history, scope, metric, format, end
   const max = capacity == null ? undefined : Math.max(1, capacity, Math.ceil(peak / 100) * 100);
   const color = state ? resourceColors[state] : "var(--fg-muted)";
   const time = new Intl.DateTimeFormat(i18n.language, {
+    timeZone,
     hour: "numeric", minute: "2-digit", second: minutes <= 5 ? "2-digit" : undefined,
     ...(minutes >= 720 ? { month: "short", day: "numeric" } : {}),
   });
@@ -227,9 +230,11 @@ function ProbeHistory({ title, name, history, end, minutes, hintId }: {
   history: AgentHealthSample[]; end: number; minutes: number; hintId: string;
 }) {
   const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const start = end - minutes * minute;
   const cells = probeCells(history, name, start, end);
   const time = new Intl.DateTimeFormat(i18n.language, {
+    timeZone,
     hour: "numeric", minute: "2-digit", second: minutes <= 5 ? "2-digit" : undefined,
     ...(minutes >= 720 ? { month: "short", day: "numeric" } : {}),
   });
@@ -253,6 +258,7 @@ function ProbeHistory({ title, name, history, end, minutes, hintId }: {
 
 function RecentHealthFailures({ history }: { history: AgentHealthSample[] }) {
   const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const failures = [];
   for (let index = history.length - 1; index >= 0 && failures.length < 20; index--) {
     const entry = history[index];
@@ -274,7 +280,7 @@ function RecentHealthFailures({ history }: { history: AgentHealthSample[] }) {
             <tbody>
               {failures.map(({ entry, probe }) => (
                 <tr key={`${entry.sampled_at}-${probe.name}`}>
-                  <td><time dateTime={entry.sampled_at}>{new Date(entry.sampled_at).toLocaleString(i18n.language)}</time></td>
+                  <td><time dateTime={entry.sampled_at}>{new Date(entry.sampled_at).toLocaleString(i18n.language, { timeZone })}</time></td>
                   <td>{t(`agents.health.${probe.label}`)}{entry[probe.address] && <> · <bdi>{entry[probe.address]}</bdi></>}</td>
                   <td>{t(`agents.health.failure.${entry[probe.failure] || "unknown"}`, { status: entry.https_status })}</td>
                 </tr>
@@ -289,6 +295,7 @@ function RecentHealthFailures({ history }: { history: AgentHealthSample[] }) {
 
 export function AgentHealthDetails({ agent }: { agent: Agent }) {
   const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const sample = agent.health;
   const history = agent.health_history ?? [];
   const [resourceWindow, setResourceWindow] = useState(60);
@@ -319,7 +326,7 @@ export function AgentHealthDetails({ agent }: { agent: Agent }) {
         <h2 className="text-base font-semibold">{t("agents.health.title")}</h2>
         {sample ? (
           <p className="mt-1 text-sm" style={muted}>
-            {t("agents.health.lastSample", { time: new Date(sample.sampled_at).toLocaleString(locale) })}
+            {t("agents.health.lastSample", { time: new Date(sample.sampled_at).toLocaleString(locale, { timeZone }) })}
             {agent.health_stale ? ` · ${t("agents.health.stale")}` : null}
           </p>
         ) : <p className="mt-1 text-sm" style={muted}>{t("agents.health.noSample")}</p>}

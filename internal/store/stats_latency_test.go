@@ -109,6 +109,18 @@ func TestCheckStatsLatencyPerLocationAndAverage(t *testing.T) {
 	if !foundAvg50 {
 		t.Fatalf("expected avg latency 50 from 40+60 ok samples, got %#v", stats.Latency)
 	}
+	zone, err := time.LoadLocation("Asia/Tehran")
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, err := st.CheckStats(ctx, check.ID, now, store.CheckStatsOpts{Window: "24h", Location: zone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(local.Latency) != 1 || !local.Latency[0].CheckedAt.Equal(now.Add(-90*time.Minute)) ||
+		local.History[22].Bucket != "14:00" || local.History[22].ResultTotal != 2 || local.History[23].ResultTotal != 1 {
+		t.Fatalf("misaligned half-hour offset: %#v %#v", local.Latency, local.History[22:])
+	}
 	if stats.RangeStart.IsZero() || stats.RangeEnd.IsZero() || !stats.RangeEnd.After(stats.RangeStart) {
 		t.Fatalf("expected range_start/end, got %v → %v", stats.RangeStart, stats.RangeEnd)
 	}

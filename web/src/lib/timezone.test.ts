@@ -8,6 +8,14 @@ import {
 } from "./timezone";
 
 describe("timezone helpers", () => {
+  it("uses the profile calendar on a 23-hour day", () => {
+    const window = {
+      starts_at: "2026-03-09T04:15:00Z", ends_at: "2026-03-09T04:45:00Z",
+      timezone: "UTC", recurrence: "",
+    };
+    expect(maintenanceTouchesLocalDay(window, new Date(2026, 2, 8), "America/New_York")).toBe(false);
+    expect(maintenanceTouchesLocalDay(window, new Date(2026, 2, 9), "America/New_York")).toBe(true);
+  });
   it("validates IANA zones", () => {
     expect(isValidTimeZone("UTC")).toBe(true);
     expect(isValidTimeZone("America/New_York")).toBe(true);

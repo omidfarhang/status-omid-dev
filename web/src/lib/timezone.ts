@@ -1,5 +1,17 @@
 /** IANA timezone + wall-clock helpers for datetime-local fields. */
 
+import { createContext, useContext } from "react";
+
+export const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+export const DisplayTimeZone = createContext(browserTimeZone);
+export function useDisplayTimeZone() {
+  return useContext(DisplayTimeZone);
+}
+
+export function displayTimeZone(preference?: string) {
+  return preference && isValidTimeZone(preference) ? preference : browserTimeZone;
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Common zones for combobox suggestions (plus UTC / browser zone at call sites). */
@@ -209,70 +221,14 @@ function recurrenceMatches(
   return false;
 }
 
-/** Whether any occurrence of `w` overlaps the browser-local calendar day of `day`. */
 export function maintenanceTouchesLocalDay(
-  w: {
-    starts_at: string;
-    ends_at: string;
-    timezone: string;
-    recurrence: string;
-    recurrence_until?: string | null;
-  },
+  window: Parameters<typeof occurrenceOnLocalDay>[0],
   day: Date,
+  displayZone = browserTimeZone,
 ): boolean {
-  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
-  const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-  const starts = new Date(w.starts_at);
-  const ends = new Date(w.ends_at);
-  if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) return false;
-  const durationMs = ends.getTime() - starts.getTime();
-  if (durationMs <= 0) return false;
-
-  if (!w.recurrence) {
-    return starts < dayEnd && ends > dayStart;
-  }
-
-  if (dayEnd <= starts) return false;
-  const until = w.recurrence_until ? new Date(w.recurrence_until) : null;
-  if (until && !Number.isNaN(until.getTime()) && dayStart >= until) return false;
-
-  const tz = resolveTimeZone(w.timezone);
-  const startParts = getZonedParts(starts, tz);
-  const probeFrom = new Date(Math.max(starts.getTime(), dayStart.getTime() - durationMs));
-  const candidates = datesTouchingRange(probeFrom, dayEnd, tz);
-
-  for (const c of candidates) {
-    if (
-      !recurrenceMatches(
-        w.recurrence,
-        c.day,
-        c.weekday,
-        startParts.day,
-        startParts.weekday,
-        c.year,
-        c.month,
-      )
-    ) {
-      continue;
-    }
-    const occStart = wallClockPartsToDate(
-      c.year,
-      c.month,
-      c.day,
-      startParts.hour,
-      startParts.minute,
-      startParts.second,
-      tz,
-    );
-    if (occStart < starts) continue;
-    if (until && occStart >= until) continue;
-    const occEnd = new Date(occStart.getTime() + durationMs);
-    if (occStart < dayEnd && occEnd > dayStart) return true;
-  }
-  return false;
+  return occurrenceOnLocalDay(window, day, displayZone) !== null;
 }
 
-/** Occurrence interval that overlaps the browser-local day, if any. */
 export function occurrenceOnLocalDay(
   w: {
     starts_at: string;
@@ -282,9 +238,10 @@ export function occurrenceOnLocalDay(
     recurrence_until?: string | null;
   },
   day: Date,
+  displayZone = browserTimeZone,
 ): { start: Date; end: Date } | null {
-  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
-  const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+  const dayStart = wallClockPartsToDate(day.getFullYear(), day.getMonth() + 1, day.getDate(), 0, 0, 0, displayZone);
+  const dayEnd = wallClockPartsToDate(day.getFullYear(), day.getMonth() + 1, day.getDate() + 1, 0, 0, 0, displayZone);
   const starts = new Date(w.starts_at);
   const ends = new Date(w.ends_at);
   if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) return null;

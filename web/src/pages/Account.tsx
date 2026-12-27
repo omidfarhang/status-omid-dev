@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useOutletContext } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
 import { api, type MFAStatus, type User } from "@/lib/api";
+import { browserTimeZone, useDisplayTimeZone } from "@/lib/timezone";
 import { normalizeTheme, persistTheme } from "@/lib/theme";
 import {
   creationOptionsFromServer,
@@ -40,6 +41,7 @@ export function AccountPage() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
 
+  const [timezone, setTimezone] = useState(user.timezone ?? "");
   const [theme, setTheme] = useState(() => normalizeTheme(user.theme) ?? "system");
   const [prefsError, setPrefsError] = useState<string | null>(null);
   const [prefsSaving, setPrefsSaving] = useState(false);
@@ -93,12 +95,12 @@ export function AccountPage() {
     setPrefsError(null);
     setPrefsSaved(false);
     try {
-      const next = await api.patchSettings({ theme });
+      const next = await api.patchSettings({ theme, timezone });
       const normalized = normalizeTheme(next.theme ?? theme);
       if (normalized) {
         setTheme(normalized);
         persistTheme(normalized);
-        onUserPatch?.({ theme: normalized });
+        onUserPatch?.({ theme: normalized, timezone: next.timezone });
       }
       setPrefsSaved(true);
     } catch (err) {
@@ -236,6 +238,17 @@ export function AccountPage() {
             <option value="dark">{t("account.preferences.themeDark")}</option>
           </select>
         </label>
+        <label className="block text-sm">
+          <span className="text-[var(--fg-muted)]">{t("maintenance.timezone")}</span>
+          <select className={fieldClass} value={timezone} onChange={(event) => {
+            setPrefsSaved(false);
+            setTimezone(event.target.value);
+          }}>
+            <option value="">{t("maintenance.timezoneBrowser")} ({browserTimeZone})</option>
+            {Array.from(new Set(["UTC", timezone, ...Intl.supportedValuesOf("timeZone")])).filter(Boolean)
+              .map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+          </select>
+        </label>
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
@@ -345,6 +358,7 @@ export function AccountPage() {
 
 function AccountMFASection() {
   const { t } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const [status, setStatus] = useState<MFAStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -637,7 +651,7 @@ function AccountMFASection() {
                   <span>
                     {c.name}{" "}
                     <span style={{ color: "var(--fg-muted)" }}>
-                      · {new Date(c.created_at).toLocaleString()}
+                      · {new Date(c.created_at).toLocaleString(undefined, { timeZone })}
                     </span>
                   </span>
                   <button

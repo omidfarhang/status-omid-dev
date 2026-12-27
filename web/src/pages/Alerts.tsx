@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { EmptyState, Feedback } from "@/components/Feedback";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { useDisplayTimeZone } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, NavLink, Route, Routes, useOutletContext, useSearchParams } from "react-router-dom";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
@@ -1299,6 +1300,7 @@ function StatusPill({ status }: { status: string }) {
 
 function DeliveryPage() {
   const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   const [events, setEvents] = useState<AlertEvent[] | null>(null);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -1396,7 +1398,7 @@ function DeliveryPage() {
       ) : (
         <ul className="space-y-3">
           {events.map((ev) => {
-            const when = new Date(ev.created_at).toLocaleString(i18n.language);
+            const when = new Date(ev.created_at).toLocaleString(i18n.language, { timeZone });
             const trigger = ev.trigger
               ? t(triggerLabelKey(ev.trigger), { defaultValue: ev.trigger })
               : "—";

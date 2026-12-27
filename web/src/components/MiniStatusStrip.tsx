@@ -1,3 +1,4 @@
+import { useDisplayTimeZone } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
 import type { PublicDayCell } from "@/lib/api";
 
@@ -14,14 +15,15 @@ export function historySegmentColor(status: string): string {
   }
 }
 
-function formatStripBucket(date: string): string {
+function formatStripBucket(date: string, timeZone: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    const d = new Date(date + "T12:00:00Z");
+    const d = new Date(date + "T00:00:00");
     return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   }
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return date;
   return d.toLocaleString(undefined, {
+    timeZone,
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -31,6 +33,7 @@ function formatStripBucket(date: string): string {
 
 export function MiniStatusStrip({ cells }: { cells: PublicDayCell[] }) {
   const { t } = useTranslation();
+  const timeZone = useDisplayTimeZone();
   if (!cells.length) {
     return (
       <div className="h-4 w-full min-w-[8rem] rounded-[1px]" style={{ background: "var(--border)" }} />
@@ -46,7 +49,7 @@ export function MiniStatusStrip({ cells }: { cells: PublicDayCell[] }) {
           key={cell.date}
           className="ui-history-segment"
           style={{ background: historySegmentColor(cell.status) }}
-          title={`${formatStripBucket(cell.date)} — ${cell.status}${
+          title={`${formatStripBucket(cell.date, timeZone)} — ${cell.status}${
             cell.uptime_pct != null ? ` (${cell.uptime_pct.toFixed(1)}%)` : ""
           }`}
         />

@@ -31,7 +31,6 @@ func NormalizeCheckListWindow(window string) string {
 // that fits a mini strip (~24–60 cells): 60m→60×1m, 6h→24×15m, 24h→24×1h,
 // 7d→28×6h, 30d→30×1d.
 func ResolveCheckListStrip(window string, now time.Time) (interval, label string, start, end time.Time) {
-	now = now.UTC()
 	label = NormalizeCheckListWindow(window)
 	switch label {
 	case CheckListWindow6h:
@@ -44,9 +43,9 @@ func ResolveCheckListStrip(window string, now time.Time) (interval, label string
 		end = truncateBucket(now, models.StatusInterval6h)
 		return models.StatusInterval6h, label, end.Add(-7 * 24 * time.Hour), end
 	case CheckListWindow30d:
-		dayEnd := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-		start = dayEnd.Add(-29 * 24 * time.Hour)
-		return models.StatusInterval1d, label, start, dayEnd.Add(24 * time.Hour)
+		dayEnd := calendarDay(now)
+		start = dayEnd.AddDate(0, 0, -29)
+		return models.StatusInterval1d, label, start, dayEnd.AddDate(0, 0, 1)
 	default: // 60m
 		end = truncateBucket(now, models.StatusInterval1m)
 		return models.StatusInterval1m, CheckListWindow60m, end.Add(-60 * time.Minute), end

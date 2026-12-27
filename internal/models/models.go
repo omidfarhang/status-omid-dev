@@ -141,6 +141,7 @@ type User struct {
 	Username        string    `json:"username"`
 	PasswordHash    string    `json:"-"`
 	Theme           string    `json:"theme"`
+	Timezone        string    `json:"timezone"`
 	Role            string    `json:"role"`
 	Email           string    `json:"email"`
 	DisplayName     string    `json:"display_name"`
