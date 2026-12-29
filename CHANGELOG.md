@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.8] - 2026-12-29
+
 ### Fixed
 
 - Uptime and latency charts align time labels and grid lines on check details, overall and per location.
