@@ -1909,51 +1909,63 @@ function latencyChartRows(samples: LatencyPoint[], gapDowns: boolean): LatencyCh
     });
 }
 
+const historyAxisWidth = 60;
+
+function checkHistoryAxis(history: HistoryBucket[], rangeStart?: number, rangeEnd?: number) {
+  const rows = history.map((bucket) => ({ ...bucket, ts: Date.parse(bucket.start ?? "") }));
+  const labels = new Map(rows.filter((row) => Number.isFinite(row.ts)).map((row) => [row.ts, row.bucket]));
+  const hasRange = rangeStart != null && rangeEnd != null && Number.isFinite(rangeStart)
+    && Number.isFinite(rangeEnd) && rangeEnd > rangeStart;
+  const domain: [number, number] | ["dataMin", "dataMax"] = hasRange
+    ? [rangeStart, rangeEnd]
+    : ["dataMin", "dataMax"];
+  const ticks = [...labels.keys()].filter((timestamp) => !hasRange || (timestamp >= rangeStart && timestamp <= rangeEnd));
+  const axis = {
+    dataKey: "ts",
+    type: "number" as const,
+    domain,
+    allowDataOverflow: true,
+    ticks: ticks.length ? ticks : undefined,
+    tick: { fontSize: 11 },
+    stroke: "var(--fg-muted)",
+    padding: { left: 10, right: 10 },
+    tickFormatter: (timestamp: unknown) => labels.get(Number(timestamp)) ?? "",
+  };
+  return { rows, axis, hasRange };
+}
+
 function CheckLatencyChart({
   data,
   bands,
-  shortAxis,
+  timeline,
+  showIncidents = false,
   emptyLabel,
-  rangeStart,
-  rangeEnd,
 }: {
   data: LatencyChartRow[];
   bands: LatencyBand[];
-  shortAxis: boolean;
+  timeline: ReturnType<typeof checkHistoryAxis>;
+  showIncidents?: boolean;
   emptyLabel: string;
-  rangeStart?: number;
-  rangeEnd?: number;
 }) {
   const timeZone = useDisplayTimeZone();
   const { i18n } = useTranslation();
-  const hasRange =
-    rangeStart != null && rangeEnd != null && Number.isFinite(rangeStart) && Number.isFinite(rangeEnd) && rangeEnd > rangeStart;
-  if (data.length === 0 && !hasRange) {
+  if (data.length === 0 && !timeline.hasRange) {
     return (
       <p className="flex h-full items-center justify-center text-sm" style={{ color: "var(--fg-muted)" }}>
         {emptyLabel}
       </p>
     );
   }
-  const xDomain: [number, number] | ["dataMin", "dataMax"] = hasRange
-    ? [rangeStart, rangeEnd]
-    : ["dataMin", "dataMax"];
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data}>
+      <LineChart data={data} margin={{ top: 5, bottom: 5, left: 5, right: showIncidents ? historyAxisWidth + 5 : 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
         <XAxis
-          dataKey="ts"
-          type="number"
-          domain={xDomain}
-          allowDataOverflow
-          tick={{ fontSize: 11 }}
-          stroke="var(--fg-muted)"
-          tickFormatter={(v: number) =>
-            shortAxis ? new Date(v).toLocaleTimeString(i18n.language, { timeZone }) : new Date(v).toLocaleString(i18n.language, { timeZone })
-          }
+          {...timeline.axis}
+          tickFormatter={timeline.axis.ticks ? timeline.axis.tickFormatter : (timestamp: number) =>
+            new Date(timestamp).toLocaleTimeString(i18n.language, { timeZone, hour: "2-digit", minute: "2-digit" })}
         />
-        <YAxis tick={{ fontSize: 11 }} stroke="var(--fg-muted)" unit="ms" width={48} />
+        <YAxis tick={{ fontSize: 11 }} stroke="var(--fg-muted)" unit="ms" width={historyAxisWidth} />
         <Tooltip
           labelFormatter={(v) =>
             typeof v === "number" ? new Date(v).toLocaleString(i18n.language, { timeZone }) : String(v)
@@ -2148,12 +2160,12 @@ export function CheckDetailPage() {
   const duration = customActive && appliedCustom
     ? Date.parse(appliedCustom.to) - Date.parse(appliedCustom.from)
     : statusWindowMs(histWindow);
-  const shortLatencyAxis = duration <= 48 * 3600_000;
 
   const overallLatencyData = latencyChartRows(stats?.latency ?? [], false);
   const overallLatencyBands = overallBandsFromLocations(stats?.locations ?? []);
   const latencyRangeStart = stats?.range_start ? new Date(stats.range_start).getTime() : undefined;
   const latencyRangeEnd = stats?.range_end ? new Date(stats.range_end).getTime() : undefined;
+  const timeline = checkHistoryAxis(stats?.history ?? [], latencyRangeStart, latencyRangeEnd);
 
   const muted =
     check.mute_until != null && new Date(check.mute_until).getTime() > Date.now();
@@ -2461,11 +2473,12 @@ export function CheckDetailPage() {
             </p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={stats?.history ?? []}>
+              <ComposedChart data={timeline.rows}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
-                <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
+                <XAxis {...timeline.axis} />
                 <YAxis
                   yAxisId="left"
+                  width={historyAxisWidth}
                   domain={[0, 100]}
                   tick={{ fontSize: 11 }}
                   stroke="var(--fg-muted)"
@@ -2473,12 +2486,13 @@ export function CheckDetailPage() {
                 />
                 <YAxis
                   yAxisId="right"
+                  width={historyAxisWidth}
                   orientation="right"
                   allowDecimals={false}
                   tick={{ fontSize: 11 }}
                   stroke="var(--fg-muted)"
                 />
-                <Tooltip />
+                <Tooltip labelFormatter={timeline.axis.tickFormatter} />
                 <Line
                   yAxisId="left"
                   type="monotone"
@@ -2491,6 +2505,7 @@ export function CheckDetailPage() {
                 <Bar
                   yAxisId="right"
                   dataKey="incidents_opened"
+                  maxBarSize={20}
                   name="Incidents"
                   fill="var(--danger)"
                   opacity={0.55}
@@ -2507,10 +2522,9 @@ export function CheckDetailPage() {
           <CheckLatencyChart
             data={overallLatencyData}
             bands={overallLatencyBands}
-            shortAxis={shortLatencyAxis}
+            timeline={timeline}
+            showIncidents
             emptyLabel={t("checks.detail.noLatency")}
-            rangeStart={latencyRangeStart}
-            rangeEnd={latencyRangeEnd}
           />
         </div>
       </section>
@@ -2525,6 +2539,7 @@ export function CheckDetailPage() {
           </p>
           <div className="mt-3 space-y-4">
             {stats!.locations!.map((loc) => {
+              const locationTimeline = checkHistoryAxis(loc.history, latencyRangeStart, latencyRangeEnd);
               const locLatency = loc.latency ?? [];
               const rt = runtimes.find((r) => r.agent_id === loc.agent_id);
               const locState = runtimeState(rt);
@@ -2567,17 +2582,18 @@ export function CheckDetailPage() {
                         </p>
                       ) : (
                         <ResponsiveContainer width="100%" height="100%">
-                          <ComposedChart data={loc.history}>
+                          <ComposedChart data={locationTimeline.rows}>
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
-                            <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="var(--fg-muted)" />
+                            <XAxis {...locationTimeline.axis} />
                             <YAxis
                               yAxisId="left"
+                              width={historyAxisWidth}
                               domain={[0, 100]}
                               tick={{ fontSize: 11 }}
                               stroke="var(--fg-muted)"
                               unit="%"
                             />
-                            <Tooltip />
+                            <Tooltip labelFormatter={locationTimeline.axis.tickFormatter} />
                             <Line
                               yAxisId="left"
                               type="monotone"
@@ -2601,10 +2617,8 @@ export function CheckDetailPage() {
                       <CheckLatencyChart
                         data={latencyChartRows(locLatency, true)}
                         bands={bandsFromSamples(locLatency)}
-                        shortAxis={shortLatencyAxis}
+                        timeline={locationTimeline}
                         emptyLabel={t("checks.detail.noLatency")}
-                        rangeStart={latencyRangeStart}
-                        rangeEnd={latencyRangeEnd}
                       />
                     </div>
                   </div>
