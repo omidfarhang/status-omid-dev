@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-31
+
 ### Changed
 
 - Monitoring supports searchable selections of checks and locations, offline and missing sample filters, and independent uptime and latency chart toggles. Share the view through its URL.
