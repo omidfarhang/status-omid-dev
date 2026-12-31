@@ -69,6 +69,7 @@ Motion signals presence and hierarchy. Menus, confirmations, the assignment dial
 - Chrome actions: locale switcher, theme cycle, user menu.
 - Page body: `PageHeader` (optional breadcrumbs + title + subtitle + action) then content.
 - On Checks and Agents, place the live indicator beside the title and the primary action at the far edge of the header. Let the action wrap below the title when space is tight.
+- Monitoring uses searchable checkbox menus for checks and locations. Show the selected name or count and offer an All option. Use independent pressed buttons for uptime and latency. Keep row order steady during chart hover and mark the same time across locations for each check.
 - Overview places recent incidents and problem checks before history charts. Open incidents sort first, with confirming agents shown when available.
 
 ### Public status

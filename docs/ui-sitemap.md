@@ -55,7 +55,11 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 The table and visible charts refresh every five seconds in Live mode. Moving back in time or applying a custom range pauses automatic refresh until you return to Live.
 
-Live, sortable results for each check and assigned location, including last probe time. Filter by check, location or problems. Problems only includes down or degraded locations and any failed probe in the selected window. Choose a preset or a custom date and time range in the dashboard timezone. The sticky history controls move the table and charts together. Uptime and latency charts appear by default; hide all charts for a compact table. Check and location names link to their detail pages.
+Search and select one, several or all checks and locations. Share filters, chart choices and the time range through the URL. Problems only includes down or degraded locations and shows failed probe counts for the selected window. Filter separately for offline agents or assignments without samples in that window.
+
+The sticky history controls show the last successful table refresh and move the table and charts together. Choose a preset or custom range in the dashboard timezone. Toggle uptime and latency independently, or turn both off for a compact table.
+
+Results group locations by check. Sorting uses the first reading in the chosen order for each group, then sorts locations within it. Charts share a timeline and latency scale per check. Hover to mark the same time across locations and hold the row order while readings update. Each row shows the last probe time and links to the check and location.
 
 ### Checks
 

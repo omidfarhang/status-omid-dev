@@ -56,6 +56,20 @@ func TestMonitoring(t *testing.T) {
 		t.Fatalf("page: %+v", page)
 	}
 	row := page.Items[0]
+	if row.Failures != 1 || row.Peak != 20 {
+		t.Fatalf("failure count and successful peak: %+v", row)
+	}
+	selection := "check_id=999999&check_id=" + itoa(check.ID) + "&agent_id=" + itoa(local) + "&agent_id=" + itoa(remote.ID)
+	page = decodePage[store.MonitoringRow](t, get(selection))
+	if page.Total != 2 || page.Items[1].Peak != 20 {
+		t.Fatalf("multiple selections and shared scale: %+v", page)
+	}
+	for _, state := range []string{"offline", "no_samples"} {
+		page = decodePage[store.MonitoringRow](t, get(selection+"&state="+state))
+		if page.Total != 1 || page.Items[0].AgentID != remote.ID {
+			t.Fatalf("%s: %+v", state, page)
+		}
+	}
 	if row.AgentID != local || row.State != "down" || row.Uptime == nil || *row.Uptime != 50 || row.Average == nil || *row.Average != 20 || row.Latest == nil || *row.Latest != 400 {
 		t.Fatalf("local: %+v", row)
 	}
@@ -110,7 +124,7 @@ func TestMonitoring(t *testing.T) {
 	if len(history.Latency) != 1 || history.Latency[0].LatencyMs != 20 || !history.RangeStart.Equal(now.Add(-5*time.Minute)) || !history.RangeEnd.Equal(now.Add(-time.Minute)) {
 		t.Fatalf("custom history: %+v", history)
 	}
-	for _, invalid := range []string{"from=" + start, "from=" + finish + "&to=" + start, "window=custom", "from=" + start + "&to=bad"} {
+	for _, invalid := range []string{"from=" + start, "from=" + finish + "&to=" + start, "window=custom", "from=" + start + "&to=bad", "agent_id=1&agent_id=bad", "state=bad", "history=1&" + selection} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/api/monitoring?"+invalid, nil)
 		addSession(req, session)

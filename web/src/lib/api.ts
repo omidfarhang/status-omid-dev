@@ -604,6 +604,8 @@ export type MonitoringPageData = Page<MonitoringRow> & {
 };
 
 export type MonitoringRow = {
+  failed_probes: number;
+  check_peak_ms: number;
   last_probe_at: string | null;
   check_id: number;
   check_name: string;
@@ -734,9 +736,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   monitoring: (params: URLSearchParams, signal: AbortSignal) =>
     request<MonitoringPageData>(`/api/monitoring?${params}`, { signal }),
-  monitoringHistory: (checkId: number, agentId: number, range: MonitoringRange, signal: AbortSignal) =>
+  monitoringHistory: (checkId: number, agentId: number, range: MonitoringRange, timezone: string, signal: AbortSignal) =>
     request<CheckStats>(`/api/monitoring?${new URLSearchParams({
-      check_id: String(checkId), agent_id: String(agentId), ...range, history: "1", timezone: browserTimeZone,
+      check_id: String(checkId), agent_id: String(agentId), ...range, history: "1", timezone,
     })}`, { signal }),
   me: () => request<MeResponse>("/api/me"),
   setupStatus: () =>

@@ -11,6 +11,7 @@ import {
   Line,
   LineChart,
   ReferenceArea,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -1933,7 +1934,14 @@ function checkHistoryAxis(history: HistoryBucket[], rangeStart?: number, rangeEn
   return { rows, axis, hasRange };
 }
 
+type ChartComparison = {
+  peak: number;
+  time?: number;
+  onTime: (time: number) => void;
+};
+
 function CheckLatencyChart({
+  comparison,
   data,
   bands,
   timeline,
@@ -1941,13 +1949,14 @@ function CheckLatencyChart({
   emptyLabel,
 }: {
   data: LatencyChartRow[];
+  comparison?: ChartComparison;
   bands: LatencyBand[];
   timeline: ReturnType<typeof checkHistoryAxis>;
   showIncidents?: boolean;
   emptyLabel: string;
 }) {
   const timeZone = useDisplayTimeZone();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (data.length === 0 && !timeline.hasRange) {
     return (
       <p className="flex h-full items-center justify-center text-sm" style={{ color: "var(--fg-muted)" }}>
@@ -1957,21 +1966,25 @@ function CheckLatencyChart({
   }
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 5, bottom: 5, left: 5, right: showIncidents ? historyAxisWidth + 5 : 5 }}>
+      <LineChart data={data} onMouseMove={({ activeLabel }) => {
+        if (typeof activeLabel === "number") comparison?.onTime(activeLabel);
+      }} margin={{ top: 5, bottom: 5, left: 5, right: showIncidents ? historyAxisWidth + 5 : 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
         <XAxis
           {...timeline.axis}
           tickFormatter={timeline.axis.ticks ? timeline.axis.tickFormatter : (timestamp: number) =>
             new Date(timestamp).toLocaleTimeString(i18n.language, { timeZone, hour: "2-digit", minute: "2-digit" })}
         />
-        <YAxis tick={{ fontSize: 11 }} stroke="var(--fg-muted)" unit="ms" width={historyAxisWidth} />
+        <YAxis tick={{ fontSize: 11 }} stroke="var(--fg-muted)" unit="ms" width={historyAxisWidth}
+          domain={comparison ? [0, Math.max(1, comparison.peak)] : undefined} allowDataOverflow={!!comparison} />
+        {comparison?.time != null && <ReferenceLine x={comparison.time} stroke="var(--fg-muted)" strokeDasharray="4 3" />}
         <Tooltip
           labelFormatter={(v) =>
             typeof v === "number" ? new Date(v).toLocaleString(i18n.language, { timeZone }) : String(v)
           }
           formatter={(value) => {
             const n = typeof value === "number" ? value : Number(value);
-            return [`${Number.isFinite(n) ? n : "—"} ms`, "Latency"];
+            return [`${Number.isFinite(n) ? n : "—"} ms`, t("checks.detail.latency")];
           }}
         />
         {bands.map((b) => (
@@ -2001,7 +2014,9 @@ function CheckLatencyChart({
   );
 }
 
-export function LocationCharts({ history, latency, rangeStart, rangeEnd, showGaps = false }: {
+export function LocationCharts({ history, latency, rangeStart, rangeEnd, showGaps = false, display, comparison }: {
+  display?: { uptime: boolean; latency: boolean };
+  comparison?: ChartComparison;
   history: HistoryBucket[];
   latency: LatencyPoint[];
   rangeStart?: number;
@@ -2015,7 +2030,7 @@ export function LocationCharts({ history, latency, rangeStart, rangeEnd, showGap
     : locationTimeline.rows;
   return (
     <div className="space-y-4">
-    <div className="min-w-0">
+    {display?.uptime !== false && <div className="min-w-0">
       <div className="mb-1.5 text-sm font-medium">{t("checks.detail.uptimeHistory")}</div>
       <div
         className="h-48 rounded-xl border p-2 sm:h-56"
@@ -2030,7 +2045,10 @@ export function LocationCharts({ history, latency, rangeStart, rangeEnd, showGap
           </p>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartRows}>
+            <ComposedChart data={chartRows} onMouseMove={({ activeLabel }) => {
+              if (typeof activeLabel === "number") comparison?.onTime(activeLabel);
+            }}>
+              {comparison?.time != null && <ReferenceLine yAxisId="left" x={comparison.time} stroke="var(--fg-muted)" strokeDasharray="4 3" />}
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
               <XAxis {...locationTimeline.axis} />
               <YAxis
@@ -2046,7 +2064,7 @@ export function LocationCharts({ history, latency, rangeStart, rangeEnd, showGap
                 yAxisId="left"
                 type="monotone"
                 dataKey="uptime_pct"
-                name="Uptime %"
+                name={t("monitoring.uptime") + " %"}
                 stroke="var(--ok)"
                 strokeWidth={2}
                 dot={false}
@@ -2055,21 +2073,22 @@ export function LocationCharts({ history, latency, rangeStart, rangeEnd, showGap
           </ResponsiveContainer>
         )}
       </div>
-    </div>
-    <div className="min-w-0">
+    </div>}
+    {display?.latency !== false && <div className="min-w-0">
       <div className="mb-1.5 text-sm font-medium">{t("checks.detail.latency")}</div>
       <div
         className="h-40 rounded-xl border p-2 sm:h-48"
         style={{ borderColor: "var(--border)", background: "var(--bg)" }}
       >
         <CheckLatencyChart
+          comparison={comparison}
           data={latencyChartRows(latency, true)}
           bands={bandsFromSamples(latency)}
           timeline={locationTimeline}
           emptyLabel={t("checks.detail.noLatency")}
         />
       </div>
-    </div>
+    </div>}
     </div>
   );
 }

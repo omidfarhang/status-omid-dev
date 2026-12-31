@@ -41,7 +41,7 @@ Features are split into **1.8.0** and **Later**. The 1.8.0 set is implemented in
 ### Dashboard and history
 
 - Admin under `/admin`; dense **Overview** with live counts, compact metrics strip, top problems, recent incidents, history charts, and an at-a-glance checks table (polls every few seconds; see [ui-sitemap.md](ui-sitemap.md))
-- Monitoring compares uptime and latency across check locations. Filter by check, location or problems, and select a preset or custom time range. Only Live mode polls every five seconds.
+- Monitoring compares uptime and latency across locations grouped by check. Select one, several or all checks and locations, filter by problems, offline agents or missing samples, and choose a preset or custom time range. Only Live mode polls every five seconds.
 - Checks list is live-reactive (same polling cadence) with compact state pills and **limit/offset pagination** (50 per page)
 - Agents list is live-reactive (same polling cadence) for online/offline and last seen, with **limit/offset pagination** (50 per page)
 - Per-check detail: current state, overall uptime history + averaged latency (warn/down bands), per-location (agent) uptime + latency chart pairs and outcomes, incident links

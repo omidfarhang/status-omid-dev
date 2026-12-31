@@ -20,6 +20,11 @@ func (server *Server) handleMonitoring(response http.ResponseWriter, request *ht
 	}
 	filter.Options = options
 	filter.ProblemsOnly = query.Get("problems") == "1"
+	filter.State = query.Get("state")
+	if filter.State != "" && filter.State != "offline" && filter.State != "no_samples" {
+		writeError(response, http.StatusBadRequest, "invalid state")
+		return
+	}
 	filter.Limit, filter.Offset = parsePageParams(request)
 	if filter.Limit == 0 {
 		filter.Limit = 50
@@ -39,18 +44,20 @@ func (server *Server) handleMonitoring(response http.ResponseWriter, request *ht
 		return
 	}
 	for _, key := range []string{"check_id", "agent_id"} {
-		if query.Get(key) == "" {
-			continue
-		}
-		id, err := strconv.ParseInt(query.Get(key), 10, 64)
-		if err != nil || id <= 0 {
-			writeError(response, http.StatusBadRequest, "invalid "+key)
-			return
-		}
-		if key == "check_id" {
-			filter.CheckID = id
-		} else {
-			filter.AgentID = &id
+		for _, value := range query[key] {
+			if value == "" && len(query[key]) == 1 {
+				continue
+			}
+			id, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || id <= 0 {
+				writeError(response, http.StatusBadRequest, "invalid "+key)
+				return
+			}
+			if key == "check_id" {
+				filter.CheckIDs = append(filter.CheckIDs, id)
+			} else {
+				filter.AgentIDs = append(filter.AgentIDs, id)
+			}
 		}
 	}
 	user, ok := UserFromContext(request.Context())
@@ -67,7 +74,7 @@ func (server *Server) handleMonitoring(response http.ResponseWriter, request *ht
 		return
 	}
 	if query.Get("history") == "1" {
-		if filter.CheckID == 0 || filter.AgentID == nil {
+		if len(filter.CheckIDs) != 1 || len(filter.AgentIDs) != 1 {
 			writeError(response, http.StatusBadRequest, "check_id and agent_id are required")
 			return
 		}

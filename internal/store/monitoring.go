@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
@@ -11,7 +12,9 @@ import (
 type MonitoringFilter struct {
 	ListChecksFilter
 	Options      CheckStatsOpts
-	CheckID      int64
+	CheckIDs     []int64
+	AgentIDs     []int64
+	State        string
 	Sort         string
 	Desc         bool
 	ProblemsOnly bool
@@ -37,6 +40,8 @@ type MonitoringRow struct {
 	Latest    *int       `json:"latest_ms"`
 	Average   *float64   `json:"average_ms"`
 	Uptime    *float64   `json:"uptime_pct"`
+	Failures  int        `json:"failed_probes"`
+	Peak      int        `json:"check_peak_ms"`
 }
 
 func (filter MonitoringFilter) assignments() (string, []any) {
@@ -45,13 +50,14 @@ func (filter MonitoringFilter) assignments() (string, []any) {
  JOIN agents a ON a.id = ca.agent_id
  WHERE 1=1`
 	var args []any
-	if filter.CheckID > 0 {
-		query += " AND c.id = ?"
-		args = append(args, filter.CheckID)
-	}
-	if filter.AgentID != nil {
-		query += " AND a.id = ?"
-		args = append(args, *filter.AgentID)
+	for column, ids := range map[string][]int64{"c.id": filter.CheckIDs, "a.id": filter.AgentIDs} {
+		if len(ids) == 0 {
+			continue
+		}
+		query += " AND " + column + " IN (?" + strings.Repeat(",?", len(ids)-1) + ")"
+		for _, id := range ids {
+			args = append(args, id)
+		}
 	}
 	query, args = appendTeamACL(query, args, filter.ApplyTeamACL, filter.TeamIDs, "c.team_id")
 	return appendTeamACL(query, args, filter.ApplyTeamACL, filter.TeamIDs, "a.team_id")
@@ -92,18 +98,31 @@ func (store *Store) ListMonitoring(ctx context.Context, filter MonitoringFilter,
  SELECT c.id AS check_id, c.name AS check_name, a.id AS agent_id, a.name AS agent_name, a.online` + scope + `
  ), readings AS (` + readings + `), metrics AS (
  SELECT results.check_id, results.agent_id, 100.0 * SUM(results.ok) / COUNT(*) AS uptime,
- MIN(results.ok) AS all_ok,
+ SUM(CASE WHEN results.ok = 0 THEN 1 ELSE 0 END) AS failures,
+ MAX(CASE WHEN results.ok = 1 THEN results.latency_ms END) AS peak,
  AVG(CASE WHEN results.ok = 1 THEN results.latency_ms END) AS average
  FROM results JOIN assignments ON assignments.check_id = results.check_id AND assignments.agent_id = results.agent_id
  WHERE results.checked_at >= ? AND results.checked_at < ?
  GROUP BY results.check_id, results.agent_id
  )
- SELECT check_id, check_name, agent_id, agent_name, priority, latest, uptime, average, last_probe, COUNT(*) OVER ()
- FROM readings LEFT JOIN metrics USING (check_id, agent_id)`
+ SELECT check_id, check_name, agent_id, agent_name, priority, latest, uptime, average, last_probe,
+ COALESCE(failures, 0), COALESCE(MAX(peak) OVER (PARTITION BY check_id), 0), COUNT(*) OVER ()
+ FROM readings LEFT JOIN metrics USING (check_id, agent_id) WHERE 1=1`
 	if filter.ProblemsOnly {
-		query += " WHERE priority IN (0, 1) OR all_ok = 0"
+		query += " AND (priority IN (0, 1) OR failures > 0)"
 	}
-	query += " ORDER BY " + order + direction + " NULLS LAST, check_name, agent_name, check_id, agent_id"
+	switch filter.State {
+	case "offline":
+		query += " AND priority = 2"
+	case "no_samples":
+		query += " AND failures IS NULL"
+	}
+	aggregate := "MIN"
+	if filter.Desc {
+		aggregate = "MAX"
+	}
+	query += " ORDER BY " + aggregate + "(" + order + ") OVER (PARTITION BY check_id)" + direction +
+		" NULLS LAST, check_name, check_id, " + order + direction + " NULLS LAST, agent_name, agent_id"
 	args = append(args, formatTime(bounds.Start), formatTime(bounds.End))
 	pageQuery, pageArgs := appendLimitOffset(query, args, filter.Limit, filter.Offset)
 	rows, err := store.DB.QueryContext(ctx, pageQuery, pageArgs...)
@@ -116,7 +135,7 @@ func (store *Store) ListMonitoring(ctx context.Context, filter MonitoringFilter,
 		var item MonitoringRow
 		var priority int
 		var lastProbe sql.NullString
-		if err := rows.Scan(&item.CheckID, &item.CheckName, &item.AgentID, &item.AgentName, &priority, &item.Latest, &item.Uptime, &item.Average, &lastProbe, &total); err != nil {
+		if err := rows.Scan(&item.CheckID, &item.CheckName, &item.AgentID, &item.AgentName, &priority, &item.Latest, &item.Uptime, &item.Average, &lastProbe, &item.Failures, &item.Peak, &total); err != nil {
 			return nil, 0, err
 		}
 		item.LastProbe, err = nullTime(lastProbe)
@@ -145,11 +164,12 @@ func (store *Store) MonitoringHistory(ctx context.Context, filter MonitoringFilt
 	if err != nil {
 		return nil, err
 	}
-	history, _, err := store.checkHistoryRange(ctx, filter.CheckID, start, end, bucket, label, *filter.AgentID)
+	checkID, agentID := filter.CheckIDs[0], filter.AgentIDs[0]
+	history, _, err := store.checkHistoryRange(ctx, checkID, start, end, bucket, label, agentID)
 	if err != nil {
 		return nil, err
 	}
-	latency, err := store.checkLatencySamples(ctx, filter.CheckID, *filter.AgentID, start, end)
+	latency, err := store.checkLatencySamples(ctx, checkID, agentID, start, end)
 	if err != nil {
 		return nil, err
 	}

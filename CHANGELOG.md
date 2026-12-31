@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Monitoring supports searchable selections of checks and locations, offline and missing sample filters, and independent uptime and latency chart toggles. Share the view through its URL.
+- Monitoring groups locations by check, aligns chart scales and hover markers, and keeps rows steady during inspection. Problems show failed probe counts and the toolbar shows the last successful refresh.
+
 ## [1.8.0] - 2026-12-31
 
 ### Added
