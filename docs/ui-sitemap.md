@@ -94,7 +94,7 @@ Results group locations by check. Sorting uses the first reading in the chosen o
 
 | Route | Purpose |
 |-------|---------|
-| `/admin/incidents` | Live timeline, open first, 50 per page. Shareable filters for status, displayed severity, check, agent (reported failure or currently assigned), and inclusive opening dates in the viewer’s timezone. Overview links select a specific interval. |
+| `/admin/incidents` | Live timeline with separate tables for open and resolved incidents, each with a count and 50 rows per page. Open incidents appear first. Empty tables are hidden. Search checks and agents (reported failure or currently assigned). Shareable filters include status, displayed severity and inclusive opening dates in the viewer’s timezone. Hover or focus the latest update time for its exact local timestamp. Overview links select a specific interval. |
 | `/admin/incidents/:id` | Incident detail (timeline updates, affected check/agents, duration). Admins can edit the public description and post, edit, or delete timeline updates. |
 | Deep link | From incident → check detail with that incident **highlighted**; from check → incident route also valid (**both**) |
 

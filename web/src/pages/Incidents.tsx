@@ -7,8 +7,11 @@ import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 
 import { LiveBadge } from "@/components/LiveBadge";
 import { Badge } from "@/components/Badge";
 import { FilterBar, FilterSelect } from "@/components/FilterBar";
+import { SearchableFilter } from "@/components/SearchableFilter";
+import { relativeTime } from "@/lib/relativeTime";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
+import { IconMonitor } from "@/components/icons";
 import { ADMIN_STATS_WINDOWS, api, displayedIncidentSeverity, statusWindowMs, type Agent, type Check, type Incident, type IncidentDetail, type IncidentUpdate, type Page } from "@/lib/api";
 import { incidentTitle } from "@/lib/incidentTitle";
 
@@ -38,7 +41,7 @@ function IncidentBadges({ incident, update }: { incident: Incident; update?: Inc
   const severityColor = severity === "minor" ? "var(--warn)" : "var(--danger)";
   const resolved = incident.status === "resolved";
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       {update ? (
         <Badge
           label={t(`public.incidentUpdate.${update.status}`, { defaultValue: update.status })}
@@ -77,17 +80,19 @@ function IncidentFilterSelect({ label, all, value, load, onChange }: {
 
   return (
     <div className="min-w-0 max-w-full">
-      <FilterSelect label={label} value={value} onChange={event => onChange(event.target.value)}>
-        <option value="">{all}</option>
-        {value && !options.some(item => String(item.id) === value) && <option value={value}>#{value}</option>}
-        {options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </FilterSelect>
+      <SearchableFilter label={label} all={all} options={options} singleSelect
+        selected={value ? [value] : []} onChange={ids => onChange(ids[0] ?? "")} />
       {failed && <Feedback kind="error">
         {t("incidentFilters.optionsFailed")}{" "}
         <button type="button" className="underline" onClick={() => setAttempt(attempt + 1)}>{t("incidentFilters.retry")}</button>
       </Feedback>}
     </div>
   );
+}
+
+function pageOffset(value: string | null) {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page > 1 ? (page - 1) * ADMIN_PAGE_SIZE : 0;
 }
 
 export function IncidentsListPage() {
@@ -106,16 +111,18 @@ export function IncidentsListPage() {
   const through = params.get("through") ?? "";
   const openedAt = params.get("opened_at") ?? "";
   const interval = params.get("interval") ?? "";
-  const page = Number(params.get("page"));
-  const offset = Number.isSafeInteger(page) && page > 1 ? (page - 1) * ADMIN_PAGE_SIZE : 0;
+  const openKey = status === "open" ? "page" : "open_page";
+  const openOffset = pageOffset(params.get(openKey));
+  const resolvedOffset = pageOffset(params.get("page"));
   const filtered = Boolean(status || severity || checkId || agentId || from || through || openedAt);
   const invalidRange = Boolean(from && through && from > through);
-  const [snapshot, setSnapshot] = useState<{ page: Page<Incident>; updatedAt: Date } | null>(null);
+  const [snapshot, setSnapshot] = useState<{ groups: { group: string; page: Page<Incident> }[]; updatedAt: Date } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function filter(key: string, value: string) {
     const next = new URLSearchParams(params);
     next.delete("page");
+    next.delete("open_page");
     if (key === "from" || key === "through" || key === "opened_at") {
       next.delete("opened_at");
       next.delete("interval");
@@ -134,13 +141,16 @@ export function IncidentsListPage() {
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
-        const result = await api.listIncidents({
-          status, severity, from, through, opened_at: openedAt, interval,
-          check_id: Number(checkId), agent_id: Number(agentId), agent_match: agentMatch,
-          limit: ADMIN_PAGE_SIZE, offset,
-        });
+        const groups = await Promise.all(["open", "resolved"].filter(group => !status || status === group).map(async group => {
+          const page = await api.listIncidents({
+            status: group, severity, from, through, opened_at: openedAt, interval,
+            check_id: Number(checkId), agent_id: Number(agentId), agent_match: agentMatch,
+            limit: ADMIN_PAGE_SIZE, offset: group === "open" ? openOffset : resolvedOffset,
+          });
+          return { group, page };
+        }));
         if (cancelled) return;
-        setSnapshot({ page: result, updatedAt: new Date() });
+        setSnapshot({ groups, updatedAt: new Date() });
         setError(null);
       } catch (cause) {
         if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
@@ -153,9 +163,17 @@ export function IncidentsListPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [status, severity, from, through, openedAt, interval, checkId, agentId, agentMatch, offset, invalidRange]);
+  }, [status, severity, from, through, openedAt, interval, checkId, agentId, agentMatch, openOffset, resolvedOffset, invalidRange]);
 
-  const results = snapshot?.page;
+  const results = snapshot?.groups;
+  const total = results?.reduce((sum, { page }) => sum + page.total, 0) ?? 0;
+  useEffect(() => {
+    const invalid = results?.filter(({ page }) => page.offset > 0 && page.offset >= page.total);
+    if (!invalid?.length) return;
+    const next = new URLSearchParams(params);
+    for (const { group } of invalid) next.delete(group === "open" ? openKey : "page");
+    setParams(next, { replace: true });
+  }, [results, params, openKey, setParams]);
   const dateTime = (value: string) => new Date(value).toLocaleString(i18n.language, { timeZone });
   return (
     <div className="space-y-4">
@@ -201,75 +219,113 @@ export function IncidentsListPage() {
       {invalidRange && <Feedback kind="error">{t("incidentFilters.invalidRange")}</Feedback>}
       {error && <Feedback kind="error">{error}</Feedback>}
       {snapshot && <div className="flex flex-wrap justify-between gap-2 text-sm text-[var(--fg-muted)]">
-        <span>{t("incidentFilters.matches", { count: snapshot.page.total })}</span>
+        <span>{t("incidentFilters.matches", { count: total })}</span>
         <span>{t("overview.lastUpdated", { time: snapshot.updatedAt.toLocaleString(i18n.language, { timeZone }) })}</span>
       </div>}
-      {!results ? (!error && !invalidRange && <Feedback kind="loading">{t("loading")}</Feedback>) : results.items.length === 0 ? (
+      {!results ? (!error && !invalidRange && <Feedback kind="loading">{t("loading")}</Feedback>) : total === 0 ? (
         <EmptyState filtered={filtered}>
           <p>{t(filtered ? "incidentFilters.emptyFiltered" : "incidentFilters.empty")}</p>
         </EmptyState>
       ) : (
-        <div className="ui-table-frame">
-          <table className="ui-table table-fixed">
-            <thead>
-              <tr>
-                <th className="px-4 py-3 font-medium">{t("public.incident")}</th>
-                <th className="hidden w-1/5 px-4 py-3 font-medium md:table-cell">{t("incidentUpdates.status")} / {t("incidentSeverity.label")}</th>
-                <th className="hidden w-1/4 px-4 py-3 font-medium md:table-cell">{t("incidentFilters.opened")} / {t("incidentFilters.duration")}</th>
-                <th className="hidden w-1/4 px-4 py-3 font-medium lg:table-cell">{t("incidentFilters.latest")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {results.items.map(incident => {
-                const update = incident.latest_update;
-                const state = <IncidentBadges incident={incident} />;
-                const timing = (
-                  <div className="text-[var(--fg-muted)]">
-                    <div>{dateTime(incident.opened_at)}</div>
-                    <div>{formatDuration(incident.duration_sec ?? 0, i18n.language)}</div>
-                  </div>
-                );
-                const latest = update && (
-                  <div className="space-y-1 wrap-anywhere">
-                    <IncidentBadges incident={incident} update={update} />
-                    {update.message && <p dir="auto" className="line-clamp-2 text-[var(--fg-muted)]">{update.message}</p>}
-                  </div>
-                );
-                return (
-                  <tr key={incident.id} className="border-t border-[var(--border)] align-top">
-                    <td className="space-y-1 px-4 py-3 wrap-anywhere">
-                      <Link to={`/admin/incidents/${incident.id}`} state={{ incidentFilters: params.toString() }} className="font-medium hover:underline">
-                        {incidentTitle(incident, t, i18n.language)}
-                      </Link>
-                      <div>
-                        <Link to={incidentMonitoring(incident)} className="text-[var(--accent)] hover:underline">
-                          {t("nav.monitoring")}
-                        </Link>
-                      </div>
-                      {!incident.failure_scope?.locations.length && !!incident.confirming_agents?.length && (
-                        <p className="text-[var(--fg-muted)]">{new Intl.ListFormat(i18n.language).format(incident.confirming_agents)}</p>
-                      )}
-                      <div className="space-y-1 md:hidden">{state}{timing}</div>
-                      <div className="lg:hidden">{latest}</div>
-                    </td>
-                    <td className="hidden px-4 py-3 md:table-cell">{state}</td>
-                    <td className="hidden px-4 py-3 md:table-cell">{timing}</td>
-                    <td className="hidden px-4 py-3 lg:table-cell">{latest ?? "—"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        results.map(({ group, page }) => page.total > 0 && (
+          <IncidentTable key={group} results={page}
+            heading={t(group === "open" ? "incidentFilters.openTable" : "incidentFilters.resolvedTable", {
+              count: page.total.toLocaleString(i18n.language),
+            })}
+            onOffsetChange={next => {
+              const query = new URLSearchParams(params);
+              const key = group === "open" ? openKey : "page";
+              if (next) query.set(key, String(next / ADMIN_PAGE_SIZE + 1));
+              else query.delete(key);
+              setParams(query);
+            }} />
+        ))
       )}
-      {results && <Pagination total={results.total} limit={ADMIN_PAGE_SIZE} offset={offset}
-        onOffsetChange={next => {
-          const query = new URLSearchParams(params);
-          if (next) query.set("page", String(next / ADMIN_PAGE_SIZE + 1));
-          else query.delete("page");
-          setParams(query);
-        }} />}
     </div>
+  );
+}
+
+function IncidentTable({ results, heading, onOffsetChange }: {
+  results: Page<Incident>;
+  heading: string;
+  onOffsetChange: (offset: number) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const timeZone = useDisplayTimeZone();
+  const [params] = useSearchParams();
+  const dateTime = (value: string) => new Date(value).toLocaleString(i18n.language, { timeZone });
+  return (
+    <section className="space-y-2">
+      <h2 className="text-base font-semibold">{heading}</h2>
+      <div className="ui-table-frame">
+        <table className="ui-table table-fixed" aria-label={heading}>
+          <thead>
+            <tr>
+              <th scope="col" className="w-10">
+                <span className="sr-only">{t("nav.monitoring")}</span>
+              </th>
+              <th className="ps-2 pe-4 py-3 font-medium">{t("public.incident")}</th>
+              <th className="hidden w-1/5 px-4 py-3 font-medium md:table-cell">{t("incidentUpdates.status")} / {t("incidentSeverity.label")}</th>
+              <th className="hidden w-1/4 px-4 py-3 font-medium md:table-cell">{t("incidentFilters.opened")} / {t("incidentFilters.duration")}</th>
+              <th className="hidden w-1/4 px-4 py-3 font-medium lg:table-cell">{t("incidentFilters.latest")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {results.items.map(incident => {
+              const title = incidentTitle(incident, t, i18n.language);
+              const update = incident.latest_update;
+              const updated = relativeTime(update?.created_at, i18n.language, timeZone);
+              const state = <IncidentBadges incident={incident} />;
+              const duration = formatDuration(incident.duration_sec ?? 0, i18n.language);
+              const timing = (
+                <div className="text-[var(--fg-muted)]">
+                  <div>{t("public.incidentOpenedAt", { time: dateTime(incident.opened_at) })}</div>
+                  {incident.resolved_at && <div>{t("public.incidentResolvedAt", { time: dateTime(incident.resolved_at) })}</div>}
+                  <div>{incident.status === "open" ? t("incidentFilters.openFor", { duration }) : duration}</div>
+                </div>
+              );
+              const latest = update && (
+                <div className="space-y-1 wrap-anywhere">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <IncidentBadges incident={incident} update={update} />
+                    {updated && <time dateTime={update.created_at} tabIndex={0} aria-label={updated.absolute}
+                      className="group grid text-xs text-[var(--fg-muted)]">
+                      <span className="col-start-1 row-start-1 group-hover:invisible group-focus:invisible">{updated.label}</span>
+                      <span className="invisible col-start-1 row-start-1 group-hover:visible group-focus:visible">{updated.absolute}</span>
+                    </time>}
+                  </div>
+                  {update.message && <p dir="auto" className="line-clamp-2 text-[var(--fg-muted)]">{update.message}</p>}
+                </div>
+              );
+              return (
+                <tr key={incident.id} className="border-t border-[var(--border)] align-top">
+                  <td className="pt-2 text-center">
+                    <Link to={incidentMonitoring(incident)} className="ui-button ui-button-quiet"
+                      aria-label={t("monitoring.viewFor", { name: title })} title={t("nav.monitoring")}>
+                      <IconMonitor size={16} />
+                    </Link>
+                  </td>
+                  <td className="space-y-1 ps-2 pe-4 py-3 wrap-anywhere">
+                    <Link to={`/admin/incidents/${incident.id}`} state={{ incidentFilters: params.toString() }} className="font-medium hover:underline">
+                      {title}
+                    </Link>
+                    {!incident.failure_scope?.locations.length && !!incident.confirming_agents?.length && (
+                      <p className="text-[var(--fg-muted)]">{new Intl.ListFormat(i18n.language).format(incident.confirming_agents)}</p>
+                    )}
+                    <div className="space-y-1 md:hidden">{state}{timing}</div>
+                    <div className="lg:hidden">{latest}</div>
+                  </td>
+                  <td className="hidden px-4 py-3 md:table-cell">{state}</td>
+                  <td className="hidden px-4 py-3 md:table-cell">{timing}</td>
+                  <td className="hidden px-4 py-3 lg:table-cell">{latest ?? "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <Pagination total={results.total} limit={ADMIN_PAGE_SIZE} offset={results.offset} onOffsetChange={onOffsetChange} />
+    </section>
   );
 }
 const incidentUpdateStatuses = ["investigating", "monitoring", "resolved"];

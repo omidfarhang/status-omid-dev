@@ -1,6 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import * as Menu from "@radix-ui/react-dropdown-menu";
-import { localeMeta } from "@/i18n";
+import { SearchableFilter } from "@/components/SearchableFilter";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { CheckStateLabel } from "@/components/CheckStateLabel";
@@ -19,58 +18,6 @@ const columns = ["check", "agent", "status", "uptime", "latest", "average"] as c
 type Option = { id: number; name: string };
 type Display = { uptime: boolean; latency: boolean };
 type Cursor = { check: number; time: number } | null;
-
-function Selection({ label, all, options, selected, onChange }: {
-  label: string;
-  all: string;
-  options: Option[];
-  selected: string[];
-  onChange: (ids: string[]) => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const [search, setSearch] = useState("");
-  const matches = options.filter(({ name }) => name.toLowerCase().includes(search.trim().toLowerCase()));
-  const single = options.find(({ id }) => String(id) === selected[0]);
-  const summary = !selected.length ? all : selected.length === 1 && single ? single.name :
-    t("monitoring.selected", { count: selected.length });
-  return (
-    <Menu.Root modal={false} dir={localeMeta(i18n.language).dir} onOpenChange={() => setSearch("")}>
-      <div className="min-w-0 max-w-full">
-        <span className="mb-1 block text-xs text-[var(--fg-muted)]">{label}</span>
-        <Menu.Trigger className="ui-field max-w-full truncate text-start" aria-label={label + ": " + summary}>
-          {summary} ▾
-        </Menu.Trigger>
-      </div>
-      <Menu.Portal>
-        <Menu.Content className="ui-menu-surface w-72" align="start" sideOffset={4}>
-          <input className="ui-field mx-2 my-1 w-[calc(100%-1rem)]" type="search" value={search}
-            aria-label={t("monitoring.search")} placeholder={t("monitoring.search")}
-            onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (!["Escape", "Tab", "ArrowDown"].includes(event.key)) event.stopPropagation();
-            }} />
-          <Menu.CheckboxItem className="ui-menu-item" checked={!selected.length} onCheckedChange={() => onChange([])}>
-            <span className="w-4"><Menu.ItemIndicator>✓</Menu.ItemIndicator></span>{all}
-          </Menu.CheckboxItem>
-          <div className="max-h-64 overflow-y-auto">
-            {matches.map(({ id, name }) => {
-              const value = String(id);
-              return (
-                <Menu.CheckboxItem key={id} checked={selected.includes(value)} className="ui-menu-item"
-                  onSelect={(event) => event.preventDefault()}
-                  onCheckedChange={(checked) => onChange(checked ? [...selected, value] : selected.filter((entry) => entry !== value))}>
-                  <span className="w-4 shrink-0"><Menu.ItemIndicator>✓</Menu.ItemIndicator></span>
-                  <span className="break-all">{name}</span>
-                </Menu.CheckboxItem>
-              );
-            })}
-            {!matches.length && <p className="px-3 py-2 text-sm text-[var(--fg-muted)]">{t("monitoring.noMatches")}</p>}
-          </div>
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
-  );
-}
 
 function isLiveRange(range: MonitoringRange) {
   return !range.end && range.window !== "custom";
@@ -202,9 +149,9 @@ export function MonitoringPage() {
         </div>
       } />
       <FilterBar>
-        <Selection label={t("monitoring.check")} all={t("monitoring.allChecks")} options={options?.checks ?? []}
+        <SearchableFilter label={t("monitoring.check")} all={t("monitoring.allChecks")} options={options?.checks ?? []}
           selected={checks} onChange={(ids) => change({ check_id: ids })} />
-        <Selection label={t("checks.detail.location")} all={t("monitoring.allLocations")} options={options?.agents ?? []}
+        <SearchableFilter label={t("checks.detail.location")} all={t("monitoring.allLocations")} options={options?.agents ?? []}
           selected={agents} onChange={(ids) => change({ agent_id: ids })} />
         <FilterSelect label={t("checks.filter.state")} value={state} onChange={(event) => change({ state: event.target.value })}>
           <option value="">{t("monitoring.allStates")}</option>

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The Incidents list now shows a Monitoring icon before each incident title, matching Checks and Agents.
+- Incidents shows open incidents above resolved ones in separate tables with live counts and independent pagination. Search checks and agents, and see update times, ongoing durations and resolution times.
+
 ## [1.8.2] - 2026-12-31
 
 ### Added
