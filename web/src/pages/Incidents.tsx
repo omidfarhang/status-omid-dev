@@ -9,8 +9,17 @@ import { Badge } from "@/components/Badge";
 import { FilterBar, FilterSelect } from "@/components/FilterBar";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
-import { api, displayedIncidentSeverity, type Agent, type Check, type Incident, type IncidentDetail, type IncidentUpdate, type Page } from "@/lib/api";
+import { ADMIN_STATS_WINDOWS, api, displayedIncidentSeverity, statusWindowMs, type Agent, type Check, type Incident, type IncidentDetail, type IncidentUpdate, type Page } from "@/lib/api";
 import { incidentTitle } from "@/lib/incidentTitle";
+
+function incidentMonitoring(incident: Incident) {
+  const query = new URLSearchParams({ check_id: String(incident.check_id) });
+  const end = incident.resolved_at ? Date.parse(incident.resolved_at) : Date.now();
+  const elapsed = end - Date.parse(incident.opened_at);
+  query.set("window", ADMIN_STATS_WINDOWS.find(window => statusWindowMs(window) > elapsed) ?? "1y");
+  if (incident.resolved_at) query.set("end", incident.resolved_at);
+  return `/admin/monitoring?${query}`;
+}
 
 function formatDuration(seconds: number, locale: string) {
   const units = [
@@ -89,6 +98,9 @@ export function IncidentsListPage() {
   const severity = params.get("severity") ?? "";
   const checkId = params.get("check_id") ?? "";
   const agentId = params.get("agent_id") ?? "";
+  const monitoring = new URLSearchParams({ problems: "1" });
+  if (checkId) monitoring.set("check_id", checkId);
+  if (agentId) monitoring.set("agent_id", agentId);
   const agentMatch = params.get("agent_match") === "assigned" ? "assigned" : "reported";
   const from = params.get("from") ?? "";
   const through = params.get("through") ?? "";
@@ -149,7 +161,9 @@ export function IncidentsListPage() {
     <div className="space-y-4">
       <PageHeader title={t("nav.incidents")} status={error ? (
         <span className="text-sm text-[var(--warn)]">{t("overview.stale")}</span>
-      ) : <LiveBadge />} />
+      ) : <LiveBadge />} action={
+        <Link to={`/admin/monitoring?${monitoring}`} className="ui-button">{t("nav.monitoring")}</Link>
+      } />
       <FilterBar>
         <FilterSelect label={t("incidentUpdates.status")} value={status} onChange={event => filter("status", event.target.value)}>
           <option value="">{t("incidentFilters.all")}</option>
@@ -227,6 +241,11 @@ export function IncidentsListPage() {
                       <Link to={`/admin/incidents/${incident.id}`} state={{ incidentFilters: params.toString() }} className="font-medium hover:underline">
                         {incidentTitle(incident, t, i18n.language)}
                       </Link>
+                      <div>
+                        <Link to={incidentMonitoring(incident)} className="text-[var(--accent)] hover:underline">
+                          {t("nav.monitoring")}
+                        </Link>
+                      </div>
                       {!incident.failure_scope?.locations.length && !!incident.confirming_agents?.length && (
                         <p className="text-[var(--fg-muted)]">{new Intl.ListFormat(i18n.language).format(incident.confirming_agents)}</p>
                       )}
@@ -406,6 +425,7 @@ function IncidentDetailView({ incidentId }: { incidentId: number }) {
       <PageHeader
         title={incidentTitle(detail, t, i18n.language)}
         status={<IncidentBadges incident={detail} />}
+        action={<Link to={incidentMonitoring(detail)} className="ui-button">{t("nav.monitoring")}</Link>}
         crumbs={[
           { label: t("nav.incidents"), to: filters ? `/admin/incidents?${filters}` : "/admin/incidents" },
           { label: t("breadcrumb.incident", { id: detail.id }) },

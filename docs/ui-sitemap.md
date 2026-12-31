@@ -53,6 +53,8 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 ### Monitoring — `/admin/monitoring`
 
+Open Monitoring from a check, agent or incident row or detail page. The Checks list opens Monitoring with its default 24-hour window. Check details preserve the selected history range. Agent links select the location. Incident links select the affected check across locations and choose a window based on the incident duration. Open incidents use Live; resolved incidents use historical data.
+
 The table and visible charts refresh every five seconds in Live mode. Moving back in time or applying a custom range pauses automatic refresh until you return to Live.
 
 Search and select one, several or all checks and locations. Share filters, chart choices and the time range through the URL. Problems only includes down or degraded locations and shows failed probe counts for the selected window. Filter separately for offline agents or assignments without samples in that window.

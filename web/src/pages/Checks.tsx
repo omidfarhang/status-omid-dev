@@ -26,6 +26,7 @@ import { HistoryNavigation, HistoryPresets } from "@/components/HistoryNavigatio
 import { MiniStatusStrip } from "@/components/MiniStatusStrip";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
+import { IconMonitor } from "@/components/icons";
 import {
   CHECK_LIST_WINDOWS,
   statusWindowMs,
@@ -178,6 +179,10 @@ export function ChecksListPage() {
   const [bulkError, setBulkError] = useState<string | null>(null);
 
   const hasFilters = Boolean(stateFilter || typeFilter || agentFilter);
+  const monitoring = new URLSearchParams();
+  if (agentFilter) monitoring.set("agent_id", agentFilter);
+  const listMonitoring = new URLSearchParams(monitoring);
+  if (stateFilter === "down" || stateFilter === "warn") listMonitoring.set("problems", "1");
 
   useEffect(() => {
     api
@@ -270,11 +275,12 @@ export function ChecksListPage() {
         subtitle={t("checks.subtitle")}
         status={<LiveBadge />}
         action={
-          isAdmin ? (
-            <Link to="/admin/checks/new" className="ui-button ui-button-primary ms-auto shrink-0 self-start">
+          <div className="flex flex-wrap gap-2">
+            <Link to={listMonitoring.size ? `/admin/monitoring?${listMonitoring}` : "/admin/monitoring"} className="ui-button">{t("nav.monitoring")}</Link>
+            {isAdmin && <Link to="/admin/checks/new" className="ui-button ui-button-primary">
               {t("checks.create")}
-            </Link>
-          ) : undefined
+            </Link>}
+          </div>
         }
       />
       {error ? <Feedback kind="error">{error}</Feedback> : null}
@@ -377,16 +383,20 @@ export function ChecksListPage() {
             <thead>
               <tr className="text-xs">
                 {isAdmin ? (
-                  <th className="px-3 py-2 font-medium">
+                  <th className="w-10 px-3 py-2 font-medium">
                     <input
                       type="checkbox"
+                      className="align-middle"
                       aria-label={t("checks.selectAll")}
                       checked={checks.length > 0 && checks.every((c) => selected.includes(c.id))}
                       onChange={toggleAll}
                     />
                   </th>
                 ) : null}
-                <th className="px-3 py-2 font-medium">{t("checks.cols.name")}</th>
+                <th scope="col" className="w-10">
+                  <span className="sr-only">{t("nav.monitoring")}</span>
+                </th>
+                <th className="ps-2 pe-3 py-2 font-medium">{t("checks.cols.name")}</th>
                 <th className="px-3 py-2 font-medium">{t("checks.cols.type")}</th>
                 <th className="px-3 py-2 font-medium">{t("checks.cols.state")}</th>
                 <th className="min-w-[10rem] px-3 py-2 font-medium">{t("checks.cols.status")}</th>
@@ -405,13 +415,20 @@ export function ChecksListPage() {
                     <td className="px-3 py-1.5">
                       <input
                         type="checkbox"
+                        className="align-middle"
                         aria-label={t("checks.selectOne", { name: c.name })}
                         checked={selected.includes(c.id)}
                         onChange={() => toggleRow(c.id)}
                       />
                     </td>
                   ) : null}
-                  <td className="px-3 py-1.5">
+                  <td className="text-center">
+                    <Link to={`/admin/monitoring?${new URLSearchParams([...monitoring, ["check_id", String(c.id)]])}`} className="ui-button ui-button-quiet"
+                      aria-label={t("monitoring.viewFor", { name: c.name })} title={t("nav.monitoring")}>
+                      <IconMonitor size={16} />
+                    </Link>
+                  </td>
+                  <td className="ps-2 pe-3 py-1.5">
                     <Link to={`/admin/checks/${c.id}`} className="font-medium hover:underline">
                       {c.name}
                     </Link>
@@ -2282,7 +2299,11 @@ export function CheckDetailPage() {
           { label: check.name },
         ]}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Link className="ui-button" to={`/admin/monitoring?${new URLSearchParams({
+              check_id: String(check.id),
+              ...(customActive && appliedCustom ? { window: "custom", ...appliedCustom } : { window: histWindow, end: historyEnd ?? "" }),
+            })}`}>{t("nav.monitoring")}</Link>
             <Link
               to={`/admin/checks/${check.id}/edit`}
               className="rounded-md border px-3 py-2 text-sm"

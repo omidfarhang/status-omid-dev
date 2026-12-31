@@ -11,6 +11,7 @@ import { FormField } from "@/components/FormField";
 import { LiveBadge } from "@/components/LiveBadge";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
+import { IconMonitor } from "@/components/icons";
 import { relativeTime } from "@/lib/relativeTime";
 import { AgentHealthDetails, AgentHealthSummary } from "./AgentHealth";
 import { AGENT_COMPOSE_FILE, AGENT_ENV_FILE, AGENT_IMAGE, agentCompose } from "@/lib/agentCompose";
@@ -803,11 +804,13 @@ export function AgentsListPage() {
         subtitle={t("agents.subtitle")}
         status={<LiveBadge />}
         action={
-          isAdmin ? (
-            <Link to="/admin/agents/new" className="ui-button ui-button-primary ms-auto shrink-0 self-start">
+          <div className="flex flex-wrap gap-2">
+            <Link to={status === "offline" ? "/admin/monitoring?state=offline" : "/admin/monitoring"}
+              className="ui-button">{t("nav.monitoring")}</Link>
+            {isAdmin && <Link to="/admin/agents/new" className="ui-button ui-button-primary">
               {t("agents.add")}
-            </Link>
-          ) : undefined
+            </Link>}
+          </div>
         }
       />
       {error ? <Feedback kind="error">{error}</Feedback> : null}
@@ -907,16 +910,20 @@ export function AgentsListPage() {
             <thead>
               <tr>
                 {isAdmin ? (
-                  <th className="px-4 py-3 font-medium">
+                  <th className="w-10 px-3 py-3 font-medium">
                     <input
                       type="checkbox"
+                      className="align-middle"
                       aria-label="Select all agents"
                       checked={agents.length > 0 && agents.every((a) => selected.includes(a.id))}
                       onChange={toggleAll}
                     />
                   </th>
                 ) : null}
-                <th className="px-4 py-3 font-medium">{t("agents.cols.name")}</th>
+                <th scope="col" className="w-10">
+                  <span className="sr-only">{t("nav.monitoring")}</span>
+                </th>
+                <th className="ps-2 pe-4 py-3 font-medium">{t("agents.cols.name")}</th>
                 <th className="px-4 py-3 font-medium">{t("agents.cols.status")}</th>
                 <th className="px-4 py-3 font-medium">{t("agents.health.title")}</th>
                 <th className="px-4 py-3 font-medium">{t("agents.cols.version")}</th>
@@ -942,16 +949,23 @@ export function AgentsListPage() {
                     }}
                   >
                     {isAdmin ? (
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3">
                         <input
                           type="checkbox"
+                          className="align-middle"
                           aria-label={`Select ${a.name}`}
                           checked={selected.includes(a.id)}
                           onChange={() => toggleRow(a.id)}
                         />
                       </td>
                     ) : null}
-                    <td className="px-4 py-3">
+                    <td className="text-center">
+                      <Link to={`/admin/monitoring?agent_id=${a.id}`} className="ui-button ui-button-quiet"
+                        aria-label={t("monitoring.viewFor", { name: a.name })} title={t("nav.monitoring")}>
+                        <IconMonitor size={16} />
+                      </Link>
+                    </td>
+                    <td className="ps-2 pe-4 py-3">
                       <Link to={`/admin/agents/${a.id}`} className="font-medium hover:underline">
                         {a.name}
                       </Link>
@@ -1412,6 +1426,7 @@ export function AgentDetailPage() {
           ]}
           action={
             <div className="flex flex-wrap gap-2">
+              <Link to={`/admin/monitoring?agent_id=${agent.id}`} className="ui-button">{t("nav.monitoring")}</Link>
               <Link
                 to={`/admin/agents/${agent.id}/status-page`}
                 className="rounded-md border px-3 py-2 text-sm"

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Open Monitoring from the Checks, Agents and Incidents lists and detail pages. Incident links select the affected check and a history window based on the incident duration.
+
 ## [1.8.1] - 2026-12-31
 
 ### Changed

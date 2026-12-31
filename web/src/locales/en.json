@@ -86,6 +86,7 @@
     "next": "Next"
   },
   "monitoring": {
+    "viewFor": "View monitoring for {{name}}",
     "check": "Check",
     "allChecks": "All checks",
     "allLocations": "All locations",

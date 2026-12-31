@@ -86,6 +86,7 @@
     "next": "بعدی"
   },
   "monitoring": {
+    "viewFor": "مشاهدهٔ پایش برای {{name}}",
     "check": "مانیتور",
     "allChecks": "همهٔ مانیتورها",
     "allLocations": "همهٔ مکان‌ها",
