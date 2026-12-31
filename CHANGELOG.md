@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Monitoring refreshes the table and visible charts every five seconds only in Live mode. Fixed historical ranges load on selection.
 - Removed the state, fail threshold and uptime cards from check details. Use the history controls to select a time range and see its uptime.
 
 ## [1.7.8] - 2026-12-29

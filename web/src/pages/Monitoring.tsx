@@ -14,7 +14,12 @@ import { LocationCharts } from "./Checks";
 
 const columns = ["check", "agent", "status", "uptime", "latest", "average"] as const;
 
-function useLiveData<T>(load: (signal: AbortSignal) => Promise<T>, enabled = true) {
+function isLiveRange(range: MonitoringRange) {
+  return !range.end && range.window !== "custom";
+}
+
+function useMonitoringData<T>(load: (signal: AbortSignal) => Promise<T>, range: MonitoringRange, enabled = true) {
+  const live = isLiveRange(range);
   const [data, setData] = useState<T>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -31,14 +36,14 @@ function useLiveData<T>(load: (signal: AbortSignal) => Promise<T>, enabled = tru
       } catch {
         if (!controller.signal.aborted) setFailed(true);
       }
-      if (!controller.signal.aborted) timer = window.setTimeout(refresh, 5000);
+      if (live && !controller.signal.aborted) timer = window.setTimeout(refresh, 5000);
     }
     void refresh();
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [load, enabled]);
+  }, [load, live, enabled]);
   return { data, failed };
 }
 
@@ -56,7 +61,7 @@ function History({ row, range }: { row: MonitoringRow; range: MonitoringRange })
     observer.observe(container.current!);
     return () => observer.disconnect();
   }, []);
-  const { data, failed } = useLiveData<CheckStats>(load, visible);
+  const { data, failed } = useMonitoringData<CheckStats>(load, range, visible);
   return (
     <div ref={container} className="sticky start-0 w-[100cqw] min-h-[28rem] sm:min-h-[32rem] p-4 whitespace-normal">
       {failed && <Feedback kind="error">{t("monitoring.error")}</Feedback>}
@@ -113,7 +118,7 @@ export function MonitoringPage() {
   });
   return (
     <div className="space-y-4">
-      <PageHeader title={t("nav.monitoring")} status={end || custom ? undefined : <LiveBadge />} action={
+      <PageHeader title={t("nav.monitoring")} status={isLiveRange(range) ? <LiveBadge /> : undefined} action={
         <button className="ui-button" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>
           {t(showHistory ? "monitoring.hide" : "monitoring.show")}
         </button>
@@ -153,7 +158,7 @@ function Results({ query, change, range, sort, descending, filtered, showHistory
 }) {
   const { t, i18n } = useTranslation();
   const load = useCallback((signal: AbortSignal) => api.monitoring(new URLSearchParams(query), signal), [query]);
-  const { data, failed } = useLiveData<MonitoringPageData>(load);
+  const { data, failed } = useMonitoringData<MonitoringPageData>(load, range);
   const timeZone = useDisplayTimeZone();
   const { end, from, to } = range;
   const [editing, setEditing] = useState(range.window === "custom");
