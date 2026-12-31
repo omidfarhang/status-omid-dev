@@ -98,6 +98,7 @@ func (s *Server) NewRouter() http.Handler {
 
 			// Read-only for admin + viewer.
 			r.Get("/overview", s.HandleOverview)
+			r.Get("/monitoring", s.handleMonitoring)
 			r.Get("/settings", s.HandleGetSettings)
 			r.Get("/checks", s.HandleListChecks)
 			r.Get("/checks/{id}", s.HandleGetCheck)

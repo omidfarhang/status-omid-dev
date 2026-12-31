@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Monitoring compares status, uptime and latency across check locations, with filters, sorting and a single control to hide or show all history charts.
+
 ## [1.7.8] - 2026-12-29
 
 ### Fixed

@@ -9,6 +9,7 @@ import {
   IconIncidents,
   IconMaintenance,
   IconMenu,
+  IconMonitor,
   IconOverview,
   IconPanelLeft,
   IconSettings,
@@ -49,6 +50,7 @@ function loadSidebarCollapsed(): boolean {
 
 function adminTitleForPath(pathname: string, t: (key: string) => string): string {
   if (pathname === "/admin" || pathname === "/admin/") return t("nav.overview");
+  if (pathname.startsWith("/admin/monitoring")) return t("nav.monitoring");
   if (pathname.startsWith("/admin/checks")) return t("nav.checks");
   if (pathname.startsWith("/admin/agents")) return t("nav.agents");
   if (pathname.startsWith("/admin/incidents")) return t("nav.incidents");
@@ -74,6 +76,7 @@ export function AdminShell({ user, onUserPatch }: Props) {
 
   const nav: NavItem[] = [
     { to: "/admin", end: true, label: t("nav.overview"), icon: IconOverview },
+    { to: "/admin/monitoring", label: t("nav.monitoring"), icon: IconMonitor },
     { to: "/admin/checks", label: t("nav.checks"), icon: IconChecks },
     { to: "/admin/agents", label: t("nav.agents"), icon: IconAgents },
     { to: "/admin/incidents", label: t("nav.incidents"), icon: IconIncidents },

@@ -51,6 +51,10 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 - Compact live checks table (link through to full Checks list)
 - Empty state CTA when no checks/agents yet
 
+### Monitoring — `/admin/monitoring`
+
+Live, sortable results for each check and assigned location. Filter by check, location or both. Choose a history preset and use Earlier, Later or Live to move the table and charts together. Uptime and latency charts appear by default; hide all charts for a compact table. Check and location names link to their detail pages.
+
 ### Checks
 
 | Route | Purpose |
@@ -185,7 +189,7 @@ Accepted IA decisions that the current UI follows:
 | S6 | One Status pages nav (main); agent page under agent |
 | S7 | Theme toggle / light-dark supported |
 | S8 | Responsive admin, not a separate mobile product |
-| S9 | Nav: Overview · Checks · Agents · Incidents · Maintenance · Alerts · Status pages · Users · Teams · Settings |
+| S9 | Nav: Overview · Monitoring · Checks · Agents · Incidents · Maintenance · Alerts · Status pages · Users · Teams · Settings |
 | S10 | Empty states with primary CTA |
 | S11 | Per-location results and history on assigned check detail |
 | S12 | Public page GitHub Status–like (locations → checks, day history, past incidents) |

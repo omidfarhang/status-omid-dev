@@ -595,6 +595,23 @@ export type CheckLocationStats = {
   latency?: LatencyPoint[];
 };
 
+export type MonitoringPageData = Page<MonitoringRow> & {
+  range_start: string;
+  range_end: string;
+  retention_days: number;
+};
+
+export type MonitoringRow = {
+  check_id: number;
+  check_name: string;
+  agent_id: number;
+  agent_name: string;
+  state: string;
+  uptime_pct: number | null;
+  latest_ms: number | null;
+  average_ms: number | null;
+};
+
 export type CheckStats = {
   uptime: UptimeWindow[];
   latency: LatencyPoint[];
@@ -712,6 +729,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  monitoring: (params: URLSearchParams, signal: AbortSignal) =>
+    request<MonitoringPageData>(`/api/monitoring?${params}`, { signal }),
+  monitoringHistory: (checkId: number, agentId: number, window: string, end: string, signal: AbortSignal) =>
+    request<CheckStats>(`/api/monitoring?${new URLSearchParams({
+      check_id: String(checkId), agent_id: String(agentId), window, end, history: "1", timezone: browserTimeZone,
+    })}`, { signal }),
   me: () => request<MeResponse>("/api/me"),
   setupStatus: () =>
     request<{ needs_setup: boolean; setup_token_required: boolean }>("/api/setup"),

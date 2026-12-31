@@ -216,6 +216,21 @@ func TestTeamsACL(t *testing.T) {
 	aliceCookie := firstCookie(rec, "status_session")
 
 	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/monitoring", nil)
+	addSession(req, aliceCookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || decodePage[store.MonitoringRow](t, rec.Body.Bytes()).Total != 2 {
+		t.Fatalf("viewer monitoring: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/monitoring?history=1&agent_id=1&check_id="+itoa(secretCheck.ID), nil)
+	addSession(req, aliceCookie)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("private history: %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/api/checks", nil)
 	addSession(req, aliceCookie)
 	h.ServeHTTP(rec, req)

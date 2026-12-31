@@ -1,5 +1,28 @@
 import { formatWallClock, useDisplayTimeZone, wallClockToIso } from "@/lib/timezone";
 import { useTranslation } from "react-i18next";
+import { ADMIN_STATS_WINDOWS } from "@/lib/api";
+
+export function HistoryPresets({ selected, onSelect }: {
+  selected: string;
+  onSelect: (window: string) => void;
+}) {
+  return ADMIN_STATS_WINDOWS.map((window) => (
+    <button
+      key={window}
+      type="button"
+      aria-pressed={selected === window}
+      className="rounded-md border px-2 py-0.5 text-[11px]"
+      style={{
+        borderColor: "var(--border)",
+        background: selected === window ? "var(--accent)" : "var(--bg-elevated)",
+        color: selected === window ? "var(--accent-fg)" : "inherit",
+      }}
+      onClick={() => onSelect(window)}
+    >
+      {window}
+    </button>
+  ));
+}
 
 export function HistoryNavigation({ end, liveEnd, duration, retentionDays, onChange }: {
   end?: string | null;

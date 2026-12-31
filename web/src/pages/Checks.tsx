@@ -21,12 +21,11 @@ import { CheckStateLabel } from "@/components/CheckStateLabel";
 import { FilterBar, FilterSelect } from "@/components/FilterBar";
 import { FormField } from "@/components/FormField";
 import { LiveBadge } from "@/components/LiveBadge";
-import { HistoryNavigation } from "@/components/HistoryNavigation";
+import { HistoryNavigation, HistoryPresets } from "@/components/HistoryNavigation";
 import { MiniStatusStrip } from "@/components/MiniStatusStrip";
 import { ADMIN_PAGE_SIZE, Pagination } from "@/components/Pagination";
 import { PageHeader } from "@/components/PageHeader";
 import {
-  ADMIN_STATS_WINDOWS,
   CHECK_LIST_WINDOWS,
   statusWindowMs,
   api,
@@ -2002,6 +2001,79 @@ function CheckLatencyChart({
   );
 }
 
+export function LocationCharts({ history, latency, rangeStart, rangeEnd, showGaps = false }: {
+  history: HistoryBucket[];
+  latency: LatencyPoint[];
+  rangeStart?: number;
+  rangeEnd?: number;
+  showGaps?: boolean;
+}) {
+  const { t } = useTranslation();
+  const locationTimeline = checkHistoryAxis(history, rangeStart, rangeEnd);
+  const chartRows = showGaps
+    ? locationTimeline.rows.map((row) => ({ ...row, uptime_pct: row.result_total ? row.uptime_pct : null }))
+    : locationTimeline.rows;
+  return (
+    <div className="space-y-4">
+    <div className="min-w-0">
+      <div className="mb-1.5 text-sm font-medium">{t("checks.detail.uptimeHistory")}</div>
+      <div
+        className="h-48 rounded-xl border p-2 sm:h-56"
+        style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+      >
+        {history.length === 0 || (showGaps && !history.some((bucket) => bucket.result_total)) ? (
+          <p
+            className="flex h-full items-center justify-center text-sm"
+            style={{ color: "var(--fg-muted)" }}
+          >
+            {t("checks.detail.noHistory")}
+          </p>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={chartRows}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
+              <XAxis {...locationTimeline.axis} />
+              <YAxis
+                yAxisId="left"
+                width={historyAxisWidth}
+                domain={[0, 100]}
+                tick={{ fontSize: 11 }}
+                stroke="var(--fg-muted)"
+                unit="%"
+              />
+              <Tooltip labelFormatter={locationTimeline.axis.tickFormatter} />
+              <Line
+                yAxisId="left"
+                type="monotone"
+                dataKey="uptime_pct"
+                name="Uptime %"
+                stroke="var(--ok)"
+                strokeWidth={2}
+                dot={false}
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        )}
+      </div>
+    </div>
+    <div className="min-w-0">
+      <div className="mb-1.5 text-sm font-medium">{t("checks.detail.latency")}</div>
+      <div
+        className="h-40 rounded-xl border p-2 sm:h-48"
+        style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+      >
+        <CheckLatencyChart
+          data={latencyChartRows(latency, true)}
+          bands={bandsFromSamples(latency)}
+          timeline={locationTimeline}
+          emptyLabel={t("checks.detail.noLatency")}
+        />
+      </div>
+    </div>
+    </div>
+  );
+}
+
 export function CheckDetailPage() {
   const confirmAction = useConfirm();
   const { t, i18n } = useTranslation();
@@ -2377,22 +2449,7 @@ export function CheckDetailPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            {ADMIN_STATS_WINDOWS.map((w) => (
-              <button
-                key={w}
-                type="button"
-                className="rounded-md border px-2 py-0.5 text-[11px]"
-                style={{
-                  borderColor: "var(--border)",
-                  background:
-                    !customActive && histWindow === w ? "var(--accent)" : "var(--bg-elevated)",
-                  color: !customActive && histWindow === w ? "var(--accent-fg)" : "inherit",
-                }}
-                onClick={() => selectPreset(w)}
-              >
-                {w}
-              </button>
-            ))}
+            <HistoryPresets selected={customActive ? "" : histWindow} onSelect={selectPreset} />
             <button
               type="button"
               className="rounded-md border px-2 py-0.5 text-[11px]"
@@ -2539,8 +2596,6 @@ export function CheckDetailPage() {
           </p>
           <div className="mt-3 space-y-4">
             {stats!.locations!.map((loc) => {
-              const locationTimeline = checkHistoryAxis(loc.history, latencyRangeStart, latencyRangeEnd);
-              const locLatency = loc.latency ?? [];
               const rt = runtimes.find((r) => r.agent_id === loc.agent_id);
               const locState = runtimeState(rt);
               return (
@@ -2568,59 +2623,8 @@ export function CheckDetailPage() {
                     </div>
                   </div>
                   <div className="mt-3">
-                    <div className="mb-1.5 text-sm font-medium">{t("checks.detail.uptimeHistory")}</div>
-                    <div
-                      className="h-48 rounded-xl border p-2 sm:h-56"
-                      style={{ borderColor: "var(--border)", background: "var(--bg)" }}
-                    >
-                      {loc.history.length === 0 ? (
-                        <p
-                          className="flex h-full items-center justify-center text-sm"
-                          style={{ color: "var(--fg-muted)" }}
-                        >
-                          {t("checks.detail.noHistory")}
-                        </p>
-                      ) : (
-                        <ResponsiveContainer width="100%" height="100%">
-                          <ComposedChart data={locationTimeline.rows}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" yAxisId="left" />
-                            <XAxis {...locationTimeline.axis} />
-                            <YAxis
-                              yAxisId="left"
-                              width={historyAxisWidth}
-                              domain={[0, 100]}
-                              tick={{ fontSize: 11 }}
-                              stroke="var(--fg-muted)"
-                              unit="%"
-                            />
-                            <Tooltip labelFormatter={locationTimeline.axis.tickFormatter} />
-                            <Line
-                              yAxisId="left"
-                              type="monotone"
-                              dataKey="uptime_pct"
-                              name="Uptime %"
-                              stroke="var(--ok)"
-                              strokeWidth={2}
-                              dot={false}
-                            />
-                          </ComposedChart>
-                        </ResponsiveContainer>
-                      )}
-                    </div>
-                  </div>
-                  <div className="mt-4">
-                    <div className="mb-1.5 text-sm font-medium">{t("checks.detail.latency")}</div>
-                    <div
-                      className="h-40 rounded-xl border p-2 sm:h-48"
-                      style={{ borderColor: "var(--border)", background: "var(--bg)" }}
-                    >
-                      <CheckLatencyChart
-                        data={latencyChartRows(locLatency, true)}
-                        bands={bandsFromSamples(locLatency)}
-                        timeline={locationTimeline}
-                        emptyLabel={t("checks.detail.noLatency")}
-                      />
-                    </div>
+                    <LocationCharts history={loc.history} latency={loc.latency ?? []}
+                      rangeStart={latencyRangeStart} rangeEnd={latencyRangeEnd} />
                   </div>
                 </div>
               );

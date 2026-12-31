@@ -7,6 +7,7 @@ import { api, type MeResponse, type User } from "@/lib/api";
 import { useFavicon } from "@/lib/branding";
 import { applyTheme, loadStoredTheme } from "@/lib/theme";
 import { OverviewPage } from "@/pages/AdminPages";
+import { MonitoringPage } from "@/pages/Monitoring";
 import { AccountPage } from "@/pages/Account";
 import { SettingsPage } from "@/pages/Settings";
 import { TeamsPage, UserEditPage, UsersPage } from "@/pages/UsersTeams";
@@ -155,6 +156,7 @@ export default function App() {
         }
       >
         <Route index element={<OverviewPage />} />
+        <Route path="monitoring" element={<MonitoringPage />} />
         <Route path="checks" element={<ChecksListPage />} />
         <Route path="checks/new" element={<CheckCreatePage />} />
         <Route path="checks/:id" element={<CheckDetailPage />} />

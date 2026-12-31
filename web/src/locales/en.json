@@ -30,6 +30,7 @@
   "nav": {
     "aria": "Admin",
     "overview": "Overview",
+    "monitoring": "Monitoring",
     "checks": "Checks",
     "agents": "Agents",
     "incidents": "Incidents",
@@ -83,6 +84,19 @@
     "showing": "Showing {{from}}–{{to}} of {{total}}",
     "prev": "Previous",
     "next": "Next"
+  },
+  "monitoring": {
+    "check": "Check",
+    "allChecks": "All checks",
+    "allLocations": "All locations",
+    "uptime": "Uptime",
+    "latest": "Latest latency",
+    "average": "Average latency",
+    "show": "Show all charts",
+    "hide": "Hide all charts",
+    "empty": "No checks are assigned to a location.",
+    "filtered": "No assignments match these filters.",
+    "error": "Unable to load monitoring data."
   },
   "overview": {
     "title": "Overview",
@@ -425,6 +439,7 @@
     "windows": {
       "60m": "Last 60 min",
       "1h": "Last 1 hour",
+      "3h": "Last 3 hours",
       "6h": "Last 6 hours",
       "12h": "Last 12 hours",
       "24h": "Last 24 hours",
