@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/omidfarhang/status-omid-dev/internal/models"
@@ -9,10 +10,11 @@ import (
 
 type MonitoringFilter struct {
 	ListChecksFilter
-	Options CheckStatsOpts
-	CheckID int64
-	Sort    string
-	Desc    bool
+	Options      CheckStatsOpts
+	CheckID      int64
+	Sort         string
+	Desc         bool
+	ProblemsOnly bool
 }
 
 type MonitoringRange struct {
@@ -26,14 +28,15 @@ func (filter MonitoringFilter) Range(now time.Time) (MonitoringRange, error) {
 }
 
 type MonitoringRow struct {
-	CheckID   int64    `json:"check_id"`
-	CheckName string   `json:"check_name"`
-	AgentID   int64    `json:"agent_id"`
-	AgentName string   `json:"agent_name"`
-	State     string   `json:"state"`
-	Latest    *int     `json:"latest_ms"`
-	Average   *float64 `json:"average_ms"`
-	Uptime    *float64 `json:"uptime_pct"`
+	CheckID   int64      `json:"check_id"`
+	CheckName string     `json:"check_name"`
+	AgentID   int64      `json:"agent_id"`
+	AgentName string     `json:"agent_name"`
+	LastProbe *time.Time `json:"last_probe_at"`
+	State     string     `json:"state"`
+	Latest    *int       `json:"latest_ms"`
+	Average   *float64   `json:"average_ms"`
+	Uptime    *float64   `json:"uptime_pct"`
 }
 
 func (filter MonitoringFilter) assignments() (string, []any) {
@@ -57,12 +60,6 @@ func (filter MonitoringFilter) assignments() (string, []any) {
 func (store *Store) ListMonitoring(ctx context.Context, filter MonitoringFilter, bounds MonitoringRange) ([]MonitoringRow, int, error) {
 	scope, args := filter.assignments()
 	var total int
-	if err := store.DB.QueryRowContext(ctx, "SELECT COUNT(*)"+scope, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	if total == 0 || filter.Offset >= total {
-		return []MonitoringRow{}, total, nil
-	}
 	order := map[string]string{"status": "priority", "uptime": "uptime", "latest": "latest", "average": "average", "check": "check_name", "agent": "agent_name"}[filter.Sort]
 	if order == "" {
 		order = "priority"
@@ -71,19 +68,20 @@ func (store *Store) ListMonitoring(ctx context.Context, filter MonitoringFilter,
 	if filter.Desc {
 		direction = " DESC"
 	}
-	readings := `SELECT assignment.*, runtime.last_latency_ms AS latest,
- CASE WHEN assignment.online = 0 OR runtime.last_ok IS NULL THEN 2
+	readings := `SELECT assignment.*, runtime.last_latency_ms AS latest, runtime.last_checked_at AS last_probe,
+ CASE WHEN assignment.online = 0 THEN 2
+ WHEN runtime.last_ok IS NULL THEN 3
  WHEN runtime.last_ok = 0 THEN 0
  WHEN substr(lower(trim(runtime.last_message)),1,8) = 'ssl_warn' THEN 1
- ELSE 3 END AS priority
+ ELSE 4 END AS priority
  FROM assignments assignment
  LEFT JOIN check_runtime runtime ON runtime.check_id = assignment.check_id AND runtime.agent_id = assignment.agent_id`
-	if !filter.Options.End.IsZero() {
-		readings = `SELECT assignment.*, probe.latency_ms AS latest,
- CASE WHEN probe.ok IS NULL THEN 2
+	if !filter.Options.End.IsZero() || !filter.Options.From.IsZero() {
+		readings = `SELECT assignment.*, probe.latency_ms AS latest, probe.checked_at AS last_probe,
+ CASE WHEN probe.ok IS NULL THEN 3
  WHEN probe.ok = 0 THEN 0
  WHEN substr(lower(trim(probe.message)),1,8) = 'ssl_warn' THEN 1
- ELSE 3 END AS priority
+ ELSE 4 END AS priority
  FROM assignments assignment
  LEFT JOIN results probe ON probe.id = (
  SELECT id FROM results WHERE check_id = assignment.check_id AND agent_id = assignment.agent_id
@@ -94,17 +92,21 @@ func (store *Store) ListMonitoring(ctx context.Context, filter MonitoringFilter,
  SELECT c.id AS check_id, c.name AS check_name, a.id AS agent_id, a.name AS agent_name, a.online` + scope + `
  ), readings AS (` + readings + `), metrics AS (
  SELECT results.check_id, results.agent_id, 100.0 * SUM(results.ok) / COUNT(*) AS uptime,
+ MIN(results.ok) AS all_ok,
  AVG(CASE WHEN results.ok = 1 THEN results.latency_ms END) AS average
  FROM results JOIN assignments ON assignments.check_id = results.check_id AND assignments.agent_id = results.agent_id
  WHERE results.checked_at >= ? AND results.checked_at < ?
  GROUP BY results.check_id, results.agent_id
  )
- SELECT check_id, check_name, agent_id, agent_name, priority, latest, uptime, average
- FROM readings LEFT JOIN metrics USING (check_id, agent_id)
- ORDER BY ` + order + direction + ` NULLS LAST, check_name, agent_name, check_id, agent_id`
+ SELECT check_id, check_name, agent_id, agent_name, priority, latest, uptime, average, last_probe, COUNT(*) OVER ()
+ FROM readings LEFT JOIN metrics USING (check_id, agent_id)`
+	if filter.ProblemsOnly {
+		query += " WHERE priority IN (0, 1) OR all_ok = 0"
+	}
+	query += " ORDER BY " + order + direction + " NULLS LAST, check_name, agent_name, check_id, agent_id"
 	args = append(args, formatTime(bounds.Start), formatTime(bounds.End))
-	query, args = appendLimitOffset(query, args, filter.Limit, filter.Offset)
-	rows, err := store.DB.QueryContext(ctx, query, args...)
+	pageQuery, pageArgs := appendLimitOffset(query, args, filter.Limit, filter.Offset)
+	rows, err := store.DB.QueryContext(ctx, pageQuery, pageArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -113,13 +115,24 @@ func (store *Store) ListMonitoring(ctx context.Context, filter MonitoringFilter,
 	for rows.Next() {
 		var item MonitoringRow
 		var priority int
-		if err := rows.Scan(&item.CheckID, &item.CheckName, &item.AgentID, &item.AgentName, &priority, &item.Latest, &item.Uptime, &item.Average); err != nil {
+		var lastProbe sql.NullString
+		if err := rows.Scan(&item.CheckID, &item.CheckName, &item.AgentID, &item.AgentName, &priority, &item.Latest, &item.Uptime, &item.Average, &lastProbe, &total); err != nil {
 			return nil, 0, err
 		}
-		item.State = [...]string{"down", "warn", "unknown", "up"}[priority]
+		item.LastProbe, err = nullTime(lastProbe)
+		if err != nil {
+			return nil, 0, err
+		}
+		item.State = [...]string{"down", "warn", "offline", "no_samples", "up"}[priority]
 		items = append(items, item)
 	}
-	return items, total, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if len(items) == 0 && filter.Offset > 0 {
+		err = store.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM ("+query+") AS filtered", args...).Scan(&total)
+	}
+	return items, total, err
 }
 
 func (store *Store) MonitoringHistory(ctx context.Context, filter MonitoringFilter, now time.Time) (*models.CheckStats, error) {

@@ -118,6 +118,42 @@ func (s *Server) HandleCreateCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, c)
 }
 
+func parseStatsOptions(w http.ResponseWriter, r *http.Request) (store.CheckStatsOpts, bool) {
+	opts := store.CheckStatsOpts{Location: userLocation(r), Window: strings.TrimSpace(r.URL.Query().Get("window"))}
+	var err error
+	if raw := r.URL.Query().Get("end"); raw != "" {
+		opts.End, err = time.Parse(time.RFC3339, raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid end (RFC3339)")
+			return opts, false
+		}
+	}
+	if fromStr := strings.TrimSpace(r.URL.Query().Get("from")); fromStr != "" {
+		from, err := time.Parse(time.RFC3339, fromStr)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid from (RFC3339)")
+			return opts, false
+		}
+		opts.From = from
+	}
+	if toStr := strings.TrimSpace(r.URL.Query().Get("to")); toStr != "" {
+		to, err := time.Parse(time.RFC3339, toStr)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid to (RFC3339)")
+			return opts, false
+		}
+		opts.To = to
+	}
+	if (!opts.From.IsZero() || !opts.To.IsZero()) && (opts.From.IsZero() || opts.To.IsZero()) {
+		writeError(w, http.StatusBadRequest, "from and to are both required for a custom range")
+		return opts, false
+	}
+	if !opts.From.IsZero() && !opts.To.IsZero() {
+		opts.Window = "custom"
+	}
+	return opts, true
+}
+
 // HandleGetCheck returns check detail.
 // Query: window=1h|3h|6h|24h|1d|7d|30d|90d|1y with optional end, or from=&to= (RFC3339) for a custom range.
 func (s *Server) HandleGetCheck(w http.ResponseWriter, r *http.Request) {
@@ -126,36 +162,9 @@ func (s *Server) HandleGetCheck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
-	opts := store.CheckStatsOpts{Location: userLocation(r), Window: strings.TrimSpace(r.URL.Query().Get("window"))}
-	if raw := r.URL.Query().Get("end"); raw != "" {
-		opts.End, err = time.Parse(time.RFC3339, raw)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "invalid end (RFC3339)")
-			return
-		}
-	}
-	if fromStr := strings.TrimSpace(r.URL.Query().Get("from")); fromStr != "" {
-		from, err := time.Parse(time.RFC3339, fromStr)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "invalid from (RFC3339)")
-			return
-		}
-		opts.From = from
-	}
-	if toStr := strings.TrimSpace(r.URL.Query().Get("to")); toStr != "" {
-		to, err := time.Parse(time.RFC3339, toStr)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "invalid to (RFC3339)")
-			return
-		}
-		opts.To = to
-	}
-	if (!opts.From.IsZero() || !opts.To.IsZero()) && (opts.From.IsZero() || opts.To.IsZero()) {
-		writeError(w, http.StatusBadRequest, "from and to are both required for a custom range")
+	opts, ok := parseStatsOptions(w, r)
+	if !ok {
 		return
-	}
-	if !opts.From.IsZero() && !opts.To.IsZero() {
-		opts.Window = "custom"
 	}
 	detail, err := s.Store.GetCheckDetail(r.Context(), id, opts)
 	if errors.Is(err, store.ErrNotFound) {

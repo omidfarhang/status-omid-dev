@@ -14,15 +14,12 @@ import (
 func (server *Server) handleMonitoring(response http.ResponseWriter, request *http.Request) {
 	query := request.URL.Query()
 	filter := store.MonitoringFilter{Sort: query.Get("sort"), Desc: query.Get("direction") == "desc"}
-	filter.Options.Window = query.Get("window")
-	if raw := query.Get("end"); raw != "" {
-		end, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			writeError(response, http.StatusBadRequest, "invalid end (RFC3339)")
-			return
-		}
-		filter.Options.End = end
+	options, valid := parseStatsOptions(response, request)
+	if !valid {
+		return
 	}
+	filter.Options = options
+	filter.ProblemsOnly = query.Get("problems") == "1"
 	filter.Limit, filter.Offset = parsePageParams(request)
 	if filter.Limit == 0 {
 		filter.Limit = 50
@@ -31,6 +28,11 @@ func (server *Server) handleMonitoring(response http.ResponseWriter, request *ht
 		filter.Options.Window = "24h"
 	}
 	switch filter.Options.Window {
+	case "custom":
+		if options.From.IsZero() || !options.End.IsZero() || options.To.After(time.Now().Add(time.Minute)) {
+			writeError(response, http.StatusBadRequest, "invalid custom range")
+			return
+		}
 	case "1h", "3h", "6h", "24h", "7d", "30d", "90d", "1y":
 	default:
 		writeError(response, http.StatusBadRequest, "invalid window")
@@ -58,7 +60,12 @@ func (server *Server) handleMonitoring(response http.ResponseWriter, request *ht
 	}
 	filter.ApplyTeamACL = !user.IsAdmin()
 	filter.TeamIDs = user.TeamIDs
-	now := time.Now().In(userLocation(request))
+	now := time.Now().In(options.Location)
+	bounds, err := filter.Range(now)
+	if err != nil {
+		writeError(response, http.StatusBadRequest, "invalid range")
+		return
+	}
 	if query.Get("history") == "1" {
 		if filter.CheckID == 0 || filter.AgentID == nil {
 			writeError(response, http.StatusBadRequest, "check_id and agent_id are required")
@@ -74,11 +81,6 @@ func (server *Server) handleMonitoring(response http.ResponseWriter, request *ht
 			return
 		}
 		writeJSON(response, http.StatusOK, stats)
-		return
-	}
-	bounds, err := filter.Range(now)
-	if err != nil {
-		writeError(response, http.StatusBadRequest, "invalid range")
 		return
 	}
 	items, total, err := server.Store.ListMonitoring(request.Context(), filter, bounds)

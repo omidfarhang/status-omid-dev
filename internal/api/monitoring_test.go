@@ -60,7 +60,7 @@ func TestMonitoring(t *testing.T) {
 		t.Fatalf("local: %+v", row)
 	}
 	page = decodePage[store.MonitoringRow](t, get("sort=uptime&direction=desc&limit=1&offset=1"))
-	if len(page.Items) != 1 || page.Items[0].AgentID != remote.ID || page.Items[0].Uptime != nil || page.Items[0].State != "unknown" {
+	if len(page.Items) != 1 || page.Items[0].AgentID != remote.ID || page.Items[0].Uptime != nil || page.Items[0].State != "offline" || page.Items[0].LastProbe != nil {
 		t.Fatalf("remote: %+v", page)
 	}
 	page = decodePage[store.MonitoringRow](t, get("agent_id="+itoa(local)))
@@ -93,5 +93,55 @@ func TestMonitoring(t *testing.T) {
 	}
 	if len(history.Latency) != 1 || history.Latency[0].LatencyMs != 80 {
 		t.Fatalf("past history: %+v", history)
+	}
+	if row.LastProbe == nil || !row.LastProbe.Equal(now.Add(-48*time.Hour)) {
+		t.Fatalf("historical last probe: %+v", row)
+	}
+	start := now.Add(-5 * time.Minute).Format(time.RFC3339Nano)
+	finish := now.Add(-time.Minute).Format(time.RFC3339Nano)
+	custom := "check_id=" + itoa(check.ID) + "&agent_id=" + itoa(local) + "&window=custom&from=" + start + "&to=" + finish
+	page = decodePage[store.MonitoringRow](t, get(custom))
+	if len(page.Items) != 1 || page.Items[0].State != "up" || page.Items[0].Uptime == nil || *page.Items[0].Uptime != 100 {
+		t.Fatalf("custom range should include the success and exclude the failure: %+v", page)
+	}
+	if err := json.Unmarshal(get(custom+"&history=1"), &history); err != nil {
+		t.Fatal(err)
+	}
+	if len(history.Latency) != 1 || history.Latency[0].LatencyMs != 20 || !history.RangeStart.Equal(now.Add(-5*time.Minute)) || !history.RangeEnd.Equal(now.Add(-time.Minute)) {
+		t.Fatalf("custom history: %+v", history)
+	}
+	for _, invalid := range []string{"from=" + start, "from=" + finish + "&to=" + start, "window=custom", "from=" + start + "&to=bad"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/monitoring?"+invalid, nil)
+		addSession(req, session)
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("invalid range %s: %d", invalid, rec.Code)
+		}
+	}
+	if err := data.TouchAgentHeartbeat(ctx, remote.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	page = decodePage[store.MonitoringRow](t, get("agent_id="+itoa(remote.ID)))
+	if len(page.Items) != 1 || page.Items[0].State != "no_samples" {
+		t.Fatalf("online without probes: %+v", page)
+	}
+	if _, _, err := data.UpsertRuntime(ctx, check.ID, local, true, 19, "ok", now, 1); err != nil {
+		t.Fatal(err)
+	}
+	page = decodePage[store.MonitoringRow](t, get("problems=1&limit=1"))
+	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].State != "up" || page.Items[0].LastProbe == nil || !page.Items[0].LastProbe.Equal(now) {
+		t.Fatalf("recovered failure: %+v", page)
+	}
+	page = decodePage[store.MonitoringRow](t, get(past+"&problems=1"))
+	if page.Total != 0 {
+		t.Fatalf("failure outside window: %+v", page)
+	}
+	if _, _, err := data.UpsertRuntime(ctx, check.ID, remote.ID, true, 34, "ssl_warn: expiring", now, 1); err != nil {
+		t.Fatal(err)
+	}
+	page = decodePage[store.MonitoringRow](t, get("problems=1&limit=1"))
+	if page.Total != 2 || len(page.Items) != 1 || page.Items[0].State != "warn" {
+		t.Fatalf("warning and recovered failure: %+v", page)
 	}
 }

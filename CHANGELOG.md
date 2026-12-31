@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Monitoring compares status, uptime and latency across check locations, with filters, sorting and a single control to hide or show all history charts.
+- Monitoring shows the last probe time, distinguishes offline agents from missing samples and keeps history controls visible while scrolling. Problems only includes failures that recovered within the selected window.
+- Choose a custom date and time range in Monitoring and share it through the URL.
 
 ## [1.7.8] - 2026-12-29
 

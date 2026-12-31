@@ -2449,22 +2449,11 @@ export function CheckDetailPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            <HistoryPresets selected={customActive ? "" : histWindow} onSelect={selectPreset} />
-            <button
-              type="button"
-              className="rounded-md border px-2 py-0.5 text-[11px]"
-              style={{
-                borderColor: "var(--border)",
-                background: customActive ? "var(--accent)" : "var(--bg-elevated)",
-                color: customActive ? "var(--accent-fg)" : "inherit",
-              }}
-              onClick={() => {
+            <HistoryPresets selected={customActive ? "custom" : histWindow} onSelect={selectPreset}
+              onCustom={() => {
                 setCustomActive(true);
                 if (!appliedCustom) applyCustomRange();
-              }}
-            >
-              {t("checks.detail.custom")}
-            </button>
+              }} />
           </div>
         </div>
         {!customActive && (

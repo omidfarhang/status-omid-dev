@@ -53,7 +53,7 @@ Dense live summary (Kuma-like at-a-glance, still one composition):
 
 ### Monitoring — `/admin/monitoring`
 
-Live, sortable results for each check and assigned location. Filter by check, location or both. Choose a history preset and use Earlier, Later or Live to move the table and charts together. Uptime and latency charts appear by default; hide all charts for a compact table. Check and location names link to their detail pages.
+Live, sortable results for each check and assigned location, including last probe time. Filter by check, location or problems. Problems only includes down or degraded locations and any failed probe in the selected window. Choose a preset or a custom date and time range in the dashboard timezone. The sticky history controls move the table and charts together. Uptime and latency charts appear by default; hide all charts for a compact table. Check and location names link to their detail pages.
 
 ### Checks
 

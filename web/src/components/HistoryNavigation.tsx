@@ -2,11 +2,14 @@ import { formatWallClock, useDisplayTimeZone, wallClockToIso } from "@/lib/timez
 import { useTranslation } from "react-i18next";
 import { ADMIN_STATS_WINDOWS } from "@/lib/api";
 
-export function HistoryPresets({ selected, onSelect }: {
+export function HistoryPresets({ selected, onSelect, onCustom }: {
   selected: string;
   onSelect: (window: string) => void;
+  onCustom?: () => void;
 }) {
-  return ADMIN_STATS_WINDOWS.map((window) => (
+  const { t } = useTranslation();
+  const windows = onCustom ? [...ADMIN_STATS_WINDOWS, "custom"] : ADMIN_STATS_WINDOWS;
+  return windows.map((window) => (
     <button
       key={window}
       type="button"
@@ -17,9 +20,9 @@ export function HistoryPresets({ selected, onSelect }: {
         background: selected === window ? "var(--accent)" : "var(--bg-elevated)",
         color: selected === window ? "var(--accent-fg)" : "inherit",
       }}
-      onClick={() => onSelect(window)}
+      onClick={() => window === "custom" ? onCustom?.() : onSelect(window)}
     >
-      {window}
+      {window === "custom" ? t("checks.detail.custom") : window}
     </button>
   ));
 }
