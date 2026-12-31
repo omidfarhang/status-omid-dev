@@ -466,7 +466,6 @@
       "all": "All types"
     },
     "detail": {
-      "uptime": "Uptime {{window}}",
       "uptimeHistory": "Uptime history",
       "overWindow": "{{pct}}% over {{window}}",
       "noSamples": "No samples in {{window}}",

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Monitoring shows the last probe time, distinguishes offline agents from missing samples and keeps history controls visible while scrolling. Problems only includes failures that recovered within the selected window.
 - Choose a custom date and time range in Monitoring and share it through the URL.
 
+### Changed
+
+- Removed the state, fail threshold and uptime cards from check details. Use the history controls to select a time range and see its uptime.
+
 ## [1.7.8] - 2026-12-29
 
 ### Fixed

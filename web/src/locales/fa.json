@@ -466,7 +466,6 @@
       "all": "همه انواع"
     },
     "detail": {
-      "uptime": "آپتایم {{window}}",
       "uptimeHistory": "تاریخچه آپتایم",
       "overWindow": "{{pct}}٪ در {{window}}",
       "noSamples": "نمونه‌ای در {{window}} نیست",

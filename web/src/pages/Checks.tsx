@@ -2284,49 +2284,6 @@ export function CheckDetailPage() {
       />
 
       {error ? <Feedback kind="error">{error}</Feedback> : null}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div
-          className="rounded-xl border px-3 py-2"
-          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-        >
-          <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            {t("checks.cols.state")}
-          </div>
-          <div className="mt-0.5">
-            <CheckStateLabel state={check.state} />
-          </div>
-        </div>
-        <div
-          className="rounded-xl border px-3 py-2"
-          style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
-        >
-          <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-            Fail threshold
-          </div>
-          <div className="mt-0.5 text-xl font-semibold">{check.fail_threshold}</div>
-        </div>
-        {(stats?.uptime ?? []).map((u) => (
-          <button
-            key={u.window}
-            type="button"
-            className="rounded-xl border px-3 py-2 text-start"
-            style={{
-              borderColor: !customActive && !historyEnd && histWindow === u.window ? "var(--accent)" : "var(--border)",
-              background: "var(--bg-elevated)",
-            }}
-            onClick={() => selectPreset(u.window)}
-          >
-            <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--fg-muted)" }}>
-              {t("checks.detail.uptime", { window: u.window })}
-            </div>
-            <div className="mt-0.5 text-xl font-semibold tabular-nums">
-              {u.total === 0 ? "—" : `${u.uptime_pct.toFixed(1)}%`}
-            </div>
-          </button>
-        ))}
-      </div>
-
       <section
         className="rounded-2xl border p-4"
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
