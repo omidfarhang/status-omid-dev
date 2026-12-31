@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.3] - 2026-12-31
+
 ### Changed
 
 - The Incidents list now shows a Monitoring icon before each incident title, matching Checks and Agents.
